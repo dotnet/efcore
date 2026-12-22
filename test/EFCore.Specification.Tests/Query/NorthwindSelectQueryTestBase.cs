@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore.TestModels.Northwind;
 
 #pragma warning disable RCS1202 // Avoid NullReferenceException.
@@ -226,6 +227,35 @@ public abstract class NorthwindSelectQueryTestBase<TFixture>(TFixture fixture) :
         => AssertQuery(
             async,
             ss => ss.Set<Customer>().Select(c => new { c.CustomerID, ConstantTrue = true }),
+            e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_anonymous_non_numeric_constants(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Select(c => new
+            {
+                c.CustomerID,
+                ConstantGuid = Guid.Empty,
+                ConstantDateTime = DateTime.MinValue,
+                ConstantDateOnly = DateOnly.MinValue,
+                ConstantTimeSpan = TimeSpan.Zero,
+                ConstantTimeOnly = TimeOnly.MinValue,
+                ConstantDateTimeOffset = DateTimeOffset.MinValue
+            }),
+            e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_anonymous_conditional_non_numeric_constants(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Select(c => new
+            {
+                c.CustomerID,
+                ConditionalGuid = c.CustomerID == "ALFKI" ? Guid.Empty : new Guid("8a4d1d6c-5ad8-4b1e-9b0e-2f1c2d3e4f50"),
+                ConditionalDateTime = c.CustomerID == "ALFKI" ? DateTime.MinValue : DateTime.MaxValue,
+                ConditionalTimeSpan = c.CustomerID == "ALFKI" ? TimeSpan.Zero : TimeSpan.FromHours(1)
+            }),
             e => e.CustomerID);
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -903,6 +933,75 @@ public abstract class NorthwindSelectQueryTestBase<TFixture>(TFixture fixture) :
             assertOrder: true);
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task TakeLast(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Employee>().OrderBy(e => e.EmployeeID).TakeLast(3),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task SkipLast(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Employee>().OrderBy(e => e.EmployeeID).SkipLast(3),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task TakeLast_after_OrderByDescending_and_projection(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<Employee>()
+                .OrderByDescending(e => e.EmployeeID)
+                .Select(e => e.EmployeeID)
+                .TakeLast(3),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task SkipLast_followed_by_TakeLast(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<Employee>()
+                .OrderBy(e => e.EmployeeID)
+                .Select(e => e.EmployeeID)
+                .SkipLast(2)
+                .TakeLast(3),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task TakeLast_without_explicit_ordering(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Employee>().TakeLast(3),
+            elementAsserter: (_, __) =>
+            {
+                /* non-deterministic */
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task TakeLast_in_collection_projection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID.StartsWith("A"))
+                .OrderBy(c => c.CustomerID)
+                .Select(c => new { c.CustomerID, OrderIds = c.Orders.OrderBy(o => o.OrderID).TakeLast(2).Select(o => o.OrderID).ToList() }),
+            assertOrder: true,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.CustomerID, a.CustomerID);
+                AssertCollection(e.OrderIds, a.OrderIds, ordered: true);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task SkipLast_in_scalar_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID.StartsWith("A"))
+                .Select(c => new { c.CustomerID, Count = c.Orders.OrderBy(o => o.OrderID).SkipLast(2).Count() }),
+            elementSorter: e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Projection_containing_DateTime_subtraction(bool async)
         => AssertQueryScalar(
             async,
@@ -1329,6 +1428,42 @@ public abstract class NorthwindSelectQueryTestBase<TFixture>(TFixture fixture) :
         => AssertQuery(
             async,
             ss => ss.Set<Customer>().OrderBy(o => o.CustomerID).Take(5).Take(3));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Take_with_negative_count_returns_empty(bool async)
+    {
+        using var context = CreateContext();
+
+        var query = context.Set<Customer>()
+            .OrderBy(c => c.CustomerID)
+            .Skip(1)
+            .Take(-1)
+            .Select(c => c.CustomerID);
+
+        var results = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        Assert.Empty(results);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Take_with_negative_constant_count_returns_empty(bool async)
+    {
+        using var context = CreateContext();
+
+        Expression<Func<IQueryable<string>>> queryExpression = () => context.Set<Customer>()
+            .OrderBy(c => c.CustomerID)
+            .Take(EF.Constant(-1))
+            .Select(c => c.CustomerID);
+        var query = context.Set<Customer>().AsQueryable().Provider.CreateQuery<string>(queryExpression.Body);
+
+        var results = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        Assert.Empty(results);
+    }
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task FirstOrDefault_over_empty_collection_of_value_type_returns_correct_results(bool async)
@@ -2407,4 +2542,153 @@ public abstract class NorthwindSelectQueryTestBase<TFixture>(TFixture fixture) :
                 };
             },
             elementSorter: e => e.OrderID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Multiple_members_of_single_result_subquery_with_non_equi_correlation_lift_to_single_join(bool async)
+        => AssertQuery(
+            async,
+            ss => from o in ss.Set<Order>()
+                  let previous = ss.Set<Order>()
+                      .Where(p => p.CustomerID == o.CustomerID && p.OrderDate < o.OrderDate)
+                      .OrderByDescending(p => p.OrderDate)
+                      .ThenBy(p => p.OrderID)
+                      .FirstOrDefault()
+                  select new
+                  {
+                      o.OrderID,
+                      PreviousOrderID = (int?)previous!.OrderID,
+                      PreviousOrderDate = previous!.OrderDate
+                  },
+            ss => from o in ss.Set<Order>()
+                  let previous = ss.Set<Order>()
+                      .Where(p => p.CustomerID == o.CustomerID && p.OrderDate < o.OrderDate)
+                      .OrderByDescending(p => p.OrderDate)
+                      .ThenBy(p => p.OrderID)
+                      .FirstOrDefault()
+                  select new
+                  {
+                      o.OrderID,
+                      PreviousOrderID = previous.MaybeScalar(x => x!.OrderID),
+                      PreviousOrderDate = previous.MaybeScalar(x => x!.OrderDate)
+                  },
+            elementSorter: e => e.OrderID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Members_through_navigation_of_repeated_single_result_subquery_lift_to_single_join(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Select(o => new
+            {
+                o.OrderID,
+                o.OrderDetails.OrderBy(d => d.ProductID).FirstOrDefault()!.Product.ProductName,
+                o.OrderDetails.OrderBy(d => d.ProductID).FirstOrDefault()!.Product.SupplierID
+            }),
+            elementSorter: e => e.OrderID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Single_result_subquery_read_whole_and_null_checked_lift_to_single_join(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Select(c => new
+            {
+                c.CustomerID,
+                Latest = c.Orders.OrderByDescending(o => o.OrderID).FirstOrDefault(),
+                Summary = c.Orders.OrderByDescending(o => o.OrderID).FirstOrDefault() == null
+                    ? null
+                    : new
+                    {
+                        c.Orders.OrderByDescending(o => o.OrderID).FirstOrDefault()!.OrderID,
+                        c.Orders.OrderByDescending(o => o.OrderID).FirstOrDefault()!.OrderDate
+                    }
+            }),
+            elementSorter: e => e.CustomerID,
+            elementAsserter: (e, a) =>
+            {
+                AssertEqual(e.CustomerID, a.CustomerID);
+                AssertEqual(e.Latest, a.Latest);
+                AssertEqual(e.Summary, a.Summary);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Single_result_subquery_null_check_over_keyless_entity(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Select(c => new
+            {
+                c.CustomerID,
+                City = ss.Set<CustomerQuery>().Where(q => q.CompanyName == c.CompanyName && q.City == "London")
+                    .OrderBy(q => q.CompanyName).Select(q => q.City).FirstOrDefault(),
+                CityAgain = ss.Set<CustomerQuery>().Where(q => q.CompanyName == c.CompanyName && q.City == "London")
+                    .OrderBy(q => q.CompanyName).Select(q => q.City).FirstOrDefault(),
+                Exists = ss.Set<CustomerQuery>().Where(q => q.CompanyName == c.CompanyName && q.City == "London")
+                    .OrderBy(q => q.CompanyName).Select(q => new { q.City }).FirstOrDefault() != null
+            }),
+            elementSorter: e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Single_result_subquery_null_check_preserves_type_as(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Select(c => new
+            {
+                c.CustomerID,
+                OrderDate = c.Orders.OrderBy(o => o.OrderID).Select(o => o.OrderDate).FirstOrDefault(),
+                IsCloneable = (c.Orders.OrderBy(o => o.OrderID).FirstOrDefault() as ICloneable) != null,
+                IsNotCloneable = (c.Orders.OrderBy(o => o.OrderID).FirstOrDefault() as ICloneable) == null
+            }),
+            elementSorter: e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Repeated_single_result_subqueries_that_are_not_lifted(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Select(c => new
+            {
+                c.CustomerID,
+                FirstOrderID = c.Orders.OrderBy(o => o.OrderID).Select(o => o.OrderID).FirstOrDefault(),
+                FirstOrderIDAgain = c.Orders.OrderBy(o => o.OrderID).Select(o => o.OrderID).FirstOrDefault(),
+                Suffixed = c.Orders.OrderBy(o => o.OrderDate).Select(o => o.CustomerID + "!").FirstOrDefault(),
+                SuffixedAgain = c.Orders.OrderBy(o => o.OrderDate).Select(o => o.CustomerID + "!").FirstOrDefault(),
+                HasOrders = c.Orders.OrderBy(o => o.EmployeeID).FirstOrDefault() != null,
+                HasNoOrders = c.Orders.OrderBy(o => o.EmployeeID).FirstOrDefault() == null,
+                LaterOrders = c.Orders.Count(o => c.Orders
+                        .Where(o2 => o2.OrderID > o.OrderID)
+                        .OrderBy(o2 => o2.OrderID)
+                        .Select(o2 => o2.OrderDate)
+                        .FirstOrDefault()
+                    > new DateTime(1998, 1, 1)
+                    || c.Orders
+                        .Where(o2 => o2.OrderID > o.OrderID)
+                        .OrderBy(o2 => o2.OrderID)
+                        .Select(o2 => o2.OrderDate)
+                        .FirstOrDefault()
+                    == null)
+            }),
+            elementSorter: e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Repeated_non_deterministic_single_result_subquery_is_not_lifted(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Select(c => new
+            {
+                c.CustomerID,
+                OrderDate = c.Orders
+                    .Where(o => EF.Functions.Random() >= 0)
+                    .OrderBy(o => o.OrderID)
+                    .Select(o => o.OrderDate)
+                    .FirstOrDefault(),
+                EmployeeID = c.Orders
+                    .Where(o => EF.Functions.Random() >= 0)
+                    .OrderBy(o => o.OrderID)
+                    .Select(o => o.EmployeeID)
+                    .FirstOrDefault()
+            }),
+            ss => ss.Set<Customer>().Select(c => new
+            {
+                c.CustomerID,
+                OrderDate = c.Orders.OrderBy(o => o.OrderID).Select(o => o.OrderDate).FirstOrDefault(),
+                EmployeeID = c.Orders.OrderBy(o => o.OrderID).Select(o => o.EmployeeID).FirstOrDefault()
+            }),
+            elementSorter: e => e.CustomerID);
 }

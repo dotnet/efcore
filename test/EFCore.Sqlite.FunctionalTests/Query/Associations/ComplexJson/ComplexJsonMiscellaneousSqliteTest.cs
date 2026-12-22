@@ -33,6 +33,8 @@ WHERE "m"."RequiredAssociate" ->> 'Int' = 8
 """);
     }
 
+    #region Left join
+
     public override async Task Where_on_associate_scalar_property_over_left_join()
     {
         await base.Where_on_associate_scalar_property_over_left_join();
@@ -73,9 +75,11 @@ LEFT JOIN (
     SELECT "r0"."Id", "r0"."RequiredAssociate" AS "c1"
     FROM "RootEntity" AS "r0"
     ORDER BY "r0"."Id"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "r1" ON "r"."Id" + 1 = "r1"."Id"
 WHERE "r1"."c1" ->> 'Int' <> 8 OR "r1"."c1" ->> 'Int' IS NULL
 """);
     }
+
+    #endregion Left join
 }

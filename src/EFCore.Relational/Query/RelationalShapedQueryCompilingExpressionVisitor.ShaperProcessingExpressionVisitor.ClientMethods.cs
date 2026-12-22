@@ -5,6 +5,7 @@ using System.Collections;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
@@ -82,7 +83,9 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             = typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(MaterializeJsonEntityCollection))!;
 
         private static readonly MethodInfo ReadPrimitiveCollectionFromJsonMethodInfo
-            = typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(ReadPrimitiveCollectionFromJson))!;
+            = typeof(ShaperProcessingExpressionVisitor).GetMethod(
+                nameof(ReadPrimitiveCollectionFromJson),
+                [typeof(string), typeof(JsonValueReaderWriter), typeof(bool), typeof(string), typeof(DbContext)])!;
 
         private static readonly MethodInfo InverseCollectionFixupMethod
             = typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(InverseCollectionFixup))!;
@@ -491,7 +494,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             var dbDataReader = dataReaderContext.DataReader.DbDataReader;
             if (splitQueryCollectionContext.Parent is TIncludingEntity entity)
             {
-                while (dataReaderContext.HasNext ?? dbDataReader.Read())
+                while (dataReaderContext.HasNext ?? dataReaderContext.DataReader.Read())
                 {
                     if (!CompareIdentifiers(
                             identifierValueComparers,
@@ -590,7 +593,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             var dbDataReader = dataReaderContext.DataReader.DbDataReader;
             if (splitQueryCollectionContext.Parent is TIncludingEntity entity)
             {
-                while (dataReaderContext.HasNext ?? await dbDataReader.ReadAsync(queryContext.CancellationToken).ConfigureAwait(false))
+                while (dataReaderContext.HasNext ?? await dataReaderContext.DataReader.ReadAsync(queryContext.CancellationToken).ConfigureAwait(false))
                 {
                     if (!CompareIdentifiers(
                             identifierValueComparers,
@@ -860,7 +863,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 return;
             }
 
-            while (dataReaderContext.HasNext ?? dbDataReader.Read())
+            while (dataReaderContext.HasNext ?? dataReaderContext.DataReader.Read())
             {
                 if (!CompareIdentifiers(
                         identifierValueComparers,
@@ -954,7 +957,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 return;
             }
 
-            while (dataReaderContext.HasNext ?? await dbDataReader.ReadAsync(queryContext.CancellationToken).ConfigureAwait(false))
+            while (dataReaderContext.HasNext ?? await dataReaderContext.DataReader.ReadAsync(queryContext.CancellationToken).ConfigureAwait(false))
             {
                 if (!CompareIdentifiers(
                         identifierValueComparers,
@@ -993,7 +996,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             string? json,
             JsonValueReaderWriter readerWriter,
             bool nullable,
-            string propertyName)
+            string propertyName,
+            DbContext? context = null)
         {
             if (json == null)
             {
@@ -1018,7 +1022,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 ? nullable
                     ? null
                     : throw new InvalidOperationException(RelationalStrings.NullValueInRequiredJsonProperty(propertyName))
-                : readerWriter.FromJson(ref manager);
+                : readerWriter.FromJson(ref manager, context);
         }
 
         /// <summary>
@@ -1056,7 +1060,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
                 case not JsonTokenType.StartObject:
                     throw new InvalidOperationException(
-                        CoreStrings.JsonReaderInvalidTokenType(tokenType.ToString()));
+                        RelationalStrings.JsonStructuralTypeExpectedObject(typeof(TStructural).Name, tokenType));
             }
 
             manager.CaptureState();
@@ -1101,7 +1105,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
                 case not JsonTokenType.StartObject:
                     throw new InvalidOperationException(
-                        CoreStrings.JsonReaderInvalidTokenType(tokenType.ToString()));
+                        RelationalStrings.JsonStructuralTypeExpectedObject(typeof(TStructural).Name, tokenType));
             }
 
             manager.CaptureState();
@@ -1135,11 +1139,20 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
             switch (tokenType)
             {
+                // A required complex collection has no null to hand back: an explicit null in the document materializes as empty, the
+                // same as an absent key and as the Cosmos provider does. A nullable one keeps the null. See #38625.
+                case JsonTokenType.Null when structuralProperty is IComplexProperty { IsNullable: false }:
+                    return (TResult)structuralProperty.GetCollectionAccessor()!.Create();
+
                 case JsonTokenType.Null:
                     return default;
 
                 case not JsonTokenType.StartArray:
-                    throw new InvalidOperationException(CoreStrings.JsonReaderInvalidTokenType(tokenType.ToString()));
+                    throw new InvalidOperationException(
+                        RelationalStrings.JsonEntityCollectionExpectedArray(
+                            structuralProperty.DeclaringType.DisplayName(),
+                            structuralProperty.Name,
+                            tokenType));
             }
 
             var collectionAccessor = structuralProperty.GetCollectionAccessor();
@@ -1170,15 +1183,23 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                     if (manager.CurrentReader.TokenType != JsonTokenType.EndObject)
                     {
                         throw new InvalidOperationException(
-                            CoreStrings.JsonReaderInvalidTokenType(tokenType.ToString()));
+                            CoreStrings.JsonReaderInvalidTokenType(manager.CurrentReader.TokenType.ToString()));
                     }
+
+                    tokenType = manager.MoveNext();
+                }
+                else if (tokenType == JsonTokenType.Null)
+                {
+                    AddNullCollectionElement<TEntity>(result!, structuralProperty);
 
                     tokenType = manager.MoveNext();
                 }
                 else
                 {
                     throw new InvalidOperationException(
-                        CoreStrings.JsonReaderInvalidTokenType(tokenType.ToString()));
+                        RelationalStrings.JsonEntityCollectionExpectedObject(
+                            structuralProperty.DeclaringType.DisplayName(),
+                            structuralProperty.Name));
                 }
             }
 
@@ -1218,7 +1239,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
                 case not JsonTokenType.StartObject:
                     throw new InvalidOperationException(
-                        CoreStrings.JsonReaderInvalidTokenType(tokenType.ToString()));
+                        RelationalStrings.JsonStructuralTypeExpectedObject(typeof(TRelatedStructural).Name, tokenType));
             }
 
             var included = innerShaper(queryContext, keyPropertyValues, jsonReaderData);
@@ -1241,15 +1262,38 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             object[]? keyPropertyValues,
             JsonReaderData? jsonReaderData,
             TIncludingEntity entity,
+            IPropertyBase structuralProperty,
             Func<QueryContext, object[]?, JsonReaderData, TIncludedCollectionElement> innerShaper,
             Action<TIncludingEntity> getOrCreateCollectionObject,
             Action<TIncludingEntity, TIncludedCollectionElement> fixup,
-            bool performFixup)
+            bool performFixup,
+            bool nullableCollection)
             where TIncludingEntity : class
             where TIncludedCollectionElement : class
         {
+            // For a nullable collection navigation the stored null or non-null value is applied to the entity, overriding any initial
+            // value, and recorded as the original null-ness so that a later change between the two is detected.
+            INavigation? nullableNavigation = null;
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            InternalEntityEntry? entry = null;
+            var applyNullness = false;
+            if (nullableCollection)
+            {
+                nullableNavigation = (INavigation)structuralProperty;
+                entry = queryContext.TryGetEntry(entity);
+                applyNullness = queryContext.CanLoadCollectionNullness(nullableNavigation, entry);
+            }
+#pragma warning restore EF1001 // Internal EF Core API usage.
+
             if (jsonReaderData == null)
             {
+                if (applyNullness)
+                {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                    queryContext.SetCollectionNullnessLoaded(nullableNavigation!, entity, entry, storedAsNull: true);
+#pragma warning restore EF1001 // Internal EF Core API usage.
+                }
+
                 return;
             }
 
@@ -1259,14 +1303,42 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             switch (tokenType)
             {
                 case JsonTokenType.Null:
+                    if (applyNullness)
+                    {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                        queryContext.SetCollectionNullnessLoaded(nullableNavigation!, entity, entry, storedAsNull: true);
+#pragma warning restore EF1001 // Internal EF Core API usage.
+                    }
+
                     return;
 
                 case not JsonTokenType.StartArray:
                     throw new InvalidOperationException(
-                        CoreStrings.JsonReaderInvalidTokenType(tokenType.ToString()));
+                        RelationalStrings.JsonEntityCollectionExpectedArray(
+                            structuralProperty.DeclaringType.DisplayName(),
+                            structuralProperty.Name,
+                            tokenType));
             }
 
-            getOrCreateCollectionObject(entity);
+            if (nullableNavigation != null
+                && !applyNullness
+                && nullableNavigation.GetGetter().GetClrValue(entity) == null)
+            {
+                // The entity was already tracked and its collection is null, which is a value that is kept. The elements of the stored
+                // collection must not be materialized, since tracking them would add them back to the collection through fixup. The
+                // reader still has to be moved past the collection.
+                manager.Skip();
+                manager.CaptureState();
+
+                return;
+            }
+
+            // A nullable collection of an entity that was already tracked is left as it is
+            if (nullableNavigation == null
+                || applyNullness)
+            {
+                getOrCreateCollectionObject(entity);
+            }
 
             object[]? newKeyPropertyValues = null;
 
@@ -1297,16 +1369,35 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                     if (manager.CurrentReader.TokenType != JsonTokenType.EndObject)
                     {
                         throw new InvalidOperationException(
-                            CoreStrings.JsonReaderInvalidTokenType(tokenType.ToString()));
+                            CoreStrings.JsonReaderInvalidTokenType(manager.CurrentReader.TokenType.ToString()));
                     }
+
+                    tokenType = manager.MoveNext();
+                }
+                else if (tokenType == JsonTokenType.Null)
+                {
+                    AddNullCollectionElement<TIncludedCollectionElement>(
+                        structuralProperty.GetCollectionAccessor()!.GetOrCreate(entity, forMaterialization: true),
+                        structuralProperty);
 
                     tokenType = manager.MoveNext();
                 }
                 else
                 {
                     throw new InvalidOperationException(
-                        CoreStrings.JsonReaderInvalidTokenType(tokenType.ToString()));
+                        RelationalStrings.JsonEntityCollectionExpectedObject(
+                            structuralProperty.DeclaringType.DisplayName(),
+                            structuralProperty.Name));
                 }
+            }
+
+            // Without an entry, the populated collection is all there is to load
+            if (applyNullness
+                && entry != null)
+            {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                queryContext.SetCollectionNullnessLoaded(nullableNavigation!, entity, entry, storedAsNull: false);
+#pragma warning restore EF1001 // Internal EF Core API usage.
             }
 
             manager.CaptureState();
@@ -1342,6 +1433,23 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             {
                 await taskFactories[i]().ConfigureAwait(false);
             }
+        }
+
+        // A complex collection keeps a null element, as a primitive collection does; EF never allowed one in a collection navigation.
+        // The element doesn't go through the collection accessor, which skips a value the collection already contains: consecutive
+        // nulls would collapse into one and shift the ordinals after them. See #39781.
+        private static void AddNullCollectionElement<TElement>(object collection, IPropertyBase structuralProperty)
+            where TElement : class
+        {
+            if (structuralProperty is not IComplexProperty)
+            {
+                throw new InvalidOperationException(
+                    RelationalStrings.JsonEntityCollectionNullElement(
+                        structuralProperty.DeclaringType.DisplayName(),
+                        structuralProperty.Name));
+            }
+
+            ((ICollection<TElement>)collection).Add(null!);
         }
 
         private static bool CompareIdentifiers(IReadOnlyList<Func<object, object, bool>> valueComparers, object[] left, object[] right)

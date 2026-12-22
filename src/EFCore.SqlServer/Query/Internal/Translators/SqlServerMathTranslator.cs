@@ -13,8 +13,15 @@ namespace Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
 ///     any release. You should only use it directly in your code with extreme caution and knowing that
 ///     doing so can result in application failures when updating to a new Entity Framework Core release.
 /// </summary>
-public class SqlServerMathTranslator(ISqlExpressionFactory sqlExpressionFactory) : IMethodCallTranslator
+public class SqlServerMathTranslator(
+    ISqlExpressionFactory sqlExpressionFactory,
+    IRelationalTypeMappingSource typeMappingSource) : IMethodCallTranslator
 {
+    // For real (CLR float) arguments, the SQL Server functions translated through TranslateFunction and TranslateBinaryFunction
+    // return float (CLR double), while the corresponding CLR methods return float. Using this mapping reads the result as a double
+    // and converts it to float during materialization, without adding a CAST in SQL.
+    private readonly RelationalTypeMapping? _floatFunctionTypeMapping = typeMappingSource.FindMapping(typeof(float), "float");
+
     // Note: Math.Max/Min are handled in RelationalSqlTranslatingExpressionVisitor
 
     /// <summary>
@@ -39,13 +46,14 @@ public class SqlServerMathTranslator(ISqlExpressionFactory sqlExpressionFactory)
                 : method.Name switch
                 {
                     nameof(Math.Abs) when arguments is [var arg]
-                        && (arg.Type == typeof(decimal)
-                            || arg.Type == typeof(double)
-                            || arg.Type == typeof(float)
-                            || arg.Type == typeof(int)
-                            || arg.Type == typeof(long)
-                            || arg.Type == typeof(sbyte)
-                            || arg.Type == typeof(short))
+                        && method.GetParameters() is [{ ParameterType: var t }]
+                        && (t == typeof(decimal)
+                            || t == typeof(double)
+                            || t == typeof(float)
+                            || t == typeof(int)
+                            || t == typeof(long)
+                            || t == typeof(sbyte)
+                            || t == typeof(short))
                         => TranslateFunction("ABS", arg),
                     nameof(Math.Ceiling) when arguments is [var arg]
                         && (arg.Type == typeof(decimal) || arg.Type == typeof(double) || arg.Type == typeof(float))
@@ -93,16 +101,17 @@ public class SqlServerMathTranslator(ISqlExpressionFactory sqlExpressionFactory)
                         && (arg1.Type == typeof(double) || arg1.Type == typeof(float))
                         => TranslateBinaryFunction("POWER", arg1, arg2),
                     nameof(Math.Sign) when arguments is [var arg]
-                        && (arg.Type == typeof(decimal)
-                            || arg.Type == typeof(double)
-                            || arg.Type == typeof(float)
-                            || arg.Type == typeof(int)
-                            || arg.Type == typeof(long)
-                            || arg.Type == typeof(sbyte)
-                            || arg.Type == typeof(short))
+                        && method.GetParameters() is [{ ParameterType: var t }]
+                        && (t == typeof(decimal)
+                            || t == typeof(double)
+                            || t == typeof(float)
+                            || t == typeof(int)
+                            || t == typeof(long)
+                            || t == typeof(sbyte)
+                            || t == typeof(short))
                         // T-SQL SIGN returns the same type as its input, but Math.Sign always returns int;
                         // wrap with a CAST to avoid InvalidCastException at materialization time.
-                        => TranslateSign(arg),
+                        => TranslateSign(arg, t),
                     nameof(double.DegreesToRadians) when arguments is [var arg]
                         && (arg.Type == typeof(double) || arg.Type == typeof(float))
                         => TranslateFunction("RADIANS", arg),
@@ -124,7 +133,7 @@ public class SqlServerMathTranslator(ISqlExpressionFactory sqlExpressionFactory)
                     _ => null
                 };
 
-        SqlExpression TranslateSign(SqlExpression arg)
+        SqlExpression TranslateSign(SqlExpression arg, Type parameterType)
         {
             arg = sqlExpressionFactory.ApplyDefaultTypeMapping(arg)!;
 
@@ -136,10 +145,10 @@ public class SqlServerMathTranslator(ISqlExpressionFactory sqlExpressionFactory)
                 [arg],
                 nullable: true,
                 argumentsPropagateNullability: Statics.TrueArrays[1],
-                arg.Type,
+                parameterType,
                 arg.TypeMapping);
 
-            return arg.Type == typeof(int)
+            return parameterType == typeof(int)
                 ? signFunction
                 : sqlExpressionFactory.Convert(signFunction, typeof(int));
         }
@@ -153,7 +162,7 @@ public class SqlServerMathTranslator(ISqlExpressionFactory sqlExpressionFactory)
                 nullable: true,
                 argumentsPropagateNullability: Statics.TrueArrays[1],
                 method.ReturnType,
-                typeMapping);
+                GetResultTypeMapping(typeMapping));
         }
 
         SqlExpression TranslateBinaryFunction(string sqlFunctionName, SqlExpression arg1, SqlExpression arg2)
@@ -168,8 +177,13 @@ public class SqlServerMathTranslator(ISqlExpressionFactory sqlExpressionFactory)
                 nullable: true,
                 argumentsPropagateNullability: Statics.TrueArrays[2],
                 method.ReturnType,
-                typeMapping);
+                GetResultTypeMapping(typeMapping));
         }
+
+        RelationalTypeMapping? GetResultTypeMapping(RelationalTypeMapping? argumentTypeMapping)
+            => method.ReturnType == typeof(float) && _floatFunctionTypeMapping is not null
+                ? _floatFunctionTypeMapping
+                : argumentTypeMapping;
 
         SqlExpression TranslateTruncate(SqlExpression argument)
         {

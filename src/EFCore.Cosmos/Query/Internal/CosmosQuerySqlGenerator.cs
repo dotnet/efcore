@@ -12,10 +12,11 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
 ///     any release. You should only use it directly in your code with extreme caution and knowing that
 ///     doing so can result in application failures when updating to a new Entity Framework Core release.
 /// </summary>
-public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource) : ExpressionVisitor
+public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IModel model) : ExpressionVisitor
 {
     private readonly IndentedStringBuilder _sqlBuilder = new();
     private IReadOnlyDictionary<string, object?> _parameterValues = null!;
+    private DbContext? _context;
 
     /// <summary>
     ///     The Cosmos SqlParameters which will get sent in the CosmosQuery.
@@ -23,10 +24,10 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource) : Exp
     private List<SqlParameter> _sqlParameters = null!;
 
     /// <summary>
-    ///     Lookup table from <see cref="SqlParameterExpression.Name" /> (the "original" name) to the Cosmos <see cref="SqlParameter" />,
-    ///     whose name has underdone uniquification and prefixing. This is used when the same parameter is referenced multiple times in the query.
+    ///     Lookup table from the original parameter name and type mapping to the Cosmos <see cref="SqlParameter" />,
+    ///     whose name has undergone uniquification and prefixing. This is used when the same parameter is referenced multiple times in the query.
     /// </summary>
-    private Dictionary<string, SqlParameter> _sqlParametersByOriginalName = null!;
+    private Dictionary<(string, CoreTypeMapping), SqlParameter> _sqlParametersByOriginalName = null!;
 
     /// <summary>
     ///     Contains final parameter names (prefixed, uniquified) seen so far, for uniquification purposes.
@@ -43,17 +44,26 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource) : Exp
     /// </summary>
     public virtual CosmosSqlQuery GetSqlQuery(
         SelectExpression selectExpression,
-        IReadOnlyDictionary<string, object?> parameterValues)
+        IReadOnlyDictionary<string, object?> parameterValues,
+        DbContext? context = null)
     {
-        _sqlBuilder.Clear();
-        _parameterValues = parameterValues;
-        _sqlParameters = [];
-        _sqlParametersByOriginalName = [];
-        _parameterNameGenerator = new ParameterNameGenerator();
+        _context = context;
+        try
+        {
+            _sqlBuilder.Clear();
+            _parameterValues = parameterValues;
+            _sqlParameters = [];
+            _sqlParametersByOriginalName = [];
+            _parameterNameGenerator = new ParameterNameGenerator();
 
-        Visit(selectExpression);
+            Visit(selectExpression);
 
-        return new CosmosSqlQuery(_sqlBuilder.ToString(), _sqlParameters);
+            return new CosmosSqlQuery(_sqlBuilder.ToString(), _sqlParameters);
+        }
+        finally
+        {
+            _context = null;
+        }
     }
 
     /// <summary>
@@ -62,8 +72,8 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource) : Exp
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitExtension(Expression expression)
-        => expression switch
+    protected override Expression VisitExtension(Expression node)
+        => node switch
         {
             ShapedQueryExpression e => e.UpdateQueryExpression(Visit(e.QueryExpression)),
             ArrayConstantExpression e => VisitArrayConstant(e),
@@ -88,6 +98,7 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource) : Exp
             SourceExpression e => VisitSource(e),
             SqlBinaryExpression e => VisitSqlBinary(e),
             SqlConditionalExpression e => VisitSqlConditional(e),
+            CaseExpression e => VisitCase(e),
             SqlConstantExpression e => VisitSqlConstant(e),
             SqlFunctionExpression e => VisitSqlFunction(e),
             SqlParameterExpression e => VisitSqlParameter(e),
@@ -95,7 +106,7 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource) : Exp
             StructuralTypeProjectionExpression e => VisitStructuralTypeProjection(e),
 
             _ => throw new InvalidOperationException(
-                CosmosStrings.UnhandledExpressionInVisitor(expression, expression.GetType(), nameof(CosmosQuerySqlGenerator))),
+                CosmosStrings.UnhandledExpressionInVisitor(node, node.GetType(), nameof(CosmosQuerySqlGenerator))),
         };
 
     /// <summary>
@@ -468,7 +479,13 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource) : Exp
                     // Note that we don't go through _sqlParametersByOriginalName, since the FromSql parameters we're adding here cannot
                     // be referenced multiple times.
                     var parameterName = PrefixAndUniquifyParameterName("p");
-                    _sqlParameters.Add(new SqlValueParameter(parameterName, parameterValues[i]));
+
+                    // Go through the type mapping so that values (e.g. DateTime) are serialized the same way as stored values.
+                    var value = parameterValues[i];
+                    _sqlParameters.Add(
+                        value is not null && typeMappingSource.FindMapping(value.GetType(), model) is CosmosTypeMapping typeMapping
+                            ? typeMapping.CreateParameter(parameterName, value, _context)
+                            : new SqlValueParameter(parameterName, value));
                     substitutions[i] = parameterName;
                 }
 
@@ -481,9 +498,9 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource) : Exp
                 for (var i = 0; i < constantValues.Length; i++)
                 {
                     var value = constantValues[i];
-                    var typeMapping = typeMappingSource.FindMapping(value.GetType());
+                    var typeMapping = typeMappingSource.FindMapping(value.GetType(), model);
                     Check.DebugAssert(typeMapping is not null, "Could not find type mapping for FromSql parameter");
-                    substitutions[i] = ((CosmosTypeMapping)typeMapping).GenerateSqlLiteral(value);
+                    substitutions[i] = ((CosmosTypeMapping)typeMapping).GenerateSqlLiteral(value, _context);
                 }
 
                 break;
@@ -720,7 +737,7 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource) : Exp
         }
         else
         {
-            _sqlBuilder.Append(((CosmosTypeMapping)sqlConstantExpression.TypeMapping).GenerateSqlLiteral(sqlConstantExpression.Value));
+            _sqlBuilder.Append(((CosmosTypeMapping)sqlConstantExpression.TypeMapping).GenerateSqlLiteral(sqlConstantExpression.Value, _context));
         }
 
         return sqlConstantExpression;
@@ -759,6 +776,48 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource) : Exp
     }
 
     /// <summary>
+    ///     Generates SQL for a CASE clause CASE/WHEN construct.
+    /// </summary>
+    /// <param name="caseExpression">The <see cref="CaseExpression" /> for which to generate SQL.</param>
+    protected virtual Expression VisitCase(CaseExpression caseExpression)
+    {
+        //using (_sqlBuilder.Indent())
+        {
+            foreach (var whenClause in caseExpression.WhenClauses)
+            {
+                _sqlBuilder.Append("IIF(");
+
+                if (caseExpression.Operand != null)
+                {
+                    Visit(caseExpression.Operand);
+                    _sqlBuilder.Append(" = ");
+                }
+
+                Visit(whenClause.Test);
+
+                _sqlBuilder.Append(", ");
+
+                Visit(whenClause.Result);
+
+                _sqlBuilder.Append(", ");
+            }
+
+            if (caseExpression.ElseResult != null)
+            {
+                Visit(caseExpression.ElseResult);
+            }
+            else
+            {
+                _sqlBuilder.Append("null");
+            }
+
+            _sqlBuilder.Append(new string(')', caseExpression.WhenClauses.Count));
+        }
+
+        return caseExpression;
+    }
+
+    /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
@@ -766,18 +825,19 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource) : Exp
     /// </summary>
     protected virtual Expression VisitSqlParameter(SqlParameterExpression sqlParameterExpression)
     {
-        if (!_sqlParametersByOriginalName.TryGetValue(sqlParameterExpression.Name, out var sqlParameter))
-        {
-            Check.DebugAssert(sqlParameterExpression.TypeMapping is not null, "SqlParameterExpression without a type mapping.");
+        Check.DebugAssert(sqlParameterExpression.TypeMapping is not null, "SqlParameterExpression without a type mapping.");
+        var typeMapping = (CosmosTypeMapping)sqlParameterExpression.TypeMapping;
+        var key = (sqlParameterExpression.Name, typeMapping);
 
+        if (!_sqlParametersByOriginalName.TryGetValue(key, out var sqlParameter))
+        {
             var parameterName = PrefixAndUniquifyParameterName(sqlParameterExpression.Name);
 
             var value = _parameterValues[sqlParameterExpression.Name];
 
-            sqlParameter = ((CosmosTypeMapping)sqlParameterExpression.TypeMapping)
-                .CreateParameter(parameterName, value);
+            sqlParameter = typeMapping.CreateParameter(parameterName, value, _context);
 
-            _sqlParametersByOriginalName[sqlParameterExpression.Name] = sqlParameter;
+            _sqlParametersByOriginalName[key] = sqlParameter;
             _sqlParameters.Add(sqlParameter);
         }
 

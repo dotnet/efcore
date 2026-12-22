@@ -52,6 +52,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
                 path);
 
         /// <summary>
+        ///     Could not determine the DbContext type for the bundle.
+        /// </summary>
+        public static string BundleContextDiscoveryFailed
+            => GetString("BundleContextDiscoveryFailed");
+
+        /// <summary>
         ///     The configuration to use.
         /// </summary>
         public static string ConfigurationDescription
@@ -154,10 +160,22 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("DatabaseUpdateAddDescription");
 
         /// <summary>
+        ///     An additional assembly probing path. (Used internally.)
+        /// </summary>
+        public static string AdditionalProbingPathDescription
+            => GetString("AdditionalProbingPathDescription");
+
+        /// <summary>
         ///     The data directory.
         /// </summary>
         public static string DataDirDescription
             => GetString("DataDirDescription");
+
+        /// <summary>
+        ///     The dependencies file of the startup project. (Used internally.)
+        /// </summary>
+        public static string DepsFileDescription
+            => GetString("DepsFileDescription");
 
         /// <summary>
         ///     Data source: {dataSource}
@@ -266,6 +284,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("FrameworkDescription");
 
         /// <summary>
+        ///     Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name. Precompiled queries are not affected.
+        /// </summary>
+        public static string FullyQualifyTypesDescription
+            => GetString("FullyQualifyTypesDescription");
+
+        /// <summary>
         ///     Generate a script that can be used on a database at any migration.
         /// </summary>
         public static string IdempotentDescription
@@ -356,7 +380,7 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("MigrationsNamespaceDescription");
 
         /// <summary>
-        ///     The directory to put files in. Paths are relative to the project or file-based app directory. Defaults to "Migrations".
+        ///     The directory to put files in, including the model snapshot. Paths are relative to the project or file-based app directory. Defaults to "Migrations".
         /// </summary>
         public static string MigrationsOutputDirDescription
             => GetString("MigrationsOutputDirDescription");
@@ -372,6 +396,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
         /// </summary>
         public static string MigrationsRemoveForceDescription
             => GetString("MigrationsRemoveForceDescription");
+
+        /// <summary>
+        ///     An additional directory to look for the migration files in, if they are not under the project directory. Paths are relative to the project or file-based app directory.
+        /// </summary>
+        public static string MigrationsRemoveOutputDirDescription
+            => GetString("MigrationsRemoveOutputDirDescription");
 
         /// <summary>
         ///     Remove the migration without connecting to the database.
@@ -432,6 +462,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
         /// </summary>
 
         /// <summary>
+        ///     The C# language version to use when generating code.
+        /// </summary>
+        public static string LanguageVersionDescription
+            => GetString("LanguageVersionDescription");
+
+        /// <summary>
         ///     Additionally generate all the code required for NativeAOT compilation and precompiled queries (experimental).
         /// </summary>
         public static string NativeAotDescription
@@ -480,6 +516,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("NoScaffoldDescription");
 
         /// <summary>
+        ///     The --no-scaffold and --fully-qualify-types options cannot be used together.
+        /// </summary>
+        public static string NoScaffoldFullyQualifyTypesConflict
+            => GetString("NoScaffoldFullyQualifyTypesConflict");
+
+        /// <summary>
         ///     Don't generate SQL transaction statements.
         /// </summary>
         public static string NoTransactionsDescription
@@ -500,7 +542,7 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
                 options);
 
         /// <summary>
-        ///     The file to write the result to.
+        ///     The file to write the result to. Relative paths are resolved from the current directory.
         /// </summary>
         public static string OutputDescription
             => GetString("OutputDescription");
@@ -580,6 +622,18 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
                 remainingArguments);
 
         /// <summary>
+        ///     The runtime config of the startup project. (Used internally.)
+        /// </summary>
+        public static string RuntimeConfigDescription
+            => GetString("RuntimeConfigDescription");
+
+        /// <summary>
+        ///     The shared-framework version of the startup project. (Used internally.)
+        /// </summary>
+        public static string RuntimeFrameworkVersionDescription
+            => GetString("RuntimeFrameworkVersionDescription");
+
+        /// <summary>
         ///     The root namespace. Defaults to the target assembly name.
         /// </summary>
         public static string RootNamespaceDescription
@@ -602,6 +656,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
         /// </summary>
         public static string StartupAssemblyDescription
             => GetString("StartupAssemblyDescription");
+
+        /// <summary>
+        ///     The target framework of the startup project. Defaults to the value of --framework.
+        /// </summary>
+        public static string StartupFrameworkDescription
+            => GetString("StartupFrameworkDescription");
 
         /// <summary>
         ///     The path to the project file.

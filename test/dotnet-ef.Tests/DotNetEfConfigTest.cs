@@ -5,6 +5,10 @@ namespace Microsoft.EntityFrameworkCore.Tools;
 
 public class DotNetEfConfigTest
 {
+    private static readonly string ProjectDir = Path.Combine(Path.GetTempPath(), "src", "App") + Path.DirectorySeparatorChar;
+
+    private static readonly string ConfigPath = Path.Combine(Path.GetTempPath(), ".config", "dotnet-ef.json");
+
     [Fact]
     public void Load_returns_null_when_config_is_absent()
     {
@@ -23,6 +27,7 @@ public class DotNetEfConfigTest
               "project": "src/App.Infrastructure",
               "startupProject": "src/App.Api",
               "context": "AppDbContext",
+              "outputDir": "Data/Migrations",
               "framework": "net9.0",
               "configuration": "Debug",
               "runtime": "win-x64",
@@ -39,6 +44,7 @@ public class DotNetEfConfigTest
         Assert.Equal(Path.Combine(directory.Path, "src", "App.Infrastructure"), config.Project);
         Assert.Equal(Path.Combine(directory.Path, "src", "App.Api"), config.StartupProject);
         Assert.Equal("AppDbContext", config.Context);
+        Assert.Equal("Data/Migrations", config.OutputDir);
         Assert.Equal("net9.0", config.Framework);
         Assert.Equal("Debug", config.Configuration);
         Assert.Equal("win-x64", config.Runtime);
@@ -137,6 +143,7 @@ public class DotNetEfConfigTest
     [InlineData("""{ "provider": "SqlServer" }""", "Remove the unsupported")]
     [InlineData("""{ "runtime": 1 }""", "must be a non-empty JSON string")]
     [InlineData("""{ "runtime": "" }""", "must be a non-empty JSON string")]
+    [InlineData("""{ "outputDir": "" }""", "must be a non-empty JSON string")]
     [InlineData("""{ "verbose": "true" }""", "must be a boolean")]
     [InlineData("""{ "noColor": "false" }""", "must be a boolean")]
     [InlineData("""{ "prefixOutput": 1 }""", "must be a boolean")]
@@ -165,10 +172,12 @@ public class DotNetEfConfigTest
         Assert.Contains("Ensure the file is accessible and try again.", exception.Message);
     }
 
-    [Fact]
-    public void Resolve_context_uses_config_for_supported_commands()
+    [Theory]
+    [InlineData("migrations", "add", "InitialCreate")]
+    [InlineData("Migrations", "Add", "InitialCreate")]
+    public void Resolve_context_uses_config_for_supported_commands(params string[] args)
     {
-        var context = RootCommand.ResolveContext(["migrations", "add", "InitialCreate"], "AppDbContext");
+        var context = RootCommand.ResolveContext(args, "AppDbContext");
 
         Assert.Equal("AppDbContext", context);
     }
@@ -201,6 +210,49 @@ public class DotNetEfConfigTest
     }
 
     [Theory]
+    [InlineData("Data/Migrations", false)]
+    [InlineData("Data/Migrations/", false)]
+    [InlineData(".", false)]
+    [InlineData("./", false)]
+    [InlineData("../App/Migrations", false)]
+    [InlineData("Data/../Migrations", false)]
+    [InlineData("../Shared/Migrations", true)]
+    [InlineData("../App.Data/Migrations", true)]
+    [InlineData("../AppData", true)]
+    [InlineData("..", true)]
+    [InlineData("../", true)]
+    public void Resolve_output_dir_applies_to_remove_only_outside_the_project(string outputDir, bool expected)
+    {
+        var resolved = RootCommand.ResolveOutputDir(["migrations", "remove"], outputDir, ProjectDir);
+
+        Assert.Equal(expected ? outputDir : null, resolved);
+        Assert.Equal(
+            expected ? outputDir : null,
+            RootCommand.ResolveOutputDir(["migrations", "remove"], outputDir, Path.TrimEndingDirectorySeparator(ProjectDir)));
+    }
+
+    [Fact]
+    public void Resolve_output_dir_resolves_absolute_paths_for_remove()
+    {
+        var inProject = Path.Combine(ProjectDir, "Data", "Migrations");
+        var outsideProject = Path.Combine(Path.GetTempPath(), "src", "Shared", "Migrations");
+
+        Assert.Null(RootCommand.ResolveOutputDir(["migrations", "remove"], inProject, ProjectDir));
+        Assert.Equal(outsideProject, RootCommand.ResolveOutputDir(["migrations", "remove"], outsideProject, ProjectDir));
+    }
+
+    [Fact]
+    public void Resolve_output_dir_compares_paths_for_remove_like_the_file_system()
+    {
+        var differentCase = Path.Combine(ProjectDir.ToUpperInvariant(), "Migrations");
+
+        // Windows and macOS paths are case-insensitive, so this is the project directory there, and a different directory elsewhere.
+        Assert.Equal(
+            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? null : differentCase,
+            RootCommand.ResolveOutputDir(["migrations", "remove"], differentCase, ProjectDir));
+    }
+
+    [Theory]
     [InlineData("dbcontext", "optimize", "MyContext")]
     [InlineData("dbcontext", "optimize", "--precompile-queries")]
     [InlineData("dbcontext", "optimize", "--context:MyContext")]
@@ -216,10 +268,19 @@ public class DotNetEfConfigTest
     [Fact]
     public void Config_injected_context_does_not_cause_skip_optimization()
     {
-        var args = RootCommand.CreateRemainingArguments(["dbcontext", "optimize"], "MyContext");
+        var args = RootCommand.CreateRemainingArguments(["dbcontext", "optimize"], Config(context: "MyContext"), ProjectDir);
 
         Assert.False(RootCommand.ShouldSkipOptimization(["dbcontext", "optimize"]));
         Assert.Equal(["dbcontext", "optimize", "--context", "MyContext"], args);
+    }
+
+    [Fact]
+    public void Config_injected_output_dir_does_not_cause_skip_optimization()
+    {
+        var args = RootCommand.CreateRemainingArguments(["dbcontext", "optimize"], Config(outputDir: "Data/Generated"), ProjectDir);
+
+        Assert.False(RootCommand.ShouldSkipOptimization(["dbcontext", "optimize"]));
+        Assert.Equal(["dbcontext", "optimize", "--output-dir", "Data/Generated"], args);
     }
 
     [Theory]
@@ -234,7 +295,8 @@ public class DotNetEfConfigTest
     {
         var args = RootCommand.CreateRemainingArguments(
             ["migrations", "add", "InitialCreate"],
-            "AppDbContext");
+            Config(context: "AppDbContext", outputDir: "Data/Migrations"),
+            ProjectDir);
 
         Assert.Equal(
         [
@@ -242,19 +304,69 @@ public class DotNetEfConfigTest
             "add",
             "InitialCreate",
             "--context",
-            "AppDbContext"
+            "AppDbContext",
+            "--output-dir",
+            "Data/Migrations"
         ], args);
     }
+
+    [Theory]
+    [InlineData("migrations", "add", "InitialCreate")]
+    [InlineData("Migrations", "Add", "InitialCreate")]
+    [InlineData("migrations", "remove")]
+    [InlineData("database", "update", "--add", "InitialCreate")]
+    [InlineData("dbcontext", "scaffold", "conn", "provider")]
+    [InlineData("dbcontext", "optimize")]
+    public void Create_remaining_arguments_adds_output_dir_from_config(params string[] args)
+    {
+        // Outside the project, so that migrations remove gets it too.
+        var remainingArguments = RootCommand.CreateRemainingArguments(args, Config(outputDir: "../Shared/Generated"), ProjectDir);
+
+        Assert.Equal([.. args, "--output-dir", "../Shared/Generated"], remainingArguments);
+        Assert.True(
+            RootCommand.ValidateCommand(
+                "dotnet ef", "Entity Framework Core .NET Command-line Tools", remainingArguments, help: false));
+    }
+
+    [Theory]
+    [InlineData("migrations", "add", "InitialCreate", "-o", "Other")]
+    [InlineData("migrations", "add", "InitialCreate", "--output-dir", "Other")]
+    [InlineData("migrations", "add", "InitialCreate", "--output-dir=Other")]
+    [InlineData("migrations", "add", "InitialCreate", "-o:Other")]
+    [InlineData("migrations", "remove", "-o", "Other")]
+    [InlineData("database", "update", "--add", "InitialCreate", "-o", "Other")]
+    [InlineData("dbcontext", "scaffold", "conn", "provider", "-o", "Other")]
+    [InlineData("dbcontext", "optimize", "--output-dir", "Other")]
+    [InlineData("database", "update")]
+    [InlineData("database", "update", "InitialCreate")]
+    [InlineData("dbcontext", "script")]
+    [InlineData("migrations", "script")]
+    [InlineData("migrations", "bundle")]
+    [InlineData("migrations")]
+    public void Create_remaining_arguments_does_not_add_output_dir_when_explicit_or_unsupported(params string[] args)
+        => Assert.Equal(args, RootCommand.CreateRemainingArguments(args, Config(outputDir: "../Shared/Generated"), ProjectDir));
 
     [Fact]
     public void Create_remaining_arguments_preserves_existing_arguments_when_config_is_absent()
     {
-        var args = RootCommand.CreateRemainingArguments(
-            ["database", "update", "--runtime", "win-x64"],
-            null);
+        var args = RootCommand.CreateRemainingArguments(["database", "update", "--runtime", "win-x64"], null, ProjectDir);
 
         Assert.Equal(["database", "update", "--runtime", "win-x64"], args);
     }
+
+    private static DotNetEfConfig Config(string? context = null, string? outputDir = null)
+        => new(
+            ConfigPath,
+            Project: null,
+            StartupProject: null,
+            Context: context,
+            OutputDir: outputDir,
+            Framework: null,
+            Configuration: null,
+            Runtime: null,
+            Verbose: null,
+            NoColor: null,
+            PrefixOutput: null);
 
     private static string CreateConfig(string directory, string contents)
     {

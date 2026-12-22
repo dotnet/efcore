@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore;
@@ -122,6 +123,55 @@ public abstract class JsonTypesRelationalTestBase(NonSharedFixture fixture) : Js
             "List<Guid?[]>", nameof(NullableGuidArrayListType),
             () => base.Can_read_write_list_of_array_of_nullable_GUID_JSON_values(expected));
 
+    [Fact]
+    public virtual void Cannot_convert_to_collection_that_cannot_be_read_from_JSON()
+    {
+        var contextFactory = CreateContextFactory<DbContext>(
+            b => b.Entity<Enum32CollectionType>().HasNoKey().Property(e => e.Enum32).HasConversion(
+                new ValueConverter<List<Enum32>, HashSet<int>>(
+                    v => v.Select(e => (int)e).ToHashSet(),
+                    v => v.Select(e => (Enum32)e).ToList())));
+
+        Assert.Equal(
+            CoreStrings.ConvertersCannotBeComposedForJsonCollection(
+                "List<Enum32>", "HashSet<int>", "IEnumerable<int>", "string", "List<int>"),
+            Assert.Throws<ArgumentException>(() => contextFactory.CreateDbContext().Model).Message);
+    }
+
+    // A converter to a primitive collection is composed with the converter that stores the collection as JSON. The comparer of that
+    // collection snapshots into the collection type that the JSON is read into, so it's only kept if the property can hold it.
+    [Theory, MemberData(nameof(CollectionConvertedToPrimitiveCollectionData))]
+    public virtual void Comparer_of_collection_converted_to_primitive_collection_snapshots_the_property_type(
+        ValueConverter converter,
+        object value,
+        bool keepsCollectionComparer)
+    {
+        var contextFactory = CreateContextFactory<DbContext>(
+            b => b.Entity("Owner").HasNoKey().Property(converter.ModelClrType, "Numbers").HasConversion(converter),
+            o => o.ConfigureWarnings(w => w.Ignore(CoreEventId.CollectionWithoutComparer)));
+        var comparer = contextFactory.CreateDbContext().Model.FindEntityType("Owner")!.FindProperty("Numbers")!.GetValueComparer();
+
+        var snapshot = comparer.Snapshot(value);
+
+        Assert.IsAssignableFrom(converter.ModelClrType, snapshot);
+        Assert.Equal((IEnumerable)value, (IEnumerable)snapshot!);
+        Assert.Equal(keepsCollectionComparer, !ReferenceEquals(value, snapshot));
+    }
+
+    public static TheoryData<ValueConverter, object, bool> CollectionConvertedToPrimitiveCollectionData
+        => new()
+        {
+            { new ValueConverter<List<int>, int[]>(v => v.ToArray(), v => v.ToList()), new List<int> { 1, 2 }, false },
+            { new ValueConverter<int[], List<int>>(v => v.ToList(), v => v.ToArray()), new[] { 1, 2 }, false },
+            { new ValueConverter<int[], IEnumerable<int>>(v => v, v => v.ToArray()), new[] { 1, 2 }, false },
+            { new ValueConverter<List<int?>, int?[]>(v => v.ToArray(), v => v.ToList()), new List<int?> { 1, null }, false },
+            { new ValueConverter<List<string>, string[]>(v => v.ToArray(), v => v.ToList()), new List<string> { "a", "b" }, false },
+            { new ValueConverter<IList<int>, int[]>(v => v.ToArray(), v => v), new List<int> { 1, 2 }, true },
+            { new ValueConverter<List<int>, IList<int>>(v => v, v => v.ToList()), new List<int> { 1, 2 }, true },
+            { new ValueConverter<List<int>, IEnumerable<int>>(v => v, v => v.ToList()), new List<int> { 1, 2 }, true },
+            { new ValueConverter<List<string>, IEnumerable<string>>(v => v, v => v.ToList()), new List<string> { "a", "b" }, true }
+        };
+
     private async Task NoNestedCollections(string propertyType, string entityType, Func<Task> testCode)
         => Assert.Equal(
             RelationalStrings.NestedCollectionsNotSupported(propertyType, entityType, "Prop"),
@@ -160,53 +210,6 @@ public abstract class JsonTypesRelationalTestBase(NonSharedFixture fixture) : Js
             {
                 { RelationalAnnotationNames.StoreType, storeType }, { CoreAnnotationNames.Unicode, false }
             });
-
-    public override Task Can_read_write_ulong_enum_JSON_values(EnumU64 value, string json)
-    {
-        if (value == EnumU64.Max)
-        {
-            json = """{"Prop":-1}"""; // Because ulong is converted to long on SQL Server
-        }
-
-        return base.Can_read_write_ulong_enum_JSON_values(value, json);
-    }
-
-    public override Task Can_read_write_nullable_ulong_enum_JSON_values(object? value, string json)
-    {
-        if (Equals(value, ulong.MaxValue))
-        {
-            json = """{"Prop":-1}"""; // Because ulong is converted to long on SQL Server
-        }
-
-        return base.Can_read_write_nullable_ulong_enum_JSON_values(value, json);
-    }
-
-    public override Task Can_read_write_collection_of_ulong_enum_JSON_values()
-        => Can_read_and_write_JSON_value<EnumU64CollectionType, List<EnumU64>>(
-            nameof(EnumU64CollectionType.EnumU64),
-            [
-                EnumU64.Min,
-                EnumU64.Max,
-                EnumU64.Default,
-                EnumU64.One,
-                (EnumU64)8
-            ],
-            """{"Prop":[0,-1,0,1,8]}""", // Because ulong is converted to long on SQL Server
-            mappedCollection: true);
-
-    public override Task Can_read_write_collection_of_nullable_ulong_enum_JSON_values()
-        => Can_read_and_write_JSON_value<NullableEnumU64CollectionType, List<EnumU64?>>(
-            nameof(NullableEnumU64CollectionType.EnumU64),
-            [
-                EnumU64.Min,
-                null,
-                EnumU64.Max,
-                EnumU64.Default,
-                EnumU64.One,
-                (EnumU64?)8
-            ],
-            """{"Prop":[0,null,-1,0,1,8]}""", // Because ulong is converted to long on SQL Server
-            mappedCollection: true);
 
     protected override void AssertElementFacets(IElementType element, Dictionary<string, object?>? facets)
     {

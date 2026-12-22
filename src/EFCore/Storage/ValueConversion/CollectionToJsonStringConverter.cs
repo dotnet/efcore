@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using static System.Linq.Expressions.Expression;
 
@@ -12,10 +13,11 @@ namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 public class CollectionToJsonStringConverter<TElement> : ValueConverter<IEnumerable<TElement>, string>
 {
     private static readonly MethodInfo ToJsonStringMethod
-        = typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.ToJsonString), [typeof(object)])!;
+        = typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.ToJsonString), [typeof(object), typeof(DbContext)])!;
 
     private static readonly MethodInfo FromJsonStringMethod
-        = typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.FromJsonString), [typeof(string), typeof(object)])!;
+        = typeof(JsonValueReaderWriter).GetMethod(
+            nameof(JsonValueReaderWriter.FromJsonString), [typeof(string), typeof(DbContext), typeof(object)])!;
 
     /// <summary>
     ///     Creates a new instance of this converter.
@@ -28,37 +30,82 @@ public class CollectionToJsonStringConverter<TElement> : ValueConverter<IEnumera
         : base(
             ToJsonString(collectionJsonReaderWriter),
             FromJsonString(collectionJsonReaderWriter))
-        => JsonReaderWriter = collectionJsonReaderWriter;
-
-    private static Expression<Func<IEnumerable<TElement>, string>> ToJsonString(JsonValueReaderWriter collectionJsonReaderWriter)
     {
-        var prm = Parameter(typeof(IEnumerable<TElement>), "v");
-
-        return Lambda<Func<IEnumerable<TElement>, string>>(
-            Call(
-                collectionJsonReaderWriter.ConstructorExpression,
-                ToJsonStringMethod,
-                prm),
-            prm);
+        JsonReaderWriter = collectionJsonReaderWriter;
     }
 
-    private static Expression<Func<string, IEnumerable<TElement>>> FromJsonString(JsonValueReaderWriter collectionJsonReaderWriter)
-    {
-        var prm = Parameter(typeof(string), "v");
+    /// <inheritdoc />
+    public override Expression ConstructorExpression
+        => New(
+            typeof(CollectionToJsonStringConverter<TElement>).GetConstructor([typeof(JsonValueReaderWriter)])!,
+            JsonReaderWriter.ConstructorExpression);
 
-        return Lambda<Func<string, IEnumerable<TElement>>>(
+    /// <inheritdoc />
+    public override Expression ConstructorExpressionWithoutMappingHints
+        => ConstructorExpression;
+
+    private static Expression<Func<IEnumerable<TElement>, DbContext?, string>> ToJsonString(JsonValueReaderWriter jsonReaderWriter)
+    {
+        var value = Parameter(typeof(IEnumerable<TElement>), "v");
+        var context = Parameter(typeof(DbContext), "context");
+        return Lambda<Func<IEnumerable<TElement>, DbContext?, string>>(
+            Call(jsonReaderWriter.ConstructorExpression, ToJsonStringMethod, value, context),
+            value, context);
+    }
+
+    private static Expression<Func<string, DbContext?, IEnumerable<TElement>>> FromJsonString(JsonValueReaderWriter jsonReaderWriter)
+    {
+        var value = Parameter(typeof(string), "v");
+        var context = Parameter(typeof(DbContext), "context");
+        return Lambda<Func<string, DbContext?, IEnumerable<TElement>>>(
             Convert(
                 Call(
-                    collectionJsonReaderWriter.ConstructorExpression,
+                    jsonReaderWriter.ConstructorExpression,
                     FromJsonStringMethod,
-                    prm,
+                    value,
+                    context,
                     Constant(null, typeof(object))),
                 typeof(IEnumerable<TElement>)),
-            prm);
+            value, context);
     }
 
     /// <summary>
     ///     The reader/writer to use.
     /// </summary>
     public virtual JsonValueReaderWriter JsonReaderWriter { get; }
+
+    // This converter takes any IEnumerable<TElement>, so the first converter may produce a more specific type, like List<TElement>.
+    // When reading, the collection that the JSON reader/writer creates is then cast to that type, so it must create that type. It
+    // adds the elements through IList<TElement>, so it can't create other collections, such as HashSet<TElement>.
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public override void ValidateComposedWithMismatchedType(ValueConverter firstConverter)
+    {
+        var collectionType = firstConverter.ProviderClrType;
+        if (!ModelClrType.IsAssignableFrom(collectionType)
+            || JsonReaderWriter is not IJsonCollectionReaderWriter collectionReaderWriter)
+        {
+            base.ValidateComposedWithMismatchedType(firstConverter);
+            return;
+        }
+
+        var createdType = collectionReaderWriter.CollectionType;
+        var canCreateList = typeof(IList<TElement>).IsAssignableFrom(createdType);
+        if (!canCreateList
+            || !collectionType.IsAssignableFrom(createdType))
+        {
+            throw new ArgumentException(
+                CoreStrings.ConvertersCannotBeComposedForJsonCollection(
+                    firstConverter.ModelClrType.ShortDisplayName(),
+                    collectionType.ShortDisplayName(),
+                    ModelClrType.ShortDisplayName(),
+                    ProviderClrType.ShortDisplayName(),
+                    (canCreateList ? createdType : typeof(List<TElement>)).ShortDisplayName()));
+        }
+    }
 }

@@ -5,6 +5,7 @@ using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
+using Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
 
@@ -70,69 +71,11 @@ public class SqlServerSqlNullabilityProcessor(
         out bool nullable)
         => sqlExpression switch
         {
-            SqlServerAggregateFunctionExpression aggregateFunctionExpression
-                => VisitSqlServerAggregateFunction(aggregateFunctionExpression, allowOptimizedExpansion, out nullable),
-
             WithApproximateExpression withApproximate
                 => withApproximate.Update(Visit(withApproximate.Operand, allowOptimizedExpansion, out nullable)),
 
             _ => base.VisitCustomSqlExpression(sqlExpression, allowOptimizedExpansion, out nullable)
         };
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
-    protected virtual SqlExpression VisitSqlServerAggregateFunction(
-        SqlServerAggregateFunctionExpression aggregateFunctionExpression,
-        bool allowOptimizedExpansion,
-        out bool nullable)
-    {
-        nullable = aggregateFunctionExpression.IsNullable;
-
-        SqlExpression[]? arguments = null;
-        for (var i = 0; i < aggregateFunctionExpression.Arguments.Count; i++)
-        {
-            var visitedArgument = Visit(aggregateFunctionExpression.Arguments[i], out _);
-            if (visitedArgument != aggregateFunctionExpression.Arguments[i] && arguments is null)
-            {
-                arguments = new SqlExpression[aggregateFunctionExpression.Arguments.Count];
-
-                for (var j = 0; j < i; j++)
-                {
-                    arguments[j] = aggregateFunctionExpression.Arguments[j];
-                }
-            }
-
-            arguments?[i] = visitedArgument;
-        }
-
-        OrderingExpression[]? orderings = null;
-        for (var i = 0; i < aggregateFunctionExpression.Orderings.Count; i++)
-        {
-            var ordering = aggregateFunctionExpression.Orderings[i];
-            var visitedOrdering = ordering.Update(Visit(ordering.Expression, out _));
-            if (visitedOrdering != aggregateFunctionExpression.Orderings[i] && orderings is null)
-            {
-                orderings = new OrderingExpression[aggregateFunctionExpression.Orderings.Count];
-
-                for (var j = 0; j < i; j++)
-                {
-                    orderings[j] = aggregateFunctionExpression.Orderings[j];
-                }
-            }
-
-            orderings?[i] = visitedOrdering;
-        }
-
-        return arguments is not null || orderings is not null
-            ? aggregateFunctionExpression.Update(
-                arguments ?? aggregateFunctionExpression.Arguments,
-                orderings ?? aggregateFunctionExpression.Orderings)
-            : aggregateFunctionExpression;
-    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -289,59 +232,111 @@ public class SqlServerSqlNullabilityProcessor(
     /// </summary>
     protected override SqlExpression VisitIn(InExpression inExpression, bool allowOptimizedExpansion, out bool nullable)
     {
-        switch (inExpression.ValuesParameter)
+        if (inExpression.ValuesParameter is { } valuesParameter
+            && (valuesParameter.TranslationMode ?? CollectionParameterTranslationMode) is ParameterTranslationMode.MultipleParameters)
         {
-            case { } valuesParameter
-                when (valuesParameter.TranslationMode ?? CollectionParameterTranslationMode) is ParameterTranslationMode.MultipleParameters:
+            Check.DebugAssert(valuesParameter.TypeMapping is not null);
+            Check.DebugAssert(valuesParameter.TypeMapping.ElementTypeMapping is not null);
+
+            var elementTypeMapping = (RelationalTypeMapping)valuesParameter.TypeMapping.ElementTypeMapping;
+
+            if (TryHandleOverLimitParameters(
+                    valuesParameter,
+                    elementTypeMapping,
+                    valuesExpression: null,
+                    out var openJson,
+                    out var constants,
+                    out var containsNulls))
             {
-                Check.DebugAssert(valuesParameter.TypeMapping is not null);
-                Check.DebugAssert(valuesParameter.TypeMapping.ElementTypeMapping is not null);
+                var columnName = RelationalQueryableMethodTranslatingExpressionVisitor.ValuesValueColumnName;
 
-                var elementTypeMapping = (RelationalTypeMapping)valuesParameter.TypeMapping.ElementTypeMapping;
-
-                if (TryHandleOverLimitParameters(
-                        valuesParameter,
-                        elementTypeMapping,
-                        valuesExpression: null,
-                        out var openJson,
-                        out var constants,
-                        out var containsNulls))
+                inExpression = (openJson, constants) switch
                 {
-                    var columnName = RelationalQueryableMethodTranslatingExpressionVisitor.ValuesValueColumnName;
+                    (not null, null)
+                        => inExpression.Update(
+                            inExpression.Item,
+                            SelectExpression.CreateImmutable(
+                                null!,
+                                [openJson],
+                                [
+                                    new ProjectionExpression(
+                                        new ColumnExpression(
+                                            columnName,
+                                            openJson.Alias,
+                                            valuesParameter.Type.GetSequenceType().UnwrapNullableType(),
+                                            elementTypeMapping,
+                                            containsNulls!.Value),
+                                        columnName)
+                                ],
+                                null!)),
 
-                    inExpression = (openJson, constants) switch
-                    {
-                        (not null, null)
-                            => inExpression.Update(
-                                inExpression.Item,
-                                SelectExpression.CreateImmutable(
-                                    null!,
-                                    [openJson],
-                                    [
-                                        new ProjectionExpression(
-                                            new ColumnExpression(
-                                                columnName,
-                                                openJson.Alias,
-                                                valuesParameter.Type.GetSequenceType().UnwrapNullableType(),
-                                                elementTypeMapping,
-                                                containsNulls!.Value),
-                                            columnName)
-                                    ],
-                                    null!)),
+                    (null, not null) => inExpression.Update(inExpression.Item, constants),
 
-                        (null, not null) => inExpression.Update(inExpression.Item, constants),
+                    _ => throw new UnreachableException(),
+                };
+            }
+        }
 
-                        _ => throw new UnreachableException(),
-                    };
-                }
-
-                return base.VisitIn(inExpression, allowOptimizedExpansion, out nullable);
+        // Leave ordered sources without WITH unchanged so extraction casts remain consistent across the query.
+        if (inExpression.Subquery is
+            {
+                Tables: [var table],
+                Projection: [{ Expression: ColumnExpression column }]
+            } subquery)
+        {
+            // The parameter-limit fallback must run before widening its OPENJSON column.
+            if (_totalParameterCount > MaxParameterCount
+                && table is ValuesExpression { ValuesParameter: not null })
+            {
+                table = VisitAndConvert(table, nameof(VisitIn));
             }
 
-            default:
-                return base.VisitIn(inExpression, allowOptimizedExpansion, out nullable);
+            if (table is SqlServerOpenJsonExpression { Json: SqlParameterExpression, ColumnInfos: [var columnInfo] } openJsonExpression
+                && column.TableAlias == openJsonExpression.Alias
+                && column.Name == columnInfo.Name)
+            {
+                // Preserve candidate strings instead of truncating them to the compared column's size (#32735).
+                var widenedTypeMapping = WidenParameterElementTypeMapping(columnInfo.TypeMapping);
+                if (widenedTypeMapping != columnInfo.TypeMapping)
+                {
+                    table = openJsonExpression.Update(
+                        openJsonExpression.Json,
+                        openJsonExpression.Path,
+                        [columnInfo with { TypeMapping = widenedTypeMapping }]);
+                }
+            }
+            if (table != subquery.Tables[0])
+            {
+                inExpression = inExpression.Update(
+                    inExpression.Item,
+                    subquery.Update(
+                        [table],
+                        subquery.Predicate,
+                        subquery.GroupBy,
+                        subquery.Having,
+                        subquery.Projection,
+                        subquery.Orderings,
+                        subquery.Offset,
+                        subquery.Limit));
+            }
         }
+
+        return base.VisitIn(inExpression, allowOptimizedExpansion, out nullable);
     }
+
+    private static RelationalTypeMapping WidenParameterElementTypeMapping(RelationalTypeMapping typeMapping)
+        => typeMapping switch
+        {
+            SqlServerStringTypeMapping { Size: null or > 0, StoreTypeNameBase: var storeType }
+                when storeType.Equals("nvarchar", StringComparison.OrdinalIgnoreCase)
+                || storeType.Equals("nchar", StringComparison.OrdinalIgnoreCase)
+                => typeMapping.WithStoreTypeAndSize("nvarchar(max)", -1),
+            SqlServerStringTypeMapping { Size: null or > 0, StoreTypeNameBase: var storeType }
+                when storeType.Equals("varchar", StringComparison.OrdinalIgnoreCase)
+                || storeType.Equals("char", StringComparison.OrdinalIgnoreCase)
+                => typeMapping.WithStoreTypeAndSize("varchar(max)", -1),
+            _ => typeMapping
+        };
 
     /// <inheritdoc />
     protected override int CalculateParameterBucketSize(int count, RelationalTypeMapping elementTypeMapping)
@@ -374,18 +369,20 @@ public class SqlServerSqlNullabilityProcessor(
 
             if (_sqlServerSingletonOptions.SupportsJsonFunctions)
             {
+                var columnInfos = new List<SqlServerOpenJsonExpression.ColumnInfo>
+                {
+                    new()
+                    {
+                        Name = RelationalQueryableMethodTranslatingExpressionVisitor.ValuesValueColumnName,
+                        TypeMapping = typeMapping,
+                        Path = [],
+                    }
+                };
+
                 var openJsonExpression = new SqlServerOpenJsonExpression(
                     valuesExpression?.Alias ?? $"{OpenJsonParameterTableName}{_openJsonAliasCounter++}",
                     valuesParameter,
-                    columnInfos:
-                    [
-                        new SqlServerOpenJsonExpression.ColumnInfo
-                        {
-                            Name = RelationalQueryableMethodTranslatingExpressionVisitor.ValuesValueColumnName,
-                            TypeMapping = typeMapping,
-                            Path = [],
-                        }
-                    ]);
+                    columnInfos: columnInfos);
                 var jsonPostprocessor = new SqlServerJsonPostprocessor(
                     Dependencies.TypeMappingSource,
                     Dependencies.SqlExpressionFactory,

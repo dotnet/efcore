@@ -85,7 +85,8 @@ internal class SqliteConnectionInternal
         {
             if (filename.StartsWith(DataDirectoryMacro, StringComparison.InvariantCultureIgnoreCase))
             {
-                filename = Path.Combine(dataDirectory, filename[DataDirectoryMacro.Length..]);
+                // Unlike Path.Combine, Path.Join keeps the data directory when the rest of the path starts with a separator
+                filename = Path.Join(dataDirectory, filename[DataDirectoryMacro.Length..]);
             }
             else if (!Path.IsPathRooted(filename))
             {
@@ -187,6 +188,12 @@ internal class SqliteConnectionInternal
             if (_outerConnection.TryGetTarget(out var outerConnection))
             {
                 outerConnection!.Deactivate();
+            }
+
+            // A failed rollback can detach the managed transaction without ending the native transaction.
+            if (sqlite3_get_autocommit(_db) == 0)
+            {
+                _canBePooled = false;
             }
         }
         else

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
@@ -120,13 +121,25 @@ public abstract class CoreTypeMapping
             CoreTypeMapping? elementMapping,
             JsonValueReaderWriter? jsonValueReaderWriter)
         {
-            converter = converter?.ComposeWith(Converter);
+            // The existing comparers are for values of the current model type, so they can't be used when the new converter's model
+            // type isn't one. Their own type isn't enough to tell, since the comparer for a collection of references compares objects.
+            var keepComparers = converter == null
+                || (Converter?.ModelClrType ?? ClrType).IsAssignableFrom(converter.ModelClrType);
+
+            // The comparer of a collection also snapshots into a specific collection type, e.g. an array for a collection converted
+            // to an array, so it can't be used either if the new model type can't hold that collection. Each comparer is checked
+            // on its own, since the comparer and the key comparer needn't snapshot into the same type.
+            bool CanKeep(ValueComparer? existingComparer)
+                => keepComparers
+                    && (converter == null
+                        || existingComparer is not IListComparer listComparer
+                        || converter.ModelClrType.IsAssignableFrom(listComparer.SnapshotType));
 
             return new CoreTypeMappingParameters(
                 ClrType,
-                converter ?? Converter,
-                comparer ?? Comparer,
-                keyComparer ?? KeyComparer,
+                converter?.ComposeWith(Converter) ?? Converter,
+                comparer ?? (CanKeep(Comparer) ? Comparer : null),
+                keyComparer ?? (CanKeep(KeyComparer) ? KeyComparer : null),
                 ProviderValueComparer,
                 ValueGeneratorFactory,
                 elementMapping ?? ElementTypeMapping,
@@ -139,20 +152,17 @@ public abstract class CoreTypeMapping
                     return readerWriter;
                 }
 
-                if (!RuntimeFeature.IsDynamicCodeSupported)
-                {
-                    throw new InvalidOperationException(CoreStrings.NativeAotNoCompiledModel);
-                }
-
+                // The existing reader/writer handles the current model type, so only the new converter is applied on top of it.
+                // The mapping's composed converter can't be used here since the reader/writer doesn't always handle its provider type.
+                // For example, a collection's reader/writer handles the collection, not the JSON string stored for it, and a
+                // HierarchyId's reader/writer handles the HierarchyId, not the SqlHierarchyId its converter produces.
                 if (readerWriter is IJsonConvertedValueReaderWriter convertedValueReaderWriter)
                 {
+                    converter = converter.ComposeWith(convertedValueReaderWriter.Converter);
                     readerWriter = convertedValueReaderWriter.InnerReaderWriter;
                 }
 
-                return (JsonValueReaderWriter)Activator.CreateInstance(
-                    typeof(JsonConvertedValueReaderWriter<,>).MakeGenericType(
-                        converter.ModelClrType, readerWriter.ValueType),
-                    readerWriter, converter)!;
+                return CreateJsonValueReaderWriter(converter, readerWriter);
             }
         }
     }
@@ -326,6 +336,42 @@ public abstract class CoreTypeMapping
         ValueComparer? keyComparer = null,
         CoreTypeMapping? elementMapping = null,
         JsonValueReaderWriter? jsonValueReaderWriter = null);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual CoreTypeMapping WithJsonValueReaderWriter(JsonValueReaderWriter jsonValueReaderWriter)
+    {
+        if (ReferenceEquals(JsonValueReaderWriter, jsonValueReaderWriter)
+            && jsonValueReaderWriter.ValueType.IsAssignableFrom(ClrType))
+        {
+            return this;
+        }
+
+        return Clone(
+            Parameters with
+            {
+                JsonValueReaderWriter = Converter is { } converter
+                    ? CreateJsonValueReaderWriter(converter, jsonValueReaderWriter)
+                    : jsonValueReaderWriter
+            });
+    }
+
+    private static JsonValueReaderWriter CreateJsonValueReaderWriter(ValueConverter converter, JsonValueReaderWriter readerWriter)
+    {
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+        {
+            throw new InvalidOperationException(CoreStrings.NativeAotNoCompiledModel);
+        }
+
+        return (JsonValueReaderWriter)Activator.CreateInstance(
+            typeof(JsonConvertedValueReaderWriter<,>).MakeGenericType(converter.ModelClrType, readerWriter.ValueType),
+            readerWriter, converter)!;
+    }
 
     /// <summary>
     ///     Clones the type mapping to update any parameter if needed.

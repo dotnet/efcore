@@ -339,7 +339,7 @@ public class RuntimeProperty : RuntimePropertyBase, IRuntimeProperty
             var providerValue = _sentinelFromProviderValue;
             if (providerValue != null)
             {
-                Interlocked.CompareExchange(ref _sentinel, TypeMapping.Converter!.ConvertFromProvider(providerValue), null);
+                Interlocked.CompareExchange(ref _sentinel, TypeMapping.Converter!.ConvertFromProvider(providerValue, null), null);
 
                 _sentinelFromProviderValue = null;
             }

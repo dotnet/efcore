@@ -408,6 +408,74 @@ GROUP BY [o].[EmployeeID]
 """);
     }
 
+    public override async Task GroupBy_Any_through_filtered_navigation(bool async)
+    {
+        await base.GroupBy_Any_through_filtered_navigation(async);
+
+        AssertSql(
+            """
+@ef_filter__TenantPrefix_startswith='B%' (Size = 40)
+
+SELECT [o].[EmployeeID] AS [Key], CASE
+    WHEN COUNT_BIG(CASE
+        WHEN [c0].[City] = N'London' THEN 1
+    END) > CAST(0 AS bigint) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [Londons]
+FROM [Orders] AS [o]
+LEFT JOIN (
+    SELECT [c].[CustomerID], [c].[City], [c].[CompanyName]
+    FROM [Customers] AS [c]
+    WHERE [c].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
+) AS [c0] ON [o].[CustomerID] = [c0].[CustomerID]
+WHERE [c0].[CustomerID] IS NOT NULL AND [c0].[CompanyName] IS NOT NULL
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_Any_through_filtered_navigation_with_total(bool async)
+    {
+        await base.GroupBy_Any_through_filtered_navigation_with_total(async);
+
+        AssertSql(
+            """
+@ef_filter__TenantPrefix_startswith='B%' (Size = 40)
+
+SELECT [o].[EmployeeID] AS [Key], COUNT(*) AS [Total], CASE
+    WHEN COUNT_BIG(CASE
+        WHEN [c0].[City] = N'London' THEN 1
+    END) > CAST(0 AS bigint) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [Londons]
+FROM [Orders] AS [o]
+LEFT JOIN (
+    SELECT [c].[CustomerID], [c].[City], [c].[CompanyName]
+    FROM [Customers] AS [c]
+    WHERE [c].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
+) AS [c0] ON [o].[CustomerID] = [c0].[CustomerID]
+WHERE [c0].[CustomerID] IS NOT NULL AND [c0].[CompanyName] IS NOT NULL
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_Any_through_filtered_navigation_ignore_query_filters(bool async)
+    {
+        await base.GroupBy_Any_through_filtered_navigation_ignore_query_filters(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], CASE
+    WHEN COUNT_BIG(CASE
+        WHEN [c].[City] = N'London' THEN 1
+    END) > CAST(0 AS bigint) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [Londons]
+FROM [Orders] AS [o]
+LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
     public override async Task Included_many_to_one_query2(bool async)
     {
         await base.Included_many_to_one_query2(async);
@@ -598,12 +666,12 @@ LEFT JOIN (
         WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
     ) AS [c3]
     WHERE [c3].[row] <= 1
-) AS [c4] ON [s].[City] = [c4].[City]
+) AS [c4] ON [s].[City] = [c4].[City] OR ([s].[City] IS NULL AND [c4].[City] IS NULL)
 LEFT JOIN (
     SELECT [c2].[CustomerID], [c2].[City]
     FROM [Customers] AS [c2]
     WHERE [c2].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
-) AS [c5] ON [s].[City] = [c5].[City]
+) AS [c5] ON [s].[City] = [c5].[City] OR ([s].[City] IS NULL AND [c5].[City] IS NULL)
 ORDER BY [s].[City]
 """);
     }

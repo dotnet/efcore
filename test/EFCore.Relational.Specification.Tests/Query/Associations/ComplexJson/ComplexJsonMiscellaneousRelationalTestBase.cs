@@ -28,6 +28,8 @@ public abstract class ComplexJsonMiscellaneousRelationalTestBase<TFixture> : Com
                 .Where(e => e.RequiredAssociate.Int == 8),
             ss => ss.Set<RootEntity>().Where(e => e.RequiredAssociate.Int == 8));
 
+    #region Left join
+
     [Fact]
     public virtual Task Where_on_associate_scalar_property_over_left_join()
         => AssertQuery(
@@ -69,6 +71,8 @@ public abstract class ComplexJsonMiscellaneousRelationalTestBase<TFixture> : Com
                   from n in next.DefaultIfEmpty()
                   where n == null || n.RequiredAssociate.Int != 8
                   select r.Id);
+
+    #endregion Left join
 
     protected void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);

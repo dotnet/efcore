@@ -297,6 +297,18 @@ FROM root c
 """);
     }
 
+    public override async Task AddMicroseconds()
+    {
+        // Our persisted representation of DateTimeOffset (xxx+00:00) isn't supported by Cosmos (should be xxxZ). #35310
+        await Assert.ThrowsAsync<EqualException>(base.AddMicroseconds);
+
+        AssertSql(
+            """
+SELECT VALUE DateTimeAdd("mcs", 300, c["DateTimeOffset"])
+FROM root c
+""");
+    }
+
     public override Task ToUnixTimeMilliseconds()
         => AssertTranslationFailed(base.ToUnixTimeMilliseconds);
 
@@ -321,6 +333,17 @@ FROM root c
 SELECT VALUE COUNT(1)
 FROM root c
 WHERE (c["DateTimeOffset"] = "1902-01-02T10:00:00.1234567+01:30")
+""");
+    }
+
+    public override async Task Select_Ctor_Parameter_DateTime_New_TimeSpan()
+    {
+        await base.Select_Ctor_Parameter_DateTime_New_TimeSpan();
+
+        AssertSql("""
+SELECT VALUE c["DateTime"]
+FROM root c
+WHERE (DateTimePart("yyyy", c["DateTime"]) > 1)
 """);
     }
 

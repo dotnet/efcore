@@ -118,6 +118,10 @@ public abstract class TypeMappingSourceBase : ITypeMappingSource
     /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
     public abstract CoreTypeMapping? FindMapping(Type type, IModel model, CoreTypeMapping? elementMapping = null);
 
+    /// <inheritdoc />
+    public virtual CoreTypeMapping? FindMapping(CoreTypeMapping typeMapping, IModel model)
+        => FindMapping(typeMapping.ClrType, model);
+
     /// <summary>
     ///     Finds the type mapping for a given <see cref="MemberInfo" /> representing
     ///     a field or a property of a CLR type.
@@ -129,6 +133,26 @@ public abstract class TypeMappingSourceBase : ITypeMappingSource
     /// <inheritdoc />
     public virtual CoreTypeMapping? FindMapping(MemberInfo member, IModel model, bool useAttributes)
         => FindMapping(member);
+
+    /// <summary>
+    ///     Finds a model-aware element mapping for a collection type when element metadata is not available.
+    /// </summary>
+    /// <param name="mappingInfo">The mapping info for the collection.</param>
+    /// <param name="model">The model containing type mapping defaults.</param>
+    /// <returns>The element mapping, or <see langword="null" /> if the type is not a supported collection.</returns>
+    protected virtual CoreTypeMapping? FindElementMapping(TypeMappingInfo mappingInfo, IModel model)
+        => mappingInfo.ClrType is { } type
+            // These are scalar values even though they implement IEnumerable<T>.
+            && type != typeof(string)
+            && type != typeof(byte[])
+            // Dictionary values need provider-specific mappings, not mappings for KeyValuePair<TKey, TValue>.
+            && !type.GetGenericTypeImplementations(typeof(IDictionary<,>)).Any()
+            && !type.GetGenericTypeImplementations(typeof(IReadOnlyDictionary<,>)).Any()
+            && type.TryGetElementType(typeof(IEnumerable<>)) is { } elementType
+            // Avoid recursively resolving a sequence whose element type is the sequence itself.
+            && elementType != type
+                ? FindMapping(elementType, model)
+                : null;
 
     /// <summary>
     ///     Attempts to find a JSON-based type mapping for a collection of primitive types.
@@ -152,7 +176,8 @@ public abstract class TypeMappingSourceBase : ITypeMappingSource
             && modelClrType != typeof(string)
             && modelClrType.TryGetElementType(typeof(IEnumerable<>)) is { } elementType
             && elementType != modelClrType
-            && !modelClrType.GetGenericTypeImplementations(typeof(IDictionary<,>)).Any())
+            && !modelClrType.GetGenericTypeImplementations(typeof(IDictionary<,>)).Any()
+            && !modelClrType.GetGenericTypeImplementations(typeof(IReadOnlyDictionary<,>)).Any())
         {
             elementMapping ??= FindMapping(elementType);
 
@@ -167,7 +192,7 @@ public abstract class TypeMappingSourceBase : ITypeMappingSource
                         typeof(JsonCastValueReaderWriter<>).MakeGenericType(elementType.UnwrapNullableType()), elementReader)!;
                 }
 
-                var typeToInstantiate = FindTypeToInstantiate();
+                var typeToInstantiate = modelClrType.FindJsonCollectionTypeToInstantiate(elementType);
 
                 collectionReaderWriter = mappingInfo.JsonValueReaderWriter
                     ?? (JsonValueReaderWriter?)Activator.CreateInstance(
@@ -188,32 +213,6 @@ public abstract class TypeMappingSourceBase : ITypeMappingSource
                     elementMapping.Comparer.ComposeConversion(elementType)!);
 
                 return true;
-
-                Type FindTypeToInstantiate()
-                {
-                    if (modelClrType.IsArray)
-                    {
-                        return modelClrType;
-                    }
-
-                    var listOfT = typeof(List<>).MakeGenericType(elementType);
-
-                    if (modelClrType.IsAssignableFrom(listOfT))
-                    {
-                        if (!modelClrType.IsAbstract)
-                        {
-                            var constructor = modelClrType.GetDeclaredConstructor(null);
-                            if (constructor?.IsPublic == true)
-                            {
-                                return modelClrType;
-                            }
-                        }
-
-                        return listOfT;
-                    }
-
-                    return modelClrType;
-                }
             }
         }
 

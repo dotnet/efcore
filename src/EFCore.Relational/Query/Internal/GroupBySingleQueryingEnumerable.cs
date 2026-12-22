@@ -109,7 +109,10 @@ public class GroupBySingleQueryingEnumerable<TKey, TElement>
     /// </summary>
     public virtual IAsyncEnumerator<IGrouping<TKey, TElement>> GetAsyncEnumerator(CancellationToken cancellationToken = default)
     {
-        _relationalQueryContext.CancellationToken = cancellationToken;
+        if (cancellationToken != default)
+        {
+            _relationalQueryContext.CancellationToken = cancellationToken;
+        }
 
         return new AsyncEnumerator(this);
     }
@@ -139,7 +142,7 @@ public class GroupBySingleQueryingEnumerable<TKey, TElement>
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual DbCommand CreateDbCommand()
-        => _relationalCommandResolver(_relationalQueryContext.Parameters)
+        => _relationalCommandResolver(_relationalQueryContext)
             .CreateDbCommand(
                 new RelationalCommandParameterObject(
                     _relationalQueryContext.Connection,
@@ -270,7 +273,7 @@ public class GroupBySingleQueryingEnumerable<TKey, TElement>
                             group.Add(element);
                         }
 
-                        if (_resultCoordinator!.HasNext ?? _dbDataReader!.Read())
+                        if (_resultCoordinator!.HasNext ?? _dataReader!.Read())
                         {
                             if (!_resultCoordinator.ResultReady)
                             {

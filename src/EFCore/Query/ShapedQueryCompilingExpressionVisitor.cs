@@ -40,6 +40,41 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     private readonly StructuralTypeMaterializerInjector _structuralTypeMaterializerInjector;
     private readonly ConstantVerifyingExpressionVisitor _constantVerifyingExpressionVisitor;
     private readonly MaterializationConditionConstantLifter _materializationConditionConstantLifter;
+    private bool _ownedEntitiesWithoutOwnerWarningReported;
+
+    /// <summary>
+    ///     Logs the warning when a tracking query projects an owned entity without its owner.
+    ///     The warning is logged at most once during query compilation.
+    /// </summary>
+    protected virtual void ReportOwnedEntitiesWithoutOwner()
+    {
+        if (!_ownedEntitiesWithoutOwnerWarningReported)
+        {
+            QueryCompilationContext.Logger.OwnedEntitiesWithoutOwnerWarning();
+            _ownedEntitiesWithoutOwnerWarningReported = true;
+        }
+    }
+
+    /// <summary>
+    ///     Classifies owned entity types according to whether their owners are present in the complete shaper.
+    /// </summary>
+    /// <param name="shaperExpression">The complete shaper expression.</param>
+    /// <param name="implicitEntityTypes">Entity types materialized by the provider without explicit shapers.</param>
+    protected virtual void PrepareOwnedEntityTracking(
+        Expression shaperExpression,
+        IEnumerable<IEntityType>? implicitEntityTypes = null)
+        => _structuralTypeMaterializerInjector.PrepareOwnedEntityTracking(shaperExpression, implicitEntityTypes);
+
+    /// <summary>
+    ///     Determines whether the entity type's ownership classification permits it to participate in state-manager processing.
+    /// </summary>
+    /// <param name="entityType">The entity type.</param>
+    /// <returns>
+    ///     <see langword="true" /> if the ownership classification does not mark the entity as ownerless, or
+    ///     ownerless-entity identity resolution is enabled for this query.
+    /// </returns>
+    protected virtual bool ShouldTrackEntity(IEntityType entityType)
+        => _structuralTypeMaterializerInjector.ShouldTrackEntity(entityType);
 
     /// <summary>
     ///     Creates a new instance of the <see cref="ShapedQueryCompilingExpressionVisitor" /> class.
@@ -82,9 +117,9 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     protected virtual QueryCompilationContext QueryCompilationContext { get; }
 
     /// <inheritdoc />
-    protected override Expression VisitExtension(Expression extensionExpression)
+    protected override Expression VisitExtension(Expression node)
     {
-        if (extensionExpression is ShapedQueryExpression shapedQueryExpression)
+        if (node is ShapedQueryExpression shapedQueryExpression)
         {
             var serverEnumerable = VisitShapedQuery(shapedQueryExpression);
 
@@ -111,11 +146,11 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                             serverEnumerable.Type.GetSequenceType()),
                         serverEnumerable),
 
-                _ => base.VisitExtension(extensionExpression)
+                _ => base.VisitExtension(node)
             };
         }
 
-        return base.VisitExtension(extensionExpression);
+        return base.VisitExtension(node);
     }
 
     private static readonly MethodInfo SingleAsyncMethodInfo
@@ -218,37 +253,37 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
         private static readonly MethodInfo ServiceProviderGetService =
             typeof(IServiceProvider).GetMethod(nameof(IServiceProvider.GetService), [typeof(Type)])!;
 
-        protected override Expression VisitConstant(ConstantExpression constantExpression)
-            => constantExpression switch
+        protected override Expression VisitConstant(ConstantExpression node)
+            => node switch
             {
                 { Value: IEntityType entityTypeValue } => liftableConstantFactory.CreateLiftableConstant(
-                    constantExpression.Value,
+                    node.Value,
                     LiftableConstantExpressionHelpers.BuildMemberAccessLambdaForStructuralType(entityTypeValue),
                     entityTypeValue.ShortName() + "EntityType",
-                    constantExpression.Type),
+                    node.Type),
                 { Value: IComplexType complexTypeValue } => liftableConstantFactory.CreateLiftableConstant(
-                    constantExpression.Value,
+                    node.Value,
                     LiftableConstantExpressionHelpers.BuildMemberAccessLambdaForStructuralType(complexTypeValue),
                     complexTypeValue.ShortName() + "ComplexType",
-                    constantExpression.Type),
+                    node.Type),
                 { Value: IProperty propertyValue } => liftableConstantFactory.CreateLiftableConstant(
-                    constantExpression.Value,
+                    node.Value,
                     LiftableConstantExpressionHelpers.BuildMemberAccessLambdaForProperty(propertyValue),
                     propertyValue.Name + "Property",
-                    constantExpression.Type),
-                _ => base.VisitConstant(constantExpression)
+                    node.Type),
+                _ => base.VisitConstant(node)
             };
 
-        protected override Expression VisitBinary(BinaryExpression binaryExpression)
+        protected override Expression VisitBinary(BinaryExpression node)
         {
-            var left = Visit(binaryExpression.Left);
-            var right = Visit(binaryExpression.Right);
-            var conversion = (LambdaExpression?)Visit(binaryExpression.Conversion);
+            var left = Visit(node.Left);
+            var right = Visit(node.Right);
+            var conversion = (LambdaExpression?)Visit(node.Conversion);
 
-            return binaryExpression.NodeType is ExpressionType.Assign
+            return node.NodeType is ExpressionType.Assign
                 && left is MemberExpression { Member: FieldInfo { IsInitOnly: true } } initFieldMember
                     ? initFieldMember.Assign(right)
-                    : binaryExpression.Update(left, conversion, right);
+                    : node.Update(left, conversion, right);
         }
 
         protected override Expression VisitExtension(Expression node)
@@ -297,24 +332,24 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                 || typeMappingSource.FindMapping(constantExpression.Type) != null
                 || constantExpression.Value is Array { Length: 0 };
 
-        protected override Expression VisitConstant(ConstantExpression constantExpression)
-            => !ValidConstant(constantExpression)
+        protected override Expression VisitConstant(ConstantExpression node)
+            => !ValidConstant(node)
                 ? throw new InvalidOperationException(
-                    CoreStrings.ClientProjectionCapturingConstantInTree(constantExpression.Type.DisplayName()))
-                : (Expression)constantExpression;
+                    CoreStrings.ClientProjectionCapturingConstantInTree(node.Type.DisplayName()))
+                : (Expression)node;
 
-        protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+        protected override Expression VisitMethodCall(MethodCallExpression node)
         {
-            if (RemoveConvert(methodCallExpression.Object) is ConstantExpression constantInstance
+            if (RemoveConvert(node.Object) is ConstantExpression constantInstance
                 && !ValidConstant(constantInstance))
             {
                 throw new InvalidOperationException(
                     CoreStrings.ClientProjectionCapturingConstantInMethodInstance(
                         constantInstance.Type.DisplayName(),
-                        methodCallExpression.Method.Name));
+                        node.Method.Name));
             }
 
-            foreach (var argument in methodCallExpression.Arguments)
+            foreach (var argument in node.Arguments)
             {
                 if (RemoveConvert(argument) is ConstantExpression constantArgument
                     && !ValidConstant(constantArgument))
@@ -322,17 +357,17 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                     throw new InvalidOperationException(
                         CoreStrings.ClientProjectionCapturingConstantInMethodArgument(
                             constantArgument.Type.DisplayName(),
-                            methodCallExpression.Method.Name));
+                            node.Method.Name));
                 }
             }
 
-            return base.VisitMethodCall(methodCallExpression);
+            return base.VisitMethodCall(node);
         }
 
-        protected override Expression VisitExtension(Expression extensionExpression)
-            => extensionExpression is StructuralTypeShaperExpression or ProjectionBindingExpression
-                ? extensionExpression
-                : base.VisitExtension(extensionExpression);
+        protected override Expression VisitExtension(Expression node)
+            => node is StructuralTypeShaperExpression or ProjectionBindingExpression
+                ? node
+                : base.VisitExtension(node);
 
         private static Expression? RemoveConvert(Expression? expression)
         {
@@ -395,35 +430,55 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
             queryTrackingBehavior is QueryTrackingBehavior.TrackAll or QueryTrackingBehavior.NoTrackingWithIdentityResolution;
 
         private readonly ISet<IEntityType> _visitedEntityTypes = new HashSet<IEntityType>();
+        private readonly ISet<IEntityType> _ownedEntityTypesWithoutOwner = new HashSet<IEntityType>();
         private readonly MaterializationConditionConstantLifter _materializationConditionConstantLifter = new(liftableConstantFactory);
         private int _currentEntityIndex;
 
         public Expression Inject(Expression expression)
         {
-            var result = Visit(expression);
+            PrepareOwnedEntityTracking(expression);
 
-            if (queryTrackingBehavior == QueryTrackingBehavior.TrackAll)
-            {
-                foreach (var entityType in _visitedEntityTypes)
-                {
-                    if (entityType.FindOwnership() is { } ownership
-                        && !ContainsOwner(ownership.PrincipalEntityType))
-                    {
-                        throw new InvalidOperationException(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner);
-                    }
-                }
-
-                bool ContainsOwner(IEntityType? owner)
-                    => owner != null && (_visitedEntityTypes.Contains(owner) || ContainsOwner(owner.BaseType));
-            }
-
-            return result;
+            return Visit(expression);
         }
 
-        protected override Expression VisitExtension(Expression extensionExpression)
-            => extensionExpression is StructuralTypeShaperExpression shaper
+        public void PrepareOwnedEntityTracking(Expression expression, IEnumerable<IEntityType>? implicitEntityTypes = null)
+        {
+            new StructuralTypeShaperFindingExpressionVisitor(_visitedEntityTypes).Visit(expression);
+
+            foreach (var entityType in implicitEntityTypes ?? [])
+            {
+                _visitedEntityTypes.Add(entityType.GetRootType());
+            }
+
+            foreach (var entityType in _visitedEntityTypes)
+            {
+                if (entityType.IsOwned()
+                    && !HasTrackedOwner(entityType))
+                {
+                    _ownedEntityTypesWithoutOwner.Add(entityType);
+                }
+            }
+
+            if (queryTrackingBehavior == QueryTrackingBehavior.TrackAll
+                && _ownedEntityTypesWithoutOwner.Count > 0)
+            {
+                shapedQueryCompiler.ReportOwnedEntitiesWithoutOwner();
+            }
+
+            bool HasTrackedOwner(IEntityType owner)
+                => _visitedEntityTypes.Contains(owner.GetRootType())
+                    && (owner.FindOwnership() is not { } ownership
+                        || HasTrackedOwner(ownership.PrincipalEntityType));
+        }
+
+        public bool ShouldTrackEntity(IEntityType entityType)
+            => queryTrackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution
+                || !_ownedEntityTypesWithoutOwner.Contains(entityType.GetRootType());
+
+        protected override Expression VisitExtension(Expression node)
+            => node is StructuralTypeShaperExpression shaper
                 ? ProcessStructuralTypeShaper(shaper)
-                : base.VisitExtension(extensionExpression);
+                : base.VisitExtension(node);
 
         private Expression ProcessStructuralTypeShaper(StructuralTypeShaperExpression shaper)
         {
@@ -461,7 +516,8 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
             expressions.Add(Assign(instanceVariable, Default(clrType)));
 
             if (_queryStateManager
-                && primaryKey != null)
+                && primaryKey != null
+                && ShouldTrackEntity((IEntityType)typeBase))
             {
                 var entryVariable = Variable(typeof(InternalEntityEntry), "entry" + _currentEntityIndex);
                 var hasNullKeyVariable = Variable(typeof(bool), "hasNullKey" + _currentEntityIndex);
@@ -484,7 +540,7 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                                                 typeBase, resolverPrm),
                                             EntityTypeFindPrimaryKeyMethod),
                                         resolverPrm),
-                                    /*typeBase.Name +*/ "key",
+                                    typeBase.ShortName() + "Key",
                                     typeof(IKey))
                                 : Constant(primaryKey),
                             NewArrayInit(
@@ -558,7 +614,7 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                                             ? liftableConstantFactory.CreateLiftableConstant(
                                                 typeBase,
                                                 LiftableConstantExpressionHelpers.BuildMemberAccessLambdaForStructuralType(typeBase),
-                                                typeBase.Name + "EntityType",
+                                                typeBase.ShortName() + "EntityType",
                                                 typeof(IEntityType))
                                             : Constant(typeBase),
                                         supportsPrecompiledQuery
@@ -572,7 +628,7 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                                                             EntityTypeFindPrimaryKeyMethod),
                                                         nameof(IKey.Properties)),
                                                     resolverPrm),
-                                                typeBase.Name + "PrimaryKeyProperties",
+                                                typeBase.ShortName() + "PrimaryKeyProperties",
                                                 typeof(IReadOnlyList<IProperty>))
                                             : Constant(primaryKey.Properties),
                                         keyValuesVariable))));
@@ -630,9 +686,9 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                 shadowValuesVariable);
             expressions.Add(Assign(concreteEntityTypeVariable, materializationConditionBody));
 
-            var (primaryKey, concreteStructuralTypes) = structuralType is IEntityType entityType
-                ? (entityType.FindPrimaryKey(), entityType.GetConcreteDerivedTypesInclusive().Cast<ITypeBase>().ToArray())
-                : (null, [structuralType]);
+            var concreteStructuralTypes = structuralType is IEntityType entityType
+                ? entityType.GetConcreteDerivedTypesInclusive().Cast<ITypeBase>().ToArray()
+                : [structuralType];
 
             var switchCases = new SwitchCase[concreteStructuralTypes.Length];
             for (var i = 0; i < concreteStructuralTypes.Length; i++)
@@ -658,33 +714,30 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
 
             shapedQueryCompiler.AddStructuralTypeInitialization(shaper, instanceVariable, variables, expressions);
 
-            if (_queryStateManager && primaryKey is not null)
+            if (entryVariable != null)
             {
-                if (structuralType is IEntityType entityType2)
-                {
-                    foreach (var et in entityType2.GetAllBaseTypes().Concat(entityType2.GetDerivedTypesInclusive()))
-                    {
-                        _visitedEntityTypes.Add(et);
-                    }
-                }
+                Check.DebugAssert(
+                    structuralType is IEntityType trackedEntityType
+                    && trackedEntityType.GetConcreteDerivedTypesInclusive().All(ShouldTrackEntity),
+                    "Owned types can't be part of a hierarchy, so the caller's check applies to all concrete derived types.");
 
                 expressions.Add(
                     Assign(
-                        entryVariable!,
+                        entryVariable,
                         Condition(
                             Equal(concreteEntityTypeVariable, Default(typeof(IEntityType))),
                             Default(typeof(InternalEntityEntry)),
                             Block(
                                 Assign(
-                                    entryVariable!,
+                                    entryVariable,
                                     Call(
                                         QueryCompilationContext.QueryContextParameter,
                                         StartTrackingMethodInfo,
                                         concreteEntityTypeVariable,
                                         instanceVariable,
                                         shadowValuesVariable)),
-                                Assign(instanceVariable, Convert(MakeMemberAccess(entryVariable!, EntityMemberInfo), returnType)),
-                                entryVariable!))));
+                                Assign(instanceVariable, Convert(MakeMemberAccess(entryVariable, EntityMemberInfo), returnType)),
+                                entryVariable))));
             }
 
             expressions.Add(instanceVariable);
@@ -693,6 +746,19 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                 returnType,
                 variables,
                 expressions);
+        }
+
+        private sealed class StructuralTypeShaperFindingExpressionVisitor(ISet<IEntityType> entityTypes) : ExpressionVisitor
+        {
+            protected override Expression VisitExtension(Expression node)
+            {
+                if (node is StructuralTypeShaperExpression { StructuralType: IEntityType entityType })
+                {
+                    entityTypes.Add(entityType.GetRootType());
+                }
+
+                return base.VisitExtension(node);
+            }
         }
 
         private BlockExpression CreateFullMaterializeExpression(
@@ -711,10 +777,15 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
 
             var blockExpressions = new List<Expression>(2);
 
+            var materializerQueryTrackingBehavior = concreteStructuralType is IEntityType trackedEntityType
+                && !ShouldTrackEntity(trackedEntityType)
+                    ? QueryTrackingBehavior.NoTracking
+                    : queryTrackingBehavior;
+
             var materializer = materializerSource
                 .CreateMaterializeExpression(
                     new StructuralTypeMaterializerSourceParameters(
-                        concreteStructuralType, "instance", returnType, nullable, queryTrackingBehavior), materializationContextVariable);
+                        concreteStructuralType, "instance", returnType, nullable, materializerQueryTrackingBehavior), materializationContextVariable);
 
             if (_queryStateManager
                 && concreteStructuralType is IRuntimeEntityType { ShadowPropertyCount: > 0 } runtimeEntityType)

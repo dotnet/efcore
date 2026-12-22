@@ -20,15 +20,6 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     private static readonly PropertyInfo QueryContextContextPropertyInfo
         = typeof(QueryContext).GetTypeInfo().GetDeclaredProperty(nameof(QueryContext.Context))!;
 
-    private static readonly bool UseOldBehavior38965
-        = AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue38965", out var enabled) && enabled;
-
-    private static readonly bool UseOldBehavior39690
-        = AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue39690", out var enabled) && enabled;
-
-    private static readonly bool UseNewBehavior7776
-        = AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue7776", out var enabled) && enabled;
-
     private static readonly Dictionary<MethodInfo, MethodInfo> PredicateLessMethodInfo = new()
     {
         { QueryableMethods.FirstWithPredicate, QueryableMethods.FirstWithoutPredicate },
@@ -62,6 +53,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     private readonly HashSet<string> _parameterNames = [];
     private readonly ExpressionTreeFuncletizer _funcletizer;
     private readonly INavigationExpansionExtensibilityHelper _extensibilityHelper;
+    private readonly IEvaluatableExpressionFilter _evaluatableExpressionFilter;
     private readonly HashSet<IEntityType> _nonCyclicAutoIncludeEntityTypes;
 
     private readonly Dictionary<QueryFiltersCacheKey, LambdaExpression> _parameterizedQueryFilterPredicateCache = [];
@@ -83,6 +75,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         _queryTranslationPreprocessor = queryTranslationPreprocessor;
         _queryCompilationContext = queryCompilationContext;
         _extensibilityHelper = extensibilityHelper;
+        _evaluatableExpressionFilter = evaluatableExpressionFilter;
         _pendingSelectorExpandingExpressionVisitor = new PendingSelectorExpandingExpressionVisitor(this, extensibilityHelper);
         _subqueryMemberPushdownExpressionVisitor = new SubqueryMemberPushdownExpressionVisitor(queryCompilationContext.Model);
         _nullCheckRemovingExpressionVisitor = new NullCheckRemovingExpressionVisitor();
@@ -204,9 +197,9 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitExtension(Expression extensionExpression)
+    protected override Expression VisitExtension(Expression node)
     {
-        switch (extensionExpression)
+        switch (node)
         {
             case EntityQueryRootExpression entityQueryRootExpression:
                 var entityType = entityQueryRootExpression.EntityType;
@@ -262,10 +255,10 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             case NavigationExpansionExpression:
             case OwnedNavigationReference:
             case ComplexPropertyReference:
-                return extensionExpression;
+                return node;
 
             default:
-                return base.VisitExtension(extensionExpression);
+                return base.VisitExtension(node);
         }
     }
 
@@ -275,25 +268,25 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitMember(MemberExpression memberExpression)
+    protected override Expression VisitMember(MemberExpression node)
     {
-        var innerExpression = Visit(memberExpression.Expression);
+        var innerExpression = Visit(node.Expression);
 
         // Handler access of a complex collection property over a complex non-collection property
-        if (memberExpression.Expression is ComplexPropertyReference
+        if (node.Expression is ComplexPropertyReference
             {
                 Property: { IsCollection: false } complexProperty
             } complexPropertyReference
-            && complexProperty.ComplexType.FindComplexProperty(memberExpression.Member) is { } nestedComplexProperty)
+            && complexProperty.ComplexType.FindComplexProperty(node.Member) is { } nestedComplexProperty)
         {
-            return new ComplexPropertyReference(complexPropertyReference, nestedComplexProperty, memberExpression);
+            return new ComplexPropertyReference(complexPropertyReference, nestedComplexProperty, node);
         }
 
         // Convert ICollection<T>.Count to Count<T>()
-        if (memberExpression.Expression != null
+        if (node.Expression != null
             && innerExpression != null
-            && memberExpression.Member.Name == nameof(ICollection<>.Count)
-            && memberExpression.Expression.Type.GetInterfaces().Append(memberExpression.Expression.Type)
+            && node.Member.Name == nameof(ICollection<>.Count)
+            && node.Expression.Type.GetInterfaces().Append(node.Expression.Type)
                 .Any(e => e.IsGenericType
                     && e.GetGenericTypeDefinition() is var genericTypeDefinition
                     && (genericTypeDefinition == typeof(ICollection<>)
@@ -310,7 +303,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             }
         }
 
-        var updatedExpression = (Expression)memberExpression.Update(innerExpression);
+        var updatedExpression = (Expression)node.Update(innerExpression);
         if (innerExpression is NavigationExpansionExpression navigationExpansionExpression
             && navigationExpansionExpression.CardinalityReducingGenericMethodInfo != null)
         {
@@ -335,14 +328,14 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+    protected override Expression VisitMethodCall(MethodCallExpression node)
     {
-        var method = methodCallExpression.Method;
+        var method = node.Method;
         if (method.DeclaringType == typeof(Queryable) || method.DeclaringType == typeof(EntityFrameworkQueryableExtensions))
         {
             var genericMethod = method.IsGenericMethod ? method.GetGenericMethodDefinition() : null;
             // First argument is source
-            var firstArgument = Visit(methodCallExpression.Arguments[0]);
+            var firstArgument = Visit(node.Arguments[0]);
             if (firstArgument is NavigationExpansionExpression source)
             {
                 if (source.PendingOrderings.Any()
@@ -380,7 +373,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return ProcessAllAnyCountLongCount(
                             source,
                             genericMethod,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote());
+                            node.Arguments[1].UnwrapLambdaFromQuote());
 
                     case nameof(Queryable.Average)
                         when QueryableMethods.IsAverageWithoutSelector(method):
@@ -406,7 +399,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return ProcessAverageMaxMinSum(
                             source,
                             genericMethod ?? method,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote());
+                            node.Arguments[1].UnwrapLambdaFromQuote());
 
                     case nameof(Queryable.Distinct)
                         when genericMethod == QueryableMethods.Distinct:
@@ -419,13 +412,13 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return ProcessSkipTake(
                             source,
                             genericMethod,
-                            methodCallExpression.Arguments[1]);
+                            node.Arguments[1]);
 
                     case nameof(Queryable.Contains)
                         when genericMethod == QueryableMethods.Contains:
                         return ProcessContains(
                             source,
-                            methodCallExpression.Arguments[1]);
+                            node.Arguments[1]);
 
                     case nameof(Queryable.First)
                         when genericMethod == QueryableMethods.FirstWithoutPredicate:
@@ -443,7 +436,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                             source,
                             genericMethod,
                             predicate: null,
-                            methodCallExpression.Type);
+                            node.Type);
 
                     case nameof(Queryable.First)
                         when genericMethod == QueryableMethods.FirstWithPredicate:
@@ -460,8 +453,8 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return ProcessFirstSingleLastOrDefault(
                             source,
                             genericMethod,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote(),
-                            methodCallExpression.Type);
+                            node.Arguments[1].UnwrapLambdaFromQuote(),
+                            node.Type);
 
                     case nameof(Queryable.ElementAt)
                         when genericMethod == QueryableMethods.ElementAt:
@@ -470,22 +463,22 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return ProcessElementAt(
                             source,
                             genericMethod,
-                            methodCallExpression.Arguments[1],
-                            methodCallExpression.Type);
+                            node.Arguments[1],
+                            node.Type);
 
                     case nameof(Queryable.Join)
                         when genericMethod == QueryableMethods.Join:
                     {
-                        var secondArgument = Visit(methodCallExpression.Arguments[1]);
+                        var secondArgument = Visit(node.Arguments[1]);
                         secondArgument = UnwrapCollectionMaterialization(secondArgument);
                         if (secondArgument is NavigationExpansionExpression innerSource)
                         {
                             return ProcessJoin(
                                 source,
                                 innerSource,
-                                methodCallExpression.Arguments[2].UnwrapLambdaFromQuote(),
-                                methodCallExpression.Arguments[3].UnwrapLambdaFromQuote(),
-                                methodCallExpression.Arguments[4].UnwrapLambdaFromQuote(),
+                                node.Arguments[2].UnwrapLambdaFromQuote(),
+                                node.Arguments[3].UnwrapLambdaFromQuote(),
+                                node.Arguments[4].UnwrapLambdaFromQuote(),
                                 QueryableMethods.Join);
                         }
 
@@ -495,16 +488,16 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                     case nameof(Queryable.LeftJoin)
                         when genericMethod == QueryableMethods.LeftJoin:
                     {
-                        var secondArgument = Visit(methodCallExpression.Arguments[1]);
+                        var secondArgument = Visit(node.Arguments[1]);
                         secondArgument = UnwrapCollectionMaterialization(secondArgument);
                         if (secondArgument is NavigationExpansionExpression innerSource)
                         {
                             return ProcessJoin(
                                 source,
                                 innerSource,
-                                methodCallExpression.Arguments[2].UnwrapLambdaFromQuote(),
-                                methodCallExpression.Arguments[3].UnwrapLambdaFromQuote(),
-                                methodCallExpression.Arguments[4].UnwrapLambdaFromQuote(),
+                                node.Arguments[2].UnwrapLambdaFromQuote(),
+                                node.Arguments[3].UnwrapLambdaFromQuote(),
+                                node.Arguments[4].UnwrapLambdaFromQuote(),
                                 QueryableMethods.LeftJoin);
                         }
 
@@ -514,16 +507,16 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                     case nameof(Queryable.RightJoin)
                         when genericMethod == QueryableMethods.RightJoin:
                     {
-                        var secondArgument = Visit(methodCallExpression.Arguments[1]);
+                        var secondArgument = Visit(node.Arguments[1]);
                         secondArgument = UnwrapCollectionMaterialization(secondArgument);
                         if (secondArgument is NavigationExpansionExpression innerSource)
                         {
                             return ProcessJoin(
                                 source,
                                 innerSource,
-                                methodCallExpression.Arguments[2].UnwrapLambdaFromQuote(),
-                                methodCallExpression.Arguments[3].UnwrapLambdaFromQuote(),
-                                methodCallExpression.Arguments[4].UnwrapLambdaFromQuote(),
+                                node.Arguments[2].UnwrapLambdaFromQuote(),
+                                node.Arguments[3].UnwrapLambdaFromQuote(),
+                                node.Arguments[4].UnwrapLambdaFromQuote(),
                                 QueryableMethods.RightJoin);
                         }
 
@@ -532,18 +525,18 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
 
                     case nameof(Queryable.FullJoin)
                         when genericMethod == QueryableMethods.FullJoin
-                        && methodCallExpression.Arguments[5] is ConstantExpression { Value: null }:
+                        && node.Arguments[5] is ConstantExpression { Value: null }:
                     {
-                        var secondArgument = Visit(methodCallExpression.Arguments[1]);
+                        var secondArgument = Visit(node.Arguments[1]);
                         secondArgument = UnwrapCollectionMaterialization(secondArgument);
                         if (secondArgument is NavigationExpansionExpression innerSource)
                         {
                             return ProcessJoin(
                                 source,
                                 innerSource,
-                                methodCallExpression.Arguments[2].UnwrapLambdaFromQuote(),
-                                methodCallExpression.Arguments[3].UnwrapLambdaFromQuote(),
-                                methodCallExpression.Arguments[4].UnwrapLambdaFromQuote(),
+                                node.Arguments[2].UnwrapLambdaFromQuote(),
+                                node.Arguments[3].UnwrapLambdaFromQuote(),
+                                node.Arguments[4].UnwrapLambdaFromQuote(),
                                 QueryableMethods.FullJoin);
                         }
 
@@ -554,15 +547,15 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         when genericMethod == QueryableMethods.SelectManyWithoutCollectionSelector:
                         return ProcessSelectMany(
                             source,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote(),
+                            node.Arguments[1].UnwrapLambdaFromQuote(),
                             null);
 
                     case nameof(Queryable.SelectMany)
                         when genericMethod == QueryableMethods.SelectManyWithCollectionSelector:
                         return ProcessSelectMany(
                             source,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote(),
-                            methodCallExpression.Arguments[2].UnwrapLambdaFromQuote());
+                            node.Arguments[1].UnwrapLambdaFromQuote(),
+                            node.Arguments[2].UnwrapLambdaFromQuote());
 
                     case nameof(Queryable.Concat)
                         when genericMethod == QueryableMethods.Concat:
@@ -573,7 +566,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                     case nameof(Queryable.Union)
                         when genericMethod == QueryableMethods.Union:
                     {
-                        var secondArgument = Visit(methodCallExpression.Arguments[1]);
+                        var secondArgument = Visit(node.Arguments[1]);
                         secondArgument = UnwrapCollectionMaterialization(secondArgument);
                         if (secondArgument is NavigationExpansionExpression innerSource)
                         {
@@ -590,43 +583,51 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return ProcessCastOfType(
                             source,
                             genericMethod,
-                            methodCallExpression.Type.GetSequenceType());
+                            node.Type.GetSequenceType());
 
                     case nameof(EntityFrameworkQueryableExtensions.Include):
                         return ProcessInclude(
                             source,
-                            methodCallExpression.Arguments[1],
+                            node.Arguments[1],
                             thenInclude: false,
                             setLoaded: true);
 
                     case nameof(EntityFrameworkQueryableExtensions.ThenInclude):
                         return ProcessInclude(
                             source,
-                            methodCallExpression.Arguments[1],
+                            node.Arguments[1],
                             thenInclude: true,
                             setLoaded: true);
 
                     case nameof(EntityFrameworkQueryableExtensions.NotQuiteInclude):
                         return ProcessInclude(
                             source,
-                            methodCallExpression.Arguments[1],
+                            node.Arguments[1],
                             thenInclude: false,
                             setLoaded: false);
 
                     // Nothing to do (no arguments), the generic unknown method logic handles the source.
                     case nameof(EntityFrameworkQueryableExtensions.ExecuteDelete)
                         when genericMethod == EntityFrameworkQueryableExtensions.ExecuteDeleteMethodInfo:
-                        return ProcessUnknownMethod(methodCallExpression);
+                        return ProcessUnknownMethod(node);
 
                     case nameof(EntityFrameworkQueryableExtensions.ExecuteUpdate)
                         when genericMethod == EntityFrameworkQueryableExtensions.ExecuteUpdateMethodInfo:
-                        return ProcessExecuteUpdate(source, genericMethod, methodCallExpression.Arguments[1]);
+                        return ProcessExecuteUpdate(source, genericMethod, node.Arguments[1]);
+
+                    // The source (arg 0) is expanded; the remaining arguments are [NotParameterized] data/selectors handled later
+                    // during translation.
+                    case nameof(EntityFrameworkQueryableExtensions.ExecuteMerge)
+                        when genericMethod == EntityFrameworkQueryableExtensions.ExecuteMergeMethodInfo:
+                    case nameof(EntityFrameworkQueryableExtensions.ExecuteMergeReturning)
+                        when genericMethod == EntityFrameworkQueryableExtensions.ExecuteMergeReturningMethodInfo:
+                        return ProcessUnknownMethod(node);
 
                     case nameof(Queryable.GroupBy)
                         when genericMethod == QueryableMethods.GroupByWithKeySelector:
                         return ProcessGroupBy(
                             source,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote(),
+                            node.Arguments[1].UnwrapLambdaFromQuote(),
                             null,
                             null);
 
@@ -634,25 +635,25 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         when genericMethod == QueryableMethods.GroupByWithKeyElementSelector:
                         return ProcessGroupBy(
                             source,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote(),
-                            methodCallExpression.Arguments[2].UnwrapLambdaFromQuote(),
+                            node.Arguments[1].UnwrapLambdaFromQuote(),
+                            node.Arguments[2].UnwrapLambdaFromQuote(),
                             null);
 
                     case nameof(Queryable.GroupBy)
                         when genericMethod == QueryableMethods.GroupByWithKeyElementResultSelector:
                         return ProcessGroupBy(
                             source,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote(),
-                            methodCallExpression.Arguments[2].UnwrapLambdaFromQuote(),
-                            methodCallExpression.Arguments[3].UnwrapLambdaFromQuote());
+                            node.Arguments[1].UnwrapLambdaFromQuote(),
+                            node.Arguments[2].UnwrapLambdaFromQuote(),
+                            node.Arguments[3].UnwrapLambdaFromQuote());
 
                     case nameof(Queryable.GroupBy)
                         when genericMethod == QueryableMethods.GroupByWithKeyResultSelector:
                         return ProcessGroupBy(
                             source,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote(),
+                            node.Arguments[1].UnwrapLambdaFromQuote(),
                             null,
-                            methodCallExpression.Arguments[2].UnwrapLambdaFromQuote());
+                            node.Arguments[2].UnwrapLambdaFromQuote());
 
                     case nameof(Queryable.OrderBy)
                         when genericMethod == QueryableMethods.OrderBy:
@@ -661,7 +662,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return ProcessOrderByThenBy(
                             source,
                             genericMethod,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote(),
+                            node.Arguments[1].UnwrapLambdaFromQuote(),
                             thenBy: false);
 
                     case nameof(Queryable.ThenBy)
@@ -671,7 +672,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return ProcessOrderByThenBy(
                             source,
                             genericMethod,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote(),
+                            node.Arguments[1].UnwrapLambdaFromQuote(),
                             thenBy: true);
 
                     case nameof(Queryable.Reverse)
@@ -680,18 +681,16 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
 
                     case nameof(Queryable.Select)
                         when genericMethod == QueryableMethods.Select:
-                        var selectResult = ProcessSelect(
-                            source,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote());
-                        return UseNewBehavior7776
-                            ? LiftSingleResultSubqueries(selectResult)
-                            : selectResult;
+                        return LiftSingleResultSubqueries(
+                            ProcessSelect(
+                                source,
+                                node.Arguments[1].UnwrapLambdaFromQuote()));
 
                     case nameof(Queryable.Where)
                         when genericMethod == QueryableMethods.Where:
                         return ProcessWhere(
                             source,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote());
+                            node.Arguments[1].UnwrapLambdaFromQuote());
 
                     case nameof(Queryable.DefaultIfEmpty)
                         when genericMethod == QueryableMethods.DefaultIfEmptyWithoutArgument:
@@ -711,7 +710,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         // IEqualityComparer overloads of Distinct, Contains, Join, Except, Intersect, Union, OrderBy, ThenBy, OrderByDescending, ThenByDescending, GroupBy
                         throw new InvalidOperationException(
                             CoreStrings.TranslationFailed(
-                                _reducingExpressionVisitor.Visit(methodCallExpression).Print()));
+                                _reducingExpressionVisitor.Visit(node).Print()));
                 }
             }
 
@@ -745,7 +744,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return ProcessAllAnyCountLongCount(
                             groupBySource,
                             genericMethod,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote());
+                            node.Arguments[1].UnwrapLambdaFromQuote());
 
                     // case nameof(Queryable.Average)
                     //     when QueryableMethods.IsAverageWithoutSelector(method):
@@ -780,7 +779,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return ProcessOrderByThenBy(
                             groupBySource,
                             genericMethod,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote());
+                            node.Arguments[1].UnwrapLambdaFromQuote());
 
                     case nameof(Queryable.ThenBy)
                         when genericMethod == QueryableMethods.ThenBy:
@@ -789,18 +788,18 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return ProcessOrderByThenBy(
                             groupBySource,
                             genericMethod,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote());
+                            node.Arguments[1].UnwrapLambdaFromQuote());
 
                     case nameof(Queryable.Select)
                         when genericMethod == QueryableMethods.Select:
                         var result = ProcessSelect(
                             groupBySource,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote());
+                            node.Arguments[1].UnwrapLambdaFromQuote());
                         if (result == null)
                         {
                             throw new InvalidOperationException(
                                 CoreStrings.TranslationFailedWithDetails(
-                                    _reducingExpressionVisitor.Visit(methodCallExpression).Print(),
+                                    _reducingExpressionVisitor.Visit(node).Print(),
                                     CoreStrings.QuerySelectContainsGrouping));
                         }
 
@@ -813,13 +812,13 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return ProcessSkipTake(
                             groupBySource,
                             genericMethod,
-                            methodCallExpression.Arguments[1]);
+                            node.Arguments[1]);
 
                     case nameof(Queryable.Where)
                         when genericMethod == QueryableMethods.Where:
                         return ProcessWhere(
                             groupBySource,
-                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote());
+                            node.Arguments[1].UnwrapLambdaFromQuote());
 
                     default:
                         // Average/Max/Min/Sum
@@ -836,7 +835,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         // DefaultIfEmpty
                         throw new InvalidOperationException(
                             CoreStrings.TranslationFailed(
-                                _reducingExpressionVisitor.Visit(methodCallExpression).Print()));
+                                _reducingExpressionVisitor.Visit(node).Print()));
                 }
             }
 
@@ -858,12 +857,12 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             {
                 // firstArgument was not an queryable
                 var visitedArguments = new[] { firstArgument }
-                    .Concat(methodCallExpression.Arguments.Skip(1).Select(e => Visit(e)));
+                    .Concat(node.Arguments.Skip(1).Select(e => Visit(e)));
 
                 return ConvertToEnumerable(method, visitedArguments);
             }
 
-            return ProcessUnknownMethod(methodCallExpression);
+            return ProcessUnknownMethod(node);
         }
 
         // Remove MaterializeCollectionNavigationExpression when applying ToList/ToArray
@@ -871,27 +870,27 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             && (method.GetGenericMethodDefinition() == EnumerableMethods.ToList
                 || method.GetGenericMethodDefinition() == EnumerableMethods.ToArray))
         {
-            return methodCallExpression.Update(
-                null, [UnwrapCollectionMaterialization(Visit(methodCallExpression.Arguments[0]))]);
+            return node.Update(
+                null, [UnwrapCollectionMaterialization(Visit(node.Arguments[0]))]);
         }
 
         // HACK: Nav expansion isn't properly extensible for new queryable operators; so we need to do the following to support
         // SQL Server TVFs. Should be fixed by fully removing nav expansion (#32957).
-        if (methodCallExpression is
+        if (node is
             {
                 Method.Name: "FreeTextTable" or "ContainsTable" or "VectorSearch",
                 Method.DeclaringType.Name: "SqlServerQueryableExtensions",
                 Method.DeclaringType.Namespace: "Microsoft.EntityFrameworkCore"
             })
         {
-            var visited = ProcessUnknownMethod(methodCallExpression);
-            var currentTree = new NavigationTreeExpression(Expression.Default(methodCallExpression.Method.ReturnType.GetSequenceType()));
-            var parameterName = GetParameterName(methodCallExpression.Method.Name[0].ToString().ToLowerInvariant());
+            var visited = ProcessUnknownMethod(node);
+            var currentTree = new NavigationTreeExpression(Expression.Default(node.Method.ReturnType.GetSequenceType()));
+            var parameterName = GetParameterName(node.Method.Name[0].ToString().ToLowerInvariant());
 
             return new NavigationExpansionExpression(visited, currentTree, currentTree, parameterName);
         }
 
-        return ProcessUnknownMethod(methodCallExpression);
+        return ProcessUnknownMethod(node);
     }
 
     /// <summary>
@@ -900,12 +899,12 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitUnary(UnaryExpression unaryExpression)
+    protected override Expression VisitUnary(UnaryExpression node)
     {
-        var operand = Visit(unaryExpression.Operand);
+        var operand = Visit(node.Operand);
         // Convert Array.Length to Count()
-        if (unaryExpression.Operand.Type.IsArray
-            && unaryExpression.NodeType == ExpressionType.ArrayLength)
+        if (node.Operand.Type.IsArray
+            && node.NodeType == ExpressionType.ArrayLength)
         {
             var innerQueryable = UnwrapCollectionMaterialization(operand);
             // Only if inner is queryable as array properties could also have Length access
@@ -915,7 +914,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             }
         }
 
-        return unaryExpression.Update(operand);
+        return node.Update(operand);
     }
 
     private Expression ProcessAllAnyCountLongCount(
@@ -1305,7 +1304,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
 
         throw new InvalidOperationException(CoreStrings.IncludeOnNonEntity(expression.Print()));
 
-        static (Expression result, LambdaExpression? filterExpression) ExtractIncludeFilter(
+        static (Expression Result, LambdaExpression? FilterExpression) ExtractIncludeFilter(
             Expression currentExpression,
             Expression includeExpression)
         {
@@ -1736,7 +1735,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
 
         // The OrDefault operators yield null when the subquery has no row, so a required navigation on the result has
         // to be a left join: an inner join would remove the whole group.
-        return !UseOldBehavior39690 && method.Name.EndsWith("OrDefault", StringComparison.Ordinal)
+        return method.Name.EndsWith("OrDefault", StringComparison.Ordinal)
             ? _entityReferenceOptionalMarkingExpressionVisitor.Visit(structure)
             : structure;
     }
@@ -1759,44 +1758,112 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             return null;
         }
 
-        // Flat-aggregate queries keep the existing translation unchanged.
-        var navigationAccessDetector = new ReferenceNavigationAccessDetector(
-            entityType => GetApplicableQueryFilters(entityType.GetRootType()).Count > 0);
+        // A distinct count over a navigation counts the null of a missing principal as a value in the correlated
+        // translation (COUNT(*) over SELECT DISTINCT), but not once lifted (COUNT(DISTINCT ...)), so keep it there.
+        // This includes the navigation itself (o.Customer, whose Distinct the lifted translation would drop),
+        // EF.Property over it and a navigation reached through a cast (((Derived)o).Navigation.Value).
         foreach (var aggregate in scanner.Aggregates)
         {
-            if (aggregate.Selector == null)
+            if (aggregate.Chain.Any(c => c.Method.Name == nameof(Enumerable.Distinct))
+                && aggregate.ElementLambdas.Any(
+                    lambda => lambda != null
+                        && ContainsReferenceNavigationAccess(RemapLambdaExpression(parent, lambda), includeNavigationValues: true)))
             {
-                continue;
-            }
-
-            navigationAccessDetector.Visit(RemapLambdaExpression(parent, aggregate.Selector));
-            if (!UseOldBehavior38965
-                && navigationAccessDetector.FoundFilteredRequiredNavigation)
-            {
-                // The required navigation's inner join would allow its query filter to remove grouping elements.
                 return null;
             }
         }
 
-        if (!navigationAccessDetector.Found)
+        // Flat-aggregate queries keep the existing translation unchanged.
+        var traversesNavigation = false;
+        foreach (var aggregate in scanner.Aggregates)
+        {
+            if (aggregate.ElementLambdas.Any(
+                    lambda => lambda != null && ContainsReferenceNavigationAccess(RemapLambdaExpression(parent, lambda))))
+            {
+                traversesNavigation = true;
+                break;
+            }
+        }
+
+        if (!traversesNavigation)
         {
             return null;
+        }
+
+        // Expanding a body also processes the subqueries in it (o.OrderDetails.Any()), which binds their references to
+        // the parent's element to the parent's parameter at that point. A join applied while expanding a later body
+        // replaces that parameter, so remember where each one sits in the navigation tree, to rebind it to the final
+        // parameter (#40074).
+        var expansionParameters = new List<Expression>();
+        var expansionTrees = new List<NavigationTreeNode>();
+        Expression ExpandOnParent(LambdaExpression lambda, FilteredPrincipalRelaxation? relaxation = null)
+        {
+            if (!expansionParameters.Contains(parent.CurrentParameter))
+            {
+                expansionParameters.Add(parent.CurrentParameter);
+                expansionTrees.Add(parent.CurrentTree);
+            }
+
+            return ExpandNavigationsForSource(parent, RemapLambdaExpression(parent, lambda), relaxation);
         }
 
         // Expand every body on the parent first (this applies the joins and may widen the parent's
         // element shape), then generate all lambdas over the final parameter. Re-expanding the key
         // selector is idempotent with respect to joins already applied by ProcessGroupBy.
-        var keyBody = ExpandNavigationsForSource(parent, RemapLambdaExpression(parent, originalKeySelector));
-        var aggregateBodies = new Expression?[scanner.Aggregates.Count];
+        var keyBody = ExpandOnParent(originalKeySelector);
+        var aggregateBodies = new Expression?[scanner.Aggregates.Count][];
+
+        // Guard bodies are generated into lambdas below, with the selectors, once every expansion has been
+        // applied: each join widens the parent's element shape, so a lambda built here would bind to a
+        // parameter type that a later aggregate's join invalidates.
+        var aggregateGuardBodies = new Expression?[scanner.Aggregates.Count];
+
+        // Shared across the aggregates: a principal relaxed while expanding one of them is joined once, and
+        // the others reuse that join and need the same guard.
+        var relaxation = new FilteredPrincipalRelaxation();
+
+        // An aggregate reads a column, it doesn't materialize the principal, so a filtered-out principal
+        // should make the aggregate empty rather than delete the source row from the grouping (#38965).
+        // Expand the aggregate selectors with required navigations to filtered principals joined as outer
+        // joins, so no row - and therefore no group - is lost. The key selector keeps the normal join,
+        // since grouping by a filtered principal's column has always removed those rows.
         for (var i = 0; i < scanner.Aggregates.Count; i++)
         {
-            var aggregateSelector = scanner.Aggregates[i].Selector;
-            aggregateBodies[i] = aggregateSelector == null
-                ? null
-                : ExpandNavigationsForSource(parent, RemapLambdaExpression(parent, aggregateSelector));
+            var elementLambdas = scanner.Aggregates[i].ElementLambdas;
+            var bodies = aggregateBodies[i] = new Expression?[elementLambdas.Count];
+
+            relaxation.Recorded.Clear();
+            for (var j = 0; j < elementLambdas.Count; j++)
+            {
+                if (elementLambdas[j] is { } elementLambda)
+                {
+                    bodies[j] = ExpandOnParent(elementLambda, relaxation);
+                }
+            }
+
+            var relaxedPrincipals = relaxation.Recorded.ToList();
+
+            // The row an outer join keeps for a filtered-out principal has to be kept away from the
+            // aggregate, unless the aggregate cannot observe it anyway: a selector that only reads a column
+            // off a relaxed principal reads null there, and every aggregate except All() folds a null away.
+            // All() counts the rows whose predicate is not true, and a null predicate is not true. An
+            // operator chain before the aggregate (Where, Select, Distinct) can observe the row, so it is
+            // always guarded.
+            if (relaxedPrincipals.Count > 0
+                && (scanner.Aggregates[i].IsAll
+                    || scanner.Aggregates[i].Chain.Count > 0
+                    || !IsColumnReadOffPrincipal(bodies[^1]!, relaxedPrincipals)))
+            {
+                aggregateGuardBodies[i] = BuildFilteredPrincipalGuard(relaxedPrincipals);
+            }
         }
 
-        var keySelector = GenerateLambda(keyBody, parent.CurrentParameter);
+        var parameterRebinder = new ReplacingExpressionVisitor(
+            expansionParameters, expansionTrees.Select(tree => tree.GetExpression()).ToList());
+        LambdaExpression GenerateOnParent(Expression body)
+            => (LambdaExpression)parameterRebinder.Visit(GenerateLambda(body, parent.CurrentParameter));
+
+        var keySelector = GenerateOnParent(keyBody);
         var elementType = parent.CurrentParameter.Type;
         var groupByCall = Expression.Call(
             QueryableMethods.GroupByWithKeySelector.MakeGenericMethod(elementType, keySelector.ReturnType),
@@ -1809,51 +1876,50 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         var groupingKey = Expression.MakeMemberAccess(
             groupingParameter, groupingParameter.Type.GetProperty(nameof(IGrouping<object, object>.Key))!);
 
-        var aggregateReplacements = new Dictionary<Expression, Expression>(ReferenceEqualityComparer.Instance);
+        // The aggregates are swapped into the result selector whole, so a g.Key read inside one of their lambdas
+        // (g.Where(o => o.Value == g.Key)) is bound to the new grouping here.
+        var keyRebinder = new LiftedResultSelectorRebinder(selector.Parameters[0], groupingKey, []);
+
+        // The rest of the result selector (anything besides g.Key and the lifted aggregates, e.g. a subquery
+        // over another entity type) still needs navigation expansion, which applies query filters and expands
+        // navigations (#39690). Stand placeholders in for g.Key and the aggregates, so that expansion never
+        // sees the grouping, expand the remainder as ProcessSelect does when nothing is lifted, then
+        // substitute the rebuilt aggregates.
+        var keyPlaceholder = Expression.Parameter(groupingParameter.Type.GetGenericArguments()[0], GetParameterName("k"));
+        var placeholders = new List<Expression> { keyPlaceholder };
+        var replacements = new List<Expression> { groupingKey };
+
+        var aggregatePlaceholders = new Dictionary<Expression, Expression>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < scanner.Aggregates.Count; i++)
         {
             var aggregate = scanner.Aggregates[i];
-            var newSelector = aggregateBodies[i] == null
+            var newLambdas = aggregateBodies[i]
+                .Select(body => body == null
+                    ? null
+                    : (LambdaExpression)keyRebinder.Visit(GenerateOnParent(body)))
+                .ToList();
+            var guard = aggregateGuardBodies[i] == null
                 ? null
-                : GenerateLambda(aggregateBodies[i]!, parent.CurrentParameter);
-            aggregateReplacements[aggregate.Call] = RebuildLiftedAggregate(
-                aggregate, groupingParameter, originalElementType, elementType, newSelector);
+                : GenerateOnParent(aggregateGuardBodies[i]!);
+
+            var placeholder = Expression.Parameter(aggregate.Call.Type, GetParameterName("a"));
+            aggregatePlaceholders[aggregate.Call] = placeholder;
+            placeholders.Add(placeholder);
+            replacements.Add(
+                RebuildLiftedAggregate(aggregate, groupingParameter, originalElementType, elementType, newLambdas, guard));
         }
 
-        Expression resultBody;
-        Expression newStructure;
-        if (UseOldBehavior39690)
-        {
-            resultBody = new LiftedResultSelectorRebinder(selector.Parameters[0], groupingKey, aggregateReplacements)
-                .Visit(selector.Body);
-            newStructure = Expression.Default(resultBody.Type);
-        }
-        else
-        {
-            // Stand placeholders in for g.Key and the lifted aggregates so navigation expansion can process
-            // the rest of the projection without seeing the grouping or visiting the rebuilt aggregates again.
-            var keyPlaceholder = Expression.Parameter(groupingKey.Type, GetParameterName("k"));
-            var placeholders = new List<Expression> { keyPlaceholder };
-            var replacements = new List<Expression> { groupingKey };
-            var aggregatePlaceholders = new Dictionary<Expression, Expression>(ReferenceEqualityComparer.Instance);
-            foreach (var (aggregate, replacement) in aggregateReplacements)
-            {
-                var placeholder = Expression.Parameter(aggregate.Type, GetParameterName("a"));
-                aggregatePlaceholders[aggregate] = placeholder;
-                placeholders.Add(placeholder);
-                replacements.Add(replacement);
-            }
+        var resultBody = new LiftedResultSelectorRebinder(selector.Parameters[0], keyPlaceholder, aggregatePlaceholders)
+            .Visit(selector.Body);
+        resultBody = Visit(resultBody);
+        resultBody = new PendingSelectorExpandingExpressionVisitor(this, _extensibilityHelper, applyIncludes: true).Visit(resultBody);
 
-            resultBody = new LiftedResultSelectorRebinder(selector.Parameters[0], keyPlaceholder, aggregatePlaceholders)
-                .Visit(selector.Body);
-            resultBody = Visit(resultBody);
-            resultBody = new PendingSelectorExpandingExpressionVisitor(this, _extensibilityHelper, applyIncludes: true).Visit(resultBody);
+        // As in ProcessSelect, snapshot the structure before reducing, so that navigations accessed on the result
+        // afterwards can still be expanded. The placeholders are plain parameters, which the snapshot turns into defaults.
+        var newStructure = SnapshotSelectorStructure(resultBody);
 
-            newStructure = SnapshotSelectorStructure(resultBody);
-            resultBody = Reduce(resultBody);
-            resultBody = new ReplacingExpressionVisitor(placeholders, replacements).Visit(resultBody);
-        }
-
+        resultBody = Reduce(resultBody);
+        resultBody = new ReplacingExpressionVisitor(placeholders, replacements).Visit(resultBody);
         var result = Expression.Call(
             QueryableMethods.Select.MakeGenericMethod(groupingParameter.Type, resultBody.Type),
             groupByCall,
@@ -1865,18 +1931,116 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     }
 
     /// <summary>
+    ///     Whether the selector is nothing but a column read off one of the filtered principals, modulo
+    ///     casts - "e => e.Principal.Value". Anything else may turn the null of an unmatched outer join row
+    ///     into a value ("?? 0", "== null") and has to be guarded.
+    /// </summary>
+    private static bool IsColumnReadOffPrincipal(Expression selectorBody, IReadOnlyList<Expression> relaxedPrincipals)
+    {
+        while (selectorBody is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } cast)
+        {
+            selectorBody = cast.Operand;
+        }
+
+        return selectorBody is MemberExpression { Expression: { } instance }
+            && relaxedPrincipals.Any(principal => ExpressionEqualityComparer.Instance.Equals(principal, instance));
+    }
+
+    /// <summary>
+    ///     Builds "every filtered principal this aggregate reaches was matched", the predicate which keeps an
+    ///     aggregate from observing the row an outer join keeps for a filtered-out principal.
+    /// </summary>
+    private static Expression BuildFilteredPrincipalGuard(IReadOnlyList<Expression> relaxedPrincipals)
+    {
+        Expression? guard = null;
+        var seen = new HashSet<Expression>(ExpressionEqualityComparer.Instance);
+
+        foreach (var principal in relaxedPrincipals)
+        {
+            if (!seen.Add(principal))
+            {
+                continue;
+            }
+
+            // The principal is already expanded, so comparing it to null here reaches the joined side rather
+            // than being folded into a test of the required foreign key, which is never null.
+            var matched = Expression.NotEqual(principal, Expression.Constant(null, principal.Type));
+            guard = guard == null ? matched : Expression.AndAlso(guard, matched);
+        }
+
+        return guard!;
+    }
+
+    /// <summary>
+    ///     Whether this query applies any query filter to <paramref name="entityType" />, so that a join onto
+    ///     it can fail to match a row the foreign key guarantees exists.
+    /// </summary>
+    private bool HasApplicableQueryFilters(IEntityType entityType)
+        => GetApplicableQueryFilters(entityType.GetRootType()).Count > 0;
+
+    /// <summary>
+    ///     The principals a lifted GroupBy's aggregate expansion outer-joined because their query filter
+    ///     could otherwise remove rows, so that the aggregates reading them can exclude the rows those joins
+    ///     keep. <see cref="Recorded" /> is per aggregate; <see cref="RelaxedReferences" /> spans the lift,
+    ///     since a join made for one aggregate is reused by the rest.
+    /// </summary>
+    private sealed class FilteredPrincipalRelaxation
+    {
+        public List<Expression> Recorded { get; } = [];
+
+        public HashSet<EntityReference> RelaxedReferences { get; } = new(ReferenceEqualityComparer.Instance);
+    }
+
+    /// <summary>
     ///     Detects member chains rooted at an entity navigation tree node whose first member is a
     ///     non-collection navigation — accesses that would otherwise translate as a correlated subquery.
+    ///     With <paramref name="includeNavigationValues" />, the navigation on its own (e.Navigation or
+    ///     EF.Property(e, "Navigation")) counts too, not only a member read through it, and so does a cast entity.
     /// </summary>
-    private sealed class ReferenceNavigationAccessDetector(Func<IEntityType, bool> hasApplicableQueryFilter) : ExpressionVisitor
+    private static bool ContainsReferenceNavigationAccess(Expression body, bool includeNavigationValues = false)
+    {
+        var detector = new ReferenceNavigationAccessDetector(includeNavigationValues);
+        detector.Visit(body);
+        return detector.Found;
+    }
+
+    private sealed class ReferenceNavigationAccessDetector(bool includeNavigationValues) : ExpressionVisitor
     {
         public bool Found { get; private set; }
-        public bool FoundFilteredRequiredNavigation { get; private set; }
 
-        protected override Expression VisitMember(MemberExpression memberExpression)
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            if (includeNavigationValues
+                && node.TryGetEFPropertyArguments(out var source, out var propertyName)
+                && source.UnwrapTypeConversion(out _) is NavigationTreeExpression { Value: EntityReference entityReference }
+                && entityReference.EntityType.FindNavigation(propertyName) is { IsCollection: false })
+            {
+                Found = true;
+                return node;
+            }
+
+            return base.VisitMethodCall(node);
+        }
+
+        protected override Expression VisitUnary(UnaryExpression node)
+        {
+            // A navigation reached through a cast (((Derived)e).Navigation) may be declared on a derived type, which
+            // isn't resolved here, so an entity cast conservatively counts as a navigation too.
+            if (includeNavigationValues
+                && node.NodeType is ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs
+                && node.Operand is NavigationTreeExpression { Value: EntityReference })
+            {
+                Found = true;
+                return node;
+            }
+
+            return base.VisitUnary(node);
+        }
+
+        protected override Expression VisitMember(MemberExpression node)
         {
             var chain = new List<MemberInfo>();
-            var current = (Expression?)memberExpression;
+            var current = (Expression?)node;
             while (current is MemberExpression member)
             {
                 chain.Insert(0, member.Member);
@@ -1884,10 +2048,9 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             }
 
             if (current is NavigationTreeExpression { Value: EntityReference entityReference }
-                && chain.Count > 1)
+                && (chain.Count > 1 || includeNavigationValues))
             {
                 var entityType = entityReference.EntityType;
-                var requiredPath = !entityReference.IsOptional;
 
                 foreach (var member in chain)
                 {
@@ -1897,52 +2060,114 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                     }
 
                     Found = true;
-                    requiredPath = requiredPath
-                        && navigation.IsOnDependent
-                        && navigation.ForeignKey.IsEffectivelyRequired();
                     entityType = navigation.TargetEntityType;
-
-                    if (requiredPath
-                        && hasApplicableQueryFilter(entityType))
-                    {
-                        FoundFilteredRequiredNavigation = true;
-                        break;
-                    }
                 }
 
                 if (Found)
                 {
-                    return memberExpression;
+                    return node;
                 }
             }
 
-            return base.VisitMember(memberExpression);
+            return base.VisitMember(node);
         }
     }
 
-    private sealed record GroupingAggregateCall(MethodCallExpression Call, LambdaExpression? Selector, bool SourceAsQueryable);
+    /// <summary>
+    ///     An aggregate over the grouping, optionally applied after a chain of Where, Select and Distinct
+    ///     operators (e.g. g.Select(x => x.Value).Distinct().Count()).
+    /// </summary>
+    private sealed record GroupingAggregateCall(
+        MethodCallExpression Call,
+        IReadOnlyList<MethodCallExpression> Chain,
+        LambdaExpression? Selector,
+        bool SourceAsQueryable,
+        bool IsAll)
+    {
+        /// <summary>
+        ///     The lambdas over the grouping element: one per chain operator (null for Distinct), followed by
+        ///     the aggregate's own selector or predicate.
+        /// </summary>
+        public IReadOnlyList<LambdaExpression?> ElementLambdas { get; } = [.. Chain.Select(GetLambdaArgument), Selector];
+    }
+
+    private static LambdaExpression? GetLambdaArgument(MethodCallExpression methodCallExpression)
+        => methodCallExpression.Arguments.Count == 2
+            ? methodCallExpression.Arguments[1] switch
+            {
+                UnaryExpression { NodeType: ExpressionType.Quote, Operand: LambdaExpression quoted } => quoted,
+                LambdaExpression lambda => lambda,
+                _ => null
+            }
+            : null;
 
     private static MethodCallExpression RebuildLiftedAggregate(
         GroupingAggregateCall aggregate,
         ParameterExpression groupingParameter,
         Type originalElementType,
         Type newElementType,
-        LambdaExpression? newSelector)
+        IReadOnlyList<LambdaExpression?> newLambdas,
+        LambdaExpression? guard)
     {
         var method = aggregate.Call.Method;
-        var newMethod = method.GetGenericMethodDefinition().MakeGenericMethod(
-            method.GetGenericArguments().Select(t => t == originalElementType ? newElementType : t).ToArray());
+        var sourceMethod = aggregate.Chain.Count > 0 ? aggregate.Chain[0].Method : method;
 
         Expression newSource = aggregate.SourceAsQueryable
             ? Expression.Call(QueryableMethods.AsQueryable.MakeGenericMethod(newElementType), groupingParameter)
             : groupingParameter;
 
-        return newSelector == null
-            ? Expression.Call(newMethod, newSource)
-            : Expression.Call(
+        if (guard != null)
+        {
+            // The outer join keeps a null-extended row where the correlated subquery had no row at all.
+            // Filtering it out of this aggregate keeps selectors and predicates which turn null into a value
+            // ("?? 0", "== null") from observing a row that should not exist, and leaves All() vacuously true
+            // over a group whose principals were all filtered out.
+            newSource = sourceMethod.DeclaringType == typeof(Queryable)
+                ? Expression.Call(
+                    QueryableMethods.Where.MakeGenericMethod(newElementType), newSource, Expression.Quote(guard))
+                : Expression.Call(EnumerableMethods.Where.MakeGenericMethod(newElementType), newSource, guard);
+        }
+
+        var sourceType = newElementType;
+        for (var i = 0; i < aggregate.Chain.Count; i++)
+        {
+            var chainMethod = aggregate.Chain[i].Method;
+            var definition = chainMethod.GetGenericMethodDefinition();
+            if (newLambdas[i] is not { } lambda)
+            {
+                newSource = Expression.Call(definition.MakeGenericMethod(sourceType), newSource);
+                continue;
+            }
+
+            var isSelect = chainMethod.Name == nameof(Enumerable.Select);
+            newSource = Expression.Call(
+                isSelect
+                    ? definition.MakeGenericMethod(sourceType, lambda.ReturnType)
+                    : definition.MakeGenericMethod(sourceType),
+                newSource,
+                chainMethod.DeclaringType == typeof(Queryable) ? Expression.Quote(lambda) : lambda);
+
+            if (isSelect)
+            {
+                sourceType = lambda.ReturnType;
+            }
+        }
+
+        // The numeric overloads without a selector (e.g. Sum(IEnumerable<int>)) are not generic; they are
+        // only matched after a Select, which keeps the element type.
+        var newMethod = method.IsGenericMethod
+            ? method.GetGenericMethodDefinition().MakeGenericMethod(
+                method.GetGenericArguments()
+                    .Select((t, i) => i == 0 ? sourceType : t == originalElementType ? newElementType : t)
+                    .ToArray())
+            : method;
+
+        return newLambdas[^1] is { } newSelector
+            ? Expression.Call(
                 newMethod,
                 newSource,
-                method.DeclaringType == typeof(Queryable) ? Expression.Quote(newSelector) : newSelector);
+                method.DeclaringType == typeof(Queryable) ? Expression.Quote(newSelector) : newSelector)
+            : Expression.Call(newMethod, newSource);
     }
 
     /// <summary>
@@ -1955,69 +2180,76 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             [nameof(Enumerable.Sum), nameof(Enumerable.Min), nameof(Enumerable.Max), nameof(Enumerable.Average)];
 
         private static readonly string[] PredicateAggregateMethodNames =
-            [nameof(Enumerable.Count), nameof(Enumerable.LongCount)];
+            [nameof(Enumerable.Any), nameof(Enumerable.All), nameof(Enumerable.Count), nameof(Enumerable.LongCount)];
 
-        private HashSet<ParameterExpression>? _enclosingLambdaParameters;
+        private readonly HashSet<ParameterExpression> _enclosingLambdaParameters = [];
         private int _elementLambdaDepth;
 
         public List<GroupingAggregateCall> Aggregates { get; } = [];
         public bool HasUnsupportedUsage { get; private set; }
 
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
-            // Expanding the rest of the projection rebinds enclosing lambda parameters, so aggregates
-            // that depend on them (e.g. customers.Select(c => g.Count(o => o.Customer.Name == c.Name))) can't be lifted.
-            if (expression == groupingParameter
+            // An aggregate which refers to a parameter of a lambda around it in the result selector
+            // (customers.Select(c => g.Count(o => o.Customer.Name == c.Name))) depends on that lambda's element, and
+            // expanding the rest of the result selector rebinds the lambda to a new parameter, so it can't be lifted.
+            if (node == groupingParameter
                 || (_elementLambdaDepth > 0
-                    && expression is ParameterExpression parameter
-                    && _enclosingLambdaParameters?.Contains(parameter) == true))
+                    && node is ParameterExpression parameter
+                    && _enclosingLambdaParameters.Contains(parameter)))
             {
                 HasUnsupportedUsage = true;
             }
 
-            return base.Visit(expression);
+            return base.Visit(node);
         }
 
         protected override Expression VisitLambda<T>(Expression<T> node)
         {
-            if (!UseOldBehavior39690 && _elementLambdaDepth == 0)
+            if (_elementLambdaDepth == 0)
             {
-                (_enclosingLambdaParameters ??= []).UnionWith(node.Parameters);
+                _enclosingLambdaParameters.UnionWith(node.Parameters);
             }
 
             return base.VisitLambda(node);
         }
 
-        protected override Expression VisitMember(MemberExpression memberExpression)
-            => memberExpression.Expression == groupingParameter
-                && memberExpression.Member.Name == nameof(IGrouping<object, object>.Key)
-                    ? memberExpression
-                    : base.VisitMember(memberExpression);
+        protected override Expression VisitMember(MemberExpression node)
+            => node.Expression == groupingParameter
+                && node.Member.Name == nameof(IGrouping<object, object>.Key)
+                    ? node
+                    : base.VisitMember(node);
 
-        protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+        protected override Expression VisitMethodCall(MethodCallExpression node)
         {
-            if (TryMatchAggregate(methodCallExpression, out var aggregate))
+            if (TryMatchAggregate(node, out var aggregate))
             {
-                Aggregates.Add(aggregate);
-                if (aggregate.Selector != null)
+                // An aggregate over the grouping nested in another one's lambda (g.Where(o => o.Id == g.Max(x => x.Id)))
+                // would be swapped out of the result selector together with the outer aggregate and keep the old
+                // grouping parameter, so such a projection stays on the correlated translation.
+                if (_elementLambdaDepth > 0)
                 {
-                    if (UseOldBehavior39690)
+                    HasUnsupportedUsage = true;
+                    return node;
+                }
+
+                Aggregates.Add(aggregate);
+                _elementLambdaDepth++;
+                foreach (var lambda in aggregate.ElementLambdas)
+                {
+                    if (lambda != null)
                     {
-                        base.Visit(aggregate.Selector.Body);
-                    }
-                    else
-                    {
-                        _elementLambdaDepth++;
-                        Visit(aggregate.Selector.Body);
-                        _elementLambdaDepth--;
+                        Visit(lambda.Body);
                     }
                 }
 
-                return methodCallExpression;
+                _elementLambdaDepth--;
+
+                return node;
             }
 
-            return base.VisitMethodCall(methodCallExpression);
+            return base.VisitMethodCall(node);
         }
 
         private bool TryMatchAggregate(
@@ -2028,14 +2260,46 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             var method = methodCallExpression.Method;
             if (!method.IsStatic
                 || (method.DeclaringType != typeof(Enumerable) && method.DeclaringType != typeof(Queryable))
-                || !method.IsGenericMethod
                 || methodCallExpression.Arguments.Count is < 1 or > 2)
             {
                 return false;
             }
 
-            var sourceAsQueryable = false;
+            // Operators between the grouping and the aggregate: Where over the element, then at most one
+            // Select, then Distinct over the projected values. Anything else keeps the whole projection on
+            // the correlated translation.
+            var chain = new List<MethodCallExpression>();
             var sourceArgument = methodCallExpression.Arguments[0];
+            while (sourceArgument is MethodCallExpression chainCall && IsChainOperator(chainCall))
+            {
+                chain.Insert(0, chainCall);
+                sourceArgument = chainCall.Arguments[0];
+            }
+
+            var projected = false;
+            foreach (var chainCall in chain)
+            {
+                switch (chainCall.Method.Name)
+                {
+                    case nameof(Enumerable.Where) when !projected:
+                        break;
+                    case nameof(Enumerable.Select) when !projected:
+                        projected = true;
+                        break;
+                    case nameof(Enumerable.Distinct) when projected:
+                        break;
+                    default:
+                        return false;
+                }
+            }
+
+            // The numeric overloads without a selector (e.g. Average(IEnumerable<int>)) are not generic.
+            if (!method.IsGenericMethod && !projected)
+            {
+                return false;
+            }
+
+            var sourceAsQueryable = false;
             if (sourceArgument is MethodCallExpression asQueryableCall
                 && asQueryableCall.Method.IsGenericMethod
                 && asQueryableCall.Method.GetGenericMethodDefinition() == QueryableMethods.AsQueryable
@@ -2058,24 +2322,53 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             LambdaExpression? selector = null;
             if (methodCallExpression.Arguments.Count == 2)
             {
-                selector = methodCallExpression.Arguments[1] switch
-                {
-                    UnaryExpression { NodeType: ExpressionType.Quote, Operand: LambdaExpression quoted } => quoted,
-                    LambdaExpression lambda => lambda,
-                    _ => null
-                };
-                if (selector == null)
+                // After a Select, a selector or predicate would run over the projected values rather than the
+                // element, where navigations are not expanded.
+                selector = GetLambdaArgument(methodCallExpression);
+                if (selector == null || projected)
                 {
                     return false;
                 }
             }
-            else if (isSelectorAggregate)
+            else if (isSelectorAggregate && !projected)
             {
                 return false;
             }
 
-            aggregate = new GroupingAggregateCall(methodCallExpression, selector, sourceAsQueryable);
+            // Count, LongCount and a parameterless Any observe elements, not values, so a trailing Select is
+            // dropped without expanding its navigations, as navigation expansion drops such a pending selector.
+            // Expanded, it would join a filtered-out principal and guard the element away from the count
+            // (g.Select(d => d.Principal.Value).Count()), or count values instead of elements.
+            if (chain.Count > 0
+                && chain[^1].Method.Name == nameof(Enumerable.Select)
+                && methodCallExpression.Arguments.Count == 1
+                && method.Name is nameof(Enumerable.Count) or nameof(Enumerable.LongCount) or nameof(Enumerable.Any))
+            {
+                chain.RemoveAt(chain.Count - 1);
+            }
+
+            aggregate = new GroupingAggregateCall(
+                methodCallExpression, chain, selector, sourceAsQueryable, method.Name == nameof(Enumerable.All));
             return true;
+        }
+
+        private static bool IsChainOperator(MethodCallExpression methodCallExpression)
+        {
+            var method = methodCallExpression.Method;
+            if (!method.IsStatic
+                || !method.IsGenericMethod
+                || (method.DeclaringType != typeof(Enumerable) && method.DeclaringType != typeof(Queryable)))
+            {
+                return false;
+            }
+
+            return method.Name switch
+            {
+                nameof(Enumerable.Where) or nameof(Enumerable.Select)
+                    => GetLambdaArgument(methodCallExpression) is { Parameters.Count: 1 },
+                nameof(Enumerable.Distinct) => methodCallExpression.Arguments.Count == 1,
+                _ => false
+            };
         }
     }
 
@@ -2085,17 +2378,17 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         Dictionary<Expression, Expression> aggregateReplacements)
         : ExpressionVisitor
     {
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
-            => expression != null && aggregateReplacements.TryGetValue(expression, out var replacement)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+            => node != null && aggregateReplacements.TryGetValue(node, out var replacement)
                 ? replacement
-                : base.Visit(expression);
+                : base.Visit(node);
 
-        protected override Expression VisitMember(MemberExpression memberExpression)
-            => memberExpression.Expression == originalParameter
-                && memberExpression.Member.Name == nameof(IGrouping<object, object>.Key)
+        protected override Expression VisitMember(MemberExpression node)
+            => node.Expression == originalParameter
+                && node.Member.Name == nameof(IGrouping<object, object>.Key)
                     ? keyReplacement
-                    : base.VisitMember(memberExpression);
+                    : base.VisitMember(node);
     }
 
     private GroupByNavigationExpansionExpression ProcessSkipTake(
@@ -2219,7 +2512,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                     : currentGenericMethod;
     }
 
-    private (LambdaExpression, LambdaExpression) ProcessJoinConditions(
+    private (LambdaExpression OuterKeySelector, LambdaExpression InnerKeySelector) ProcessJoinConditions(
         NavigationExpansionExpression outerSource,
         NavigationExpansionExpression innerSource,
         LambdaExpression outerKeySelector,
@@ -2269,16 +2562,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     }
 
     private IReadOnlyCollection<IQueryFilter> GetApplicableQueryFilters(IEntityType entityType)
-        => _queryCompilationContext.IgnoreQueryFilters
-            ? []
-            : _queryCompilationContext.IgnoredQueryFilters == null
-                ? entityType.GetDeclaredQueryFilters()
-                :
-                [
-                    .. entityType.GetDeclaredQueryFilters()
-                        .Where(filter => filter != null
-                            && (filter.IsAnonymous || !_queryCompilationContext.IgnoredQueryFilters.Contains(filter.Key)))
-                ];
+        => _queryCompilationContext.IgnoreQueryFilters ? [] : _queryCompilationContext.IgnoredQueryFilters == null ? entityType.GetDeclaredQueryFilters() : [ .. entityType.GetDeclaredQueryFilters() .Where(filter => filter != null && (filter.IsAnonymous || !_queryCompilationContext.IgnoredQueryFilters.Contains(filter.Key))) ];
 
     private Expression ApplyQueryFilter(IEntityType entityType, NavigationExpansionExpression navigationExpansionExpression)
     {
@@ -2524,10 +2808,13 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         return new NavigationExpansionExpression(sourceExpression, currentTree, currentTree, parameterName);
     }
 
-    private Expression ExpandNavigationsForSource(NavigationExpansionExpression source, Expression expression)
+    private Expression ExpandNavigationsForSource(
+        NavigationExpansionExpression source,
+        Expression expression,
+        FilteredPrincipalRelaxation? relaxation = null)
     {
         expression = _removeRedundantNavigationComparisonExpressionVisitor.Visit(expression);
-        expression = new ExpandingExpressionVisitor(this, source, _extensibilityHelper).Visit(expression);
+        expression = new ExpandingExpressionVisitor(this, source, _extensibilityHelper, relaxation).Visit(expression);
         expression = _subqueryMemberPushdownExpressionVisitor.Visit(expression);
         expression = Visit(expression);
         expression = _pendingSelectorExpandingExpressionVisitor.Visit(expression);

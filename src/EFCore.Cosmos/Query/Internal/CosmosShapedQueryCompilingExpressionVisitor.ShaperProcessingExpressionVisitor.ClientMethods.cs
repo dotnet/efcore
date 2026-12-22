@@ -116,7 +116,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             }
 
             int itemBytesConsumed;
-            while (TryMaterializeNextJsonCollectionItem(queryContext, data, shaper, collection.Count, out itemBytesConsumed, out var item))
+            while (TryMaterializeNextJsonCollectionItem(queryContext, data, shaper, collection.Count + 1, out itemBytesConsumed, out var item))
             {
                 collection.Add(item);
                 data = data[itemBytesConsumed..];

@@ -23,22 +23,29 @@ public class CompositeValueConverter<TModel, TMiddle, TProvider> : ValueConverte
         ConverterMappingHints? mappingHints = null)
         : base(
             Compose(
-                (Expression<Func<TModel, TMiddle>>)converter1.ConvertToProviderExpression,
-                (Expression<Func<TMiddle, TProvider>>)converter2.ConvertToProviderExpression),
+                (Expression<Func<TModel, DbContext?, TMiddle>>)converter1.ConvertToProviderExpression,
+                (Expression<Func<TMiddle, DbContext?, TProvider>>)converter2.ConvertToProviderExpression),
             Compose(
-                (Expression<Func<TProvider, TMiddle>>)converter2.ConvertFromProviderExpression,
-                (Expression<Func<TMiddle, TModel>>)converter1.ConvertFromProviderExpression),
+                (Expression<Func<TProvider, DbContext?, TMiddle>>)converter2.ConvertFromProviderExpression,
+                (Expression<Func<TMiddle, DbContext?, TModel>>)converter1.ConvertFromProviderExpression),
             mappingHints)
     {
     }
 
-    private static Expression<Func<TIn, TOut>> Compose<TIn, TOut>(
-        Expression<Func<TIn, TMiddle>> upper,
-        Expression<Func<TMiddle, TOut>> lower)
-        => Expression.Lambda<Func<TIn, TOut>>(
+    private static Expression<Func<TIn, DbContext?, TOut>> Compose<TIn, TOut>(
+        Expression<Func<TIn, DbContext?, TMiddle>> upper,
+        Expression<Func<TMiddle, DbContext?, TOut>> lower)
+    {
+        var context = Expression.Parameter(typeof(DbContext), "context");
+        var upperBody = ReplacingExpressionVisitor.Replace(upper.Parameters[1], context, upper.Body);
+        var lowerBody = ReplacingExpressionVisitor.Replace(lower.Parameters[1], context, lower.Body);
+
+        return Expression.Lambda<Func<TIn, DbContext?, TOut>>(
             ReplacingExpressionVisitor.Replace(
-                lower.Parameters.Single(),
-                upper.Body,
-                lower.Body),
-            upper.Parameters.Single());
+                lower.Parameters[0],
+                upperBody,
+                lowerBody),
+            upper.Parameters[0],
+            context);
+    }
 }

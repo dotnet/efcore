@@ -29,6 +29,37 @@ internal static class ExpressionExtensions
             ? unary.Operand
             : expression);
 
+    public static BlockExpression NormalizeStructuralTypeInitializerBlock(this Expression expression)
+    {
+        switch (expression)
+        {
+            case UnaryExpression
+            {
+                Operand: BlockExpression innerBlock,
+                NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked
+            } conversion:
+                // Move proxy conversions inside the block so the final expression remains an instance variable.
+                var convertedInstance = Expression.Variable(conversion.Type);
+                return Expression.Block(
+                    [.. innerBlock.Variables, convertedInstance],
+                    [
+                        .. innerBlock.Expressions.Take(innerBlock.Expressions.Count - 1),
+                        Expression.Assign(convertedInstance, conversion.Update(innerBlock.Expressions[^1])),
+                        convertedInstance
+                    ]);
+
+            case BlockExpression block:
+                return block;
+
+            case NewExpression constructor:
+                var instance = Expression.Variable(constructor.Type, "instance");
+                return Expression.Block([instance], Expression.Assign(instance, constructor), instance);
+
+            default:
+                throw new UnreachableException();
+        }
+    }
+
     [return: NotNullIfNotNull(nameof(expression))]
     public static Expression? UnwrapTypeConversion(this Expression? expression, out Type? convertedType)
     {

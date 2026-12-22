@@ -470,6 +470,77 @@ ORDER BY [u].[Id], [o].[MainEntityManyId], [o].[Id]
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Temporal_all_in_collection_projection_returns_all_history_rows(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextWithClrPeriodProperties>(
+            seed: async c =>
+            {
+                var customer = new TemporalCustomerWithClrPeriods { Name = "Customer1" };
+                c.Customers.Add(customer);
+                await c.SaveChangesAsync();
+
+                // Versions saved within the same clock tick get a zero-length period, which FOR SYSTEM_TIME filters out.
+                await Task.Delay(100);
+                customer.Name = "Customer2";
+                await c.SaveChangesAsync();
+
+                await Task.Delay(100);
+                customer.Name = "Customer3";
+                await c.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Customers.Select(c => new
+        {
+            c.Id,
+            History = context.Customers.TemporalAll()
+                .Where(h => h.Id == c.Id)
+                .OrderBy(h => h.PeriodStart)
+                .Select(h => h.Name)
+                .ToList()
+        });
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal(["Customer1", "Customer2", "Customer3"], result.History);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Temporal_all_with_collection_projection_returns_all_history_rows(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextWithClrPeriodProperties>(
+            seed: async c =>
+            {
+                var customer = new TemporalCustomerWithClrPeriods { Name = "Customer1" };
+                c.Customers.Add(customer);
+                await c.SaveChangesAsync();
+
+                // Versions saved within the same clock tick get a zero-length period, which FOR SYSTEM_TIME filters out.
+                await Task.Delay(100);
+                customer.Name = "Customer2";
+                await c.SaveChangesAsync();
+
+                await Task.Delay(100);
+                customer.Name = "Customer3";
+                await c.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Customers.TemporalAll()
+            .OrderBy(h => h.PeriodStart)
+            .Select(h => new
+            {
+                h.Name,
+                Current = context.Customers.Where(c => c.Id == h.Id).Select(c => c.Name).ToList()
+            });
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(["Customer1", "Customer2", "Customer3"], result.Select(r => r.Name));
+        Assert.All(result, r => Assert.Equal(["Customer3"], r.Current));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Temporal_with_CLR_period_properties_configured_via_lambda(bool async)
     {
         var contextFactory = await InitializeNonSharedTest<ContextWithClrPeriodPropertiesLambda>(
@@ -488,6 +559,123 @@ ORDER BY [u].[Id], [o].[MainEntityManyId], [o].[Id]
         Assert.Equal("Customer1", result[0].Name);
         Assert.NotEqual(default, result[0].PeriodStart);
         Assert.NotEqual(default, result[0].PeriodEnd);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task TemporalAll_after_no_tracking_query_of_same_shape(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextWithClrPeriodProperties>(
+            seed: async c =>
+            {
+                c.Customers.Add(new TemporalCustomerWithClrPeriods { Name = "Customer1" });
+                await c.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Customers.AsNoTracking().OrderBy(c => c.Id);
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal("Customer1", Assert.Single(result).Name);
+
+        var temporalQuery = context.Customers.TemporalAll().OrderBy(c => c.Id);
+        var temporalResult = async ? await temporalQuery.ToListAsync() : temporalQuery.ToList();
+
+        Assert.Equal("Customer1", Assert.Single(temporalResult).Name);
+
+        AssertSql(
+            """
+SELECT [t].[Id], [t].[Name], [t].[PeriodEnd], [t].[PeriodStart]
+FROM [TemporalCustomerWithClrPeriods] AS [t]
+ORDER BY [t].[Id]
+""",
+            //
+            """
+SELECT [t].[Id], [t].[Name], [t].[PeriodEnd], [t].[PeriodStart]
+FROM [TemporalCustomerWithClrPeriods] FOR SYSTEM_TIME ALL AS [t]
+ORDER BY [t].[Id]
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Temporal_with_non_DateTime_CLR_properties_named_like_default_periods(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextWithDateOnlyPeriodNames>(
+            seed: async c =>
+            {
+                var customer = new TemporalCustomerWithDateOnlyPeriodNames
+                {
+                    Name = "Customer1", PeriodStart = new DateOnly(2020, 1, 1), PeriodEnd = new DateOnly(2030, 12, 31)
+                };
+                c.Customers.Add(customer);
+                await c.SaveChangesAsync();
+
+                // Versions saved within the same clock tick get a zero-length period, which FOR SYSTEM_TIME filters out.
+                await Task.Delay(100);
+                customer.Name = "Customer2";
+                customer.PeriodStart = new DateOnly(2021, 6, 1);
+                await c.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Customers.TemporalAll()
+            .OrderBy(c => EF.Property<DateTime>(c, "ValidFrom"))
+            .Select(c => new
+            {
+                c.Name,
+                c.PeriodStart,
+                c.PeriodEnd,
+                ValidFrom = EF.Property<DateTime>(c, "ValidFrom"),
+                ValidTo = EF.Property<DateTime>(c, "ValidTo")
+            });
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(["Customer1", "Customer2"], result.Select(r => r.Name));
+        Assert.Equal([new DateOnly(2020, 1, 1), new DateOnly(2021, 6, 1)], result.Select(r => r.PeriodStart));
+        Assert.All(result, r => Assert.Equal(new DateOnly(2030, 12, 31), r.PeriodEnd));
+
+        // The history row's period ends when the current row's period starts
+        Assert.Equal(result[1].ValidFrom, result[0].ValidTo);
+        Assert.Equal(DateTime.MaxValue.Date, result[1].ValidTo.Date);
+
+        using var currentContext = contextFactory.CreateDbContext();
+        var current = async ? await currentContext.Customers.SingleAsync() : currentContext.Customers.Single();
+        Assert.Equal("Customer2", current.Name);
+        Assert.Equal(new DateOnly(2021, 6, 1), current.PeriodStart);
+
+        AssertSql(
+            """
+SELECT [t].[Name], [t].[PeriodStart], [t].[PeriodEnd], [t].[ValidFrom], [t].[ValidTo]
+FROM [TemporalCustomerWithDateOnlyPeriodNames] FOR SYSTEM_TIME ALL AS [t]
+ORDER BY [t].[ValidFrom]
+""",
+            //
+            """
+SELECT TOP(2) [t].[Id], [t].[Name], [t].[PeriodEnd], [t].[PeriodStart], [t].[ValidFrom], [t].[ValidTo]
+FROM [TemporalCustomerWithDateOnlyPeriodNames] AS [t]
+""");
+    }
+
+    public class TemporalCustomerWithDateOnlyPeriodNames
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
+    }
+
+    public class ContextWithDateOnlyPeriodNames(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<TemporalCustomerWithDateOnlyPeriodNames> Customers { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<TemporalCustomerWithDateOnlyPeriodNames>().ToTable(
+                "TemporalCustomerWithDateOnlyPeriodNames", tb => tb.IsTemporal(ttb =>
+                {
+                    ttb.HasPeriodStart("ValidFrom");
+                    ttb.HasPeriodEnd("ValidTo");
+                }));
     }
 
     public class TemporalCustomerWithClrPeriods
@@ -542,6 +730,22 @@ ORDER BY [u].[Id], [o].[MainEntityManyId], [o].[Id]
             """
 SELECT [v].[Name], [v].[Capacity], [v].[FuelTank_Discriminator], [v].[End], [v].[FuelType], [v].[Start], [v].[GrainGeometry]
 FROM [Vehicles] FOR SYSTEM_TIME AS OF '2000-01-01T00:00:00.0000000' AS [v]
+WHERE [v].[Capacity] IS NOT NULL AND [v].[FuelTank_Discriminator] IS NOT NULL
+""");
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public virtual async Task Temporal_all_can_query_shared_derived_hierarchy(bool async)
+    {
+        var contextFactory = await InitializeAsync(OnModelCreating);
+        using var context = contextFactory.CreateDbContext();
+        var query = context.Set<FuelTank>().TemporalAll();
+        var _ = async ? await query.ToListAsync() : query.ToList();
+
+        AssertSql(
+            """
+SELECT [v].[Name], [v].[Capacity], [v].[FuelTank_Discriminator], [v].[End], [v].[FuelType], [v].[Start], [v].[GrainGeometry]
+FROM [Vehicles] FOR SYSTEM_TIME ALL AS [v]
 WHERE [v].[Capacity] IS NOT NULL AND [v].[FuelTank_Discriminator] IS NOT NULL
 """);
     }

@@ -5,6 +5,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Design.Internal;
 using Microsoft.EntityFrameworkCore.InMemory.Internal;
 using Microsoft.EntityFrameworkCore.InMemory.Storage.Internal;
@@ -18,6 +19,30 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
 {
     public class CompiledModelInMemoryTest(NonSharedFixture fixture) : CompiledModelTestBase(fixture)
     {
+        [Fact]
+        public virtual Task Context_value_converter_in_compiled_model()
+            => Test(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity<ContextConvertedEntity>().Property(e => e.Id).ValueGeneratedNever();
+                    modelBuilder.Entity<ContextConvertedEntity>().Property(e => e.Value)
+                        .HasConversion<string>(
+                            (value, context) => value + (context == null ? "-" : "+"),
+                            (value, context) => value + (context == null ? "-" : "+"));
+                },
+                useContext: async context =>
+                {
+                    context.Add(new ContextConvertedEntity { Id = 1, Value = "x" });
+                    await context.SaveChangesAsync();
+                    Assert.Equal("x++", (await context.Set<ContextConvertedEntity>().AsNoTracking().SingleAsync()).Value);
+                });
+
+        public class ContextConvertedEntity
+        {
+            public int Id { get; set; }
+            public string Value { get; set; } = "";
+        }
+
         [Fact]
         public virtual Task Empty_model()
             => Test(
@@ -332,7 +357,7 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
                     var entityType = model.GetEntityTypes().Single();
 
                     var converter = entityType.FindProperty("Id")!.GetTypeMapping().Converter!;
-                    Assert.Equal("1", converter.ConvertToProvider(1));
+                    Assert.Equal("1", converter.ConvertToProvider(1, null));
                 },
                 options: new CompiledModelCodeGenerationOptions { UseNullableReferenceTypes = true, ForNativeAot = true });
 
@@ -343,6 +368,9 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
                     "MyEntity", e =>
                     {
                         e.Property<int>("Id").HasConversion(typeof(int), new FakeValueComparer());
+                        e.Property<int>("Int").HasConversion<int, CustomValueComparer<int>>();
+                        e.Property<int?>("NullableInt").HasConversion<int, CustomValueComparer<int>>();
+                        e.Property<int?>("NullableIntWithNullableComparer").HasConversion<int, CustomValueComparer<int?>>();
                         e.HasKey("Id");
                     }),
                 model =>
@@ -354,16 +382,38 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
                             is Expression<Func<int, int>> lambda
                         && lambda.Body is ConstantExpression constant
                         && ((int)constant.Value!) == 1);
+
+                    var intComparer = Assert.IsType<CustomValueComparer<int>>(entityType.FindProperty("Int")!.GetValueComparer());
+                    Assert.True(intComparer.Equals(7, 7));
+                    Assert.False(intComparer.Equals(7, 8));
+                    Assert.Equal(7, intComparer.Snapshot(7));
+
+                    var nullableComparer = Assert.IsType<NullableValueComparer<int>>(
+                        entityType.FindProperty("NullableInt")!.GetValueComparer());
+                    Assert.IsType<CustomValueComparer<int>>(((IInfrastructure<ValueComparer>)nullableComparer).Instance);
+                    var explicitlyNullableComparer = Assert.IsType<CustomValueComparer<int?>>(
+                        entityType.FindProperty("NullableIntWithNullableComparer")!.GetValueComparer());
+
+                    foreach (var comparer in new ValueComparer<int?>[] { nullableComparer, explicitlyNullableComparer })
+                    {
+                        Assert.True(comparer.Equals(null, null));
+                        Assert.False(comparer.Equals(null, 7));
+                        Assert.False(comparer.Equals(7, null));
+                        Assert.True(comparer.Equals(7, 7));
+                        Assert.False(comparer.Equals(7, 8));
+                        Assert.Null(comparer.Snapshot(null));
+                        Assert.Equal(7, comparer.Snapshot(7));
+                    }
                 });
 
         private class FakeValueComparer() : ValueComparer<int>((l, r) => false, v => 0, v => 1)
         {
             public override Type Type { get; } = typeof(int);
 
-            public override bool Equals(object? left, object? right)
+            public override bool Equals(object? x, object? y)
                 => throw new NotImplementedException();
 
-            public override int GetHashCode(object? instance)
+            public override int GetHashCode(object? obj)
                 => throw new NotImplementedException();
 
             public override object Snapshot(object? instance)
@@ -427,6 +477,23 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
                 },
                 options: new CompiledModelCodeGenerationOptions { ModelNamespace = "Scaffolding", ForNativeAot = true },
                 addDesignTimeServices: services => services.AddSingleton<ICSharpHelper, FullyQualifiedCSharpHelper>());
+
+        [Fact]
+        public virtual async Task Globally_qualified_type_names()
+        {
+            using var _ = CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = true });
+
+            await Test(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity<TypeNameCollisions.Object>();
+                    modelBuilder.Entity<TypeNameCollisions.Version>();
+                    modelBuilder.Entity<TypeNameCollisions.Guid>();
+                    modelBuilder.Entity<TypeNameCollisions.RuntimeEntityType>();
+                },
+                model => Assert.Equal(4, model.GetEntityTypes().Count()),
+                options: new CompiledModelCodeGenerationOptions { ForNativeAot = true });
+        }
 
         [Fact]
         public virtual Task RelationshipCycles()
@@ -517,5 +584,32 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
             build.References.Add(BuildReference.ByName("Microsoft.EntityFrameworkCore.InMemory"));
             return build;
         }
+    }
+}
+
+namespace Microsoft.EntityFrameworkCore.Scaffolding.TypeNameCollisions
+{
+    public class Object
+    {
+        public System.Guid Id { get; set; }
+        public System.DateTime Created { get; set; }
+        public Version? Version { get; set; }
+    }
+
+    public class Version
+    {
+        public int Id { get; set; }
+        public System.TimeSpan Duration { get; set; }
+    }
+
+    public class Guid
+    {
+        public int Id { get; set; }
+        public System.Guid Value { get; set; }
+    }
+
+    public class RuntimeEntityType
+    {
+        public int Id { get; set; }
     }
 }

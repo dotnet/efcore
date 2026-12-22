@@ -84,13 +84,15 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
         => 3;
 
     /// <inheritdoc />
-    protected override Expression VisitExtension(Expression extensionExpression)
+    protected override Expression VisitExtension(Expression node)
     {
-        return extensionExpression switch
+        return node switch
         {
             UpdateExpression updateExpression => GenerateNonQueryShaper(updateExpression.ApplyTags(_tags), CommandSource.ExecuteUpdate),
             DeleteExpression deleteExpression => GenerateNonQueryShaper(deleteExpression.ApplyTags(_tags), CommandSource.ExecuteDelete),
-            _ => base.VisitExtension(extensionExpression)
+            MergeExpression { Returning: null } mergeExpression => GenerateNonQueryShaper(mergeExpression.ApplyTags(_tags), CommandSource.ExecuteMerge),
+            MergeExpression { Returning: not null } mergeExpression => GenerateMergeReturningShaper(mergeExpression.ApplyTags(_tags)),
+            _ => base.VisitExtension(node)
         };
 
         Expression GenerateNonQueryShaper(Expression nonQueryExpression, CommandSource commandSource)
@@ -105,6 +107,55 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 Constant(commandSource),
                 Constant(_threadSafetyChecksEnabled));
         }
+
+        Expression GenerateMergeReturningShaper(MergeExpression mergeExpression)
+        {
+            var relationalCommandResolver = CreateRelationalCommandResolverExpression(mergeExpression);
+            var resultType = mergeExpression.ReturningShaper!.ReturnType;
+
+            return Call(
+                CreateSingleQueryingEnumerableMethodInfo.MakeGenericMethod(resultType),
+                Convert(QueryCompilationContext.QueryContextParameter, typeof(RelationalQueryContext)),
+                relationalCommandResolver,
+                CreateReaderColumnsExpression(
+                    QueryCompilationContext.IsBuffering ? CreateMergeReturningReaderColumns(mergeExpression.Returning!) : null,
+                    Dependencies.LiftableConstantFactory,
+                    _isPrecompiling),
+                mergeExpression.ReturningShaper,
+                Constant(_contextType),
+                Constant(false),
+                Constant(_detailedErrorsEnabled),
+                Constant(_threadSafetyChecksEnabled),
+                Constant(CommandSource.ExecuteMerge));
+        }
+    }
+
+    // Buffers each RETURNING column the way the shaper reads it unbuffered. When buffering, the shaper reads the buffered values back
+    // with GetFieldValue, which works whichever type a column was buffered as.
+    private static ReaderColumn[] CreateMergeReturningReaderColumns(IReadOnlyList<ProjectionExpression> returning)
+    {
+        var readerColumns = new ReaderColumn[returning.Count];
+        for (var i = 0; i < returning.Count; i++)
+        {
+            var dataReader = Parameter(typeof(DbDataReader), "dataReader");
+            var getMethod = returning[i].Expression.TypeMapping!.GetDataReaderMethod();
+            Expression value = Call(
+                getMethod.DeclaringType != typeof(DbDataReader) ? Convert(dataReader, getMethod.DeclaringType!) : dataReader,
+                getMethod,
+                Constant(i));
+
+            var bufferedType = value.Type.IsValueType && BufferedDataReader.IsSupportedValueType(value.Type) ? value.Type : typeof(object);
+            if (value.Type != bufferedType)
+            {
+                value = Convert(value, bufferedType);
+            }
+
+            readerColumns[i] = ReaderColumn.CreateBuffered(
+                bufferedType, nullable: true, columnName: null, property: null,
+                Lambda(value, dataReader, Parameter(typeof(int[]), "indexMap")));
+        }
+
+        return readerColumns;
     }
 
     private static readonly MethodInfo NonQueryMethodInfo
@@ -281,7 +332,19 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 QueryCompilationContext.Logger.MultipleCollectionIncludeWarning();
             }
 
-            var readerColumnsExpression = CreateReaderColumnsExpression(readerColumns, Dependencies.LiftableConstantFactory);
+            var readerColumnsExpression = CreateReaderColumnsExpression(readerColumns, Dependencies.LiftableConstantFactory, _isPrecompiling);
+            var keyIdentifierValueComparersExpression = Dependencies.LiftableConstantFactory.CreateLiftableConstant(
+                relationalGroupByResultExpression.KeyIdentifierValueComparers.Select(x => (Func<object, object, bool>)x.Equals)
+                    .ToArray(),
+                Lambda<Func<MaterializerLiftableConstantContext, object>>(
+                    NewArrayInit(
+                        typeof(Func<object, object, bool>),
+                        relationalGroupByResultExpression.KeyIdentifierValueComparers.Select(vc => vc.ObjectEqualsExpression)),
+                    Parameter(typeof(MaterializerLiftableConstantContext), "_")),
+                "keyIdentifierValueComparers",
+                typeof(Func<object, object, bool>[]));
+
+            Expression groupByQueryingEnumerable;
             if (splitQuery)
             {
                 var relatedDataLoadersParameter = QueryCompilationContext.IsAsync || relatedDataLoaders == null
@@ -292,23 +355,15 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                     ? relatedDataLoaders!
                     : (Expression)Constant(null, typeof(Func<QueryContext, IExecutionStrategy, SplitQueryResultCoordinator, Task>));
 
-                return Call(
-                    CreateGroupBySplitQueryingEnumerableMethodInfo.MakeGenericMethod(keySelector.ReturnType, elementSelector.ReturnType),
+                groupByQueryingEnumerable = Call(
+                    CreateGroupBySplitQueryingEnumerableMethodInfo.MakeGenericMethod(
+                        keySelector.ReturnType, elementSelector.ReturnType),
                     Convert(QueryCompilationContext.QueryContextParameter, typeof(RelationalQueryContext)),
                     relationalCommandResolver,
                     readerColumnsExpression,
                     keySelector,
                     keyIdentifier,
-                    Dependencies.LiftableConstantFactory.CreateLiftableConstant(
-                        relationalGroupByResultExpression.KeyIdentifierValueComparers.Select(x => (Func<object, object, bool>)x.Equals)
-                            .ToArray(),
-                        Lambda<Func<MaterializerLiftableConstantContext, object>>(
-                            NewArrayInit(
-                                typeof(Func<object, object, bool>),
-                                relationalGroupByResultExpression.KeyIdentifierValueComparers.Select(vc => vc.ObjectEqualsExpression)),
-                            Parameter(typeof(MaterializerLiftableConstantContext), "_")),
-                        "keyIdentifierValueComparers",
-                        typeof(Func<object, object, bool>[])),
+                    keyIdentifierValueComparersExpression,
                     elementSelector,
                     relatedDataLoadersParameter,
                     relatedDataLoadersAsyncParameter,
@@ -317,29 +372,25 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                     Constant(_detailedErrorsEnabled),
                     Constant(_threadSafetyChecksEnabled));
             }
+            else
+            {
+                groupByQueryingEnumerable = Call(
+                    CreateGroupBySingleQueryingEnumerableMethodInfo.MakeGenericMethod(
+                        keySelector.ReturnType, elementSelector.ReturnType),
+                    Convert(QueryCompilationContext.QueryContextParameter, typeof(RelationalQueryContext)),
+                    relationalCommandResolver,
+                    readerColumnsExpression,
+                    keySelector,
+                    keyIdentifier,
+                    keyIdentifierValueComparersExpression,
+                    elementSelector,
+                    Constant(_contextType),
+                    Constant(QueryCompilationContext.QueryTrackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution),
+                    Constant(_detailedErrorsEnabled),
+                    Constant(_threadSafetyChecksEnabled));
+            }
 
-            return Call(
-                CreateGroupBySingleQueryingEnumerableMethodInfo.MakeGenericMethod(keySelector.ReturnType, elementSelector.ReturnType),
-                Convert(QueryCompilationContext.QueryContextParameter, typeof(RelationalQueryContext)),
-                relationalCommandResolver,
-                readerColumnsExpression,
-                keySelector,
-                keyIdentifier,
-                Dependencies.LiftableConstantFactory.CreateLiftableConstant(
-                    relationalGroupByResultExpression.KeyIdentifierValueComparers.Select(x => (Func<object, object, bool>)x.Equals)
-                        .ToArray(),
-                    Lambda<Func<MaterializerLiftableConstantContext, object>>(
-                        NewArrayInit(
-                            typeof(Func<object, object, bool>),
-                            relationalGroupByResultExpression.KeyIdentifierValueComparers.Select(vc => vc.ObjectEqualsExpression)),
-                        Parameter(typeof(MaterializerLiftableConstantContext), "_")),
-                    "keyIdentifierValueComparers",
-                    typeof(Func<object, object, bool>[])),
-                elementSelector,
-                Constant(_contextType),
-                Constant(QueryCompilationContext.QueryTrackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution),
-                Constant(_detailedErrorsEnabled),
-                Constant(_threadSafetyChecksEnabled));
+            return ApplyGroupByResultSelector(relationalGroupByResultExpression, groupByQueryingEnumerable);
         }
         else
         {
@@ -355,7 +406,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 QueryCompilationContext.Logger.MultipleCollectionIncludeWarning();
             }
 
-            var readerColumnsExpression = CreateReaderColumnsExpression(readerColumns, Dependencies.LiftableConstantFactory);
+            var readerColumnsExpression = CreateReaderColumnsExpression(readerColumns, Dependencies.LiftableConstantFactory, _isPrecompiling);
             if (nonComposedFromSql)
             {
                 return Call(
@@ -414,7 +465,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 Constant(_contextType),
                 Constant(QueryCompilationContext.QueryTrackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution),
                 Constant(_detailedErrorsEnabled),
-                Constant(_threadSafetyChecksEnabled));
+                Constant(_threadSafetyChecksEnabled),
+                Constant(CommandSource.LinqQuery));
         }
     }
 
@@ -438,11 +490,47 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
         = typeof(GroupBySplitQueryingEnumerable)
             .GetMethod(nameof(GroupBySplitQueryingEnumerable.Create))!;
 
+    private static readonly MethodInfo CreateProjectedQueryingEnumerableMethodInfo
+        = typeof(ProjectedQueryingEnumerable)
+            .GetMethod(nameof(ProjectedQueryingEnumerable.Create))!;
+
+    /// <summary>
+    ///     Applies the client-side projection of a GroupBy which projects out of the groupings without aggregating them, by projecting
+    ///     each grouping as it comes out of the querying enumerable.
+    /// </summary>
+    private Expression ApplyGroupByResultSelector(
+        RelationalGroupByResultExpression relationalGroupByResultExpression,
+        Expression groupingEnumerable)
+    {
+        if (relationalGroupByResultExpression.ResultSelector is not { } resultSelector)
+        {
+            return groupingEnumerable;
+        }
+
+        // The result selector is deliberately not a child of RelationalGroupByResultExpression - it runs on the client, over groupings
+        // which are already materialized - so the VerifyNoClientConstant in VisitShapedQuery never reaches it. Verify it here instead,
+        // so that a projection capturing e.g. the containing instance still reports the usual error rather than rooting it in the
+        // compiled query cache.
+        VerifyNoClientConstant(resultSelector.Body);
+
+        Check.DebugAssert(
+            resultSelector.Parameters[0].Type == groupingEnumerable.Type.GetInterfaces()
+                .Single(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>)).GetGenericArguments()[0],
+            "The result selector of a GroupBy doesn't accept the grouping type produced by the querying enumerable.");
+
+        return Call(
+            CreateProjectedQueryingEnumerableMethodInfo.MakeGenericMethod(
+                resultSelector.Parameters[0].Type, resultSelector.ReturnType),
+            groupingEnumerable,
+            resultSelector);
+    }
+
     private static Expression CreateReaderColumnsExpression(
         IReadOnlyList<ReaderColumn?>? readerColumns,
-        ILiftableConstantFactory liftableConstantFactory)
+        ILiftableConstantFactory liftableConstantFactory,
+        bool precompiling)
     {
-        if (readerColumns is null)
+        if (readerColumns is null || !precompiling)
         {
             return Constant(readerColumns, typeof(ReaderColumn?[]));
         }
@@ -463,13 +551,18 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 currentReaderColumn.Property,
                 materializerLiftableConstantContextParameter);
 
+            var factory = ReaderColumn.GetBufferedFactory(currentReaderColumn.Type);
+            var getterExpression = currentReaderColumn.GetFieldValueExpression;
             initializers.Add(
-                New(
-                    ReaderColumn.GetConstructor(currentReaderColumn.Type),
+                Call(
+                    factory,
                     Constant(currentReaderColumn.IsNullable),
                     Constant(currentReaderColumn.Name, typeof(string)),
                     propertyExpression,
-                    currentReaderColumn.GetFieldValueExpression));
+                    getterExpression,
+                    !currentReaderColumn.HasSharedGetter
+                        ? getterExpression
+                        : Constant(null, factory.GetParameters()[4].ParameterType)));
         }
 
         var result = liftableConstantFactory.CreateLiftableConstant(
@@ -530,15 +623,16 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
             "relationalCommandCache",
             typeof(RelationalCommandCache));
 
-        var parametersParameter = Parameter(typeof(Dictionary<string, object?>), "parameters");
+        var queryContextParameter = Parameter(typeof(RelationalQueryContext), "queryContext");
 
         return Lambda<RelationalCommandResolver>(
             Call(
                 commandLiftableConstant,
                 _getRelationalCommandTemplateMethod ??=
                     typeof(RelationalCommandCache).GetMethod(nameof(RelationalCommandCache.GetRelationalCommandTemplate))!,
-                parametersParameter),
-            parametersParameter);
+                Property(queryContextParameter, nameof(QueryContext.Parameters)),
+                Property(queryContextParameter, nameof(QueryContext.Context))),
+            queryContextParameter);
 
         bool TryGeneratePregeneratedCommandResolver(
             Expression select,
@@ -548,14 +642,22 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
             var nullableParameterList = new List<SqlParameterExpression>();
             foreach (var parameter in new SqlParameterLocator().LocateParameters(select))
             {
+                // Collection expansion and null compensation can depend on the actual elements, not just nullability.
+                if (parameter.Type != typeof(string)
+                    && typeof(System.Collections.IEnumerable).IsAssignableFrom(parameter.Type))
+                {
+                    resolver = null;
+                    return false;
+                }
+
                 if (parameter.IsNullable)
                 {
                     nullableParameterList.Add(parameter);
-                    parameters[parameter.Name] = null;
+                    parameters[parameter.InvariantName] = null;
                 }
                 else
                 {
-                    parameters[parameter.Name] = GenerateNonNullParameterValue(parameter.Type);
+                    parameters[parameter.InvariantName] = GenerateNonNullParameterValue(parameter.Type);
                 }
             }
 
@@ -567,7 +669,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 return false;
             }
 
-            var parameterDictionaryParameter = Parameter(typeof(Dictionary<string, object?>), "parameters");
+            var queryContextParameter = Parameter(typeof(RelationalQueryContext), "queryContext");
+            var parameterDictionaryParameter = Property(queryContextParameter, nameof(QueryContext.Parameters));
             var resultParameter = Parameter(typeof(IRelationalCommandTemplate), "result");
             Expression resolverBody;
             bool canCache;
@@ -592,7 +695,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 return false;
             }
 
-            resolver = Lambda<RelationalCommandResolver>(resolverBody, parameterDictionaryParameter);
+            resolver = Lambda<RelationalCommandResolver>(resolverBody, queryContextParameter);
             return true;
 
             Expression Core(int parameterIndex)
@@ -604,20 +707,20 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 if (parameterIndex < numNullableParameters - 1)
                 {
                     var parameter = nullableParameterList[parameterIndex];
-                    parameters[parameter.Name] = null;
+                    parameters[parameter.InvariantName] = null;
                     ifNull = Core(parameterIndex + 1);
                     if (!canCache)
                     {
                         return null!;
                     }
 
-                    parameters[parameter.Name] = GenerateNonNullParameterValue(parameter.Type);
+                    parameters[parameter.InvariantName] = GenerateNonNullParameterValue(parameter.Type);
                     ifNotNull = Core(parameterIndex + 1);
 
                     ifThenElse =
                         IfThenElse(
                             Equal(
-                                Property(parameterDictionaryParameter, "Item", Constant(currentParameter.Name)),
+                                Property(parameterDictionaryParameter, "Item", Constant(currentParameter.InvariantName)),
                                 Constant(null, typeof(object))),
                             ifNull,
                             ifNotNull);
@@ -636,7 +739,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                     ifThenElse =
                         IfThenElse(
                             Equal(
-                                Property(parameterDictionaryParameter, "Item", Constant(currentParameter.Name)),
+                                Property(parameterDictionaryParameter, "Item", Constant(currentParameter.InvariantName)),
                                 Constant(null, typeof(object))),
                             Assign(resultParameter, ifNull),
                             Assign(resultParameter, ifNotNull));
@@ -649,7 +752,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 Expression LastParameter(bool withNull)
                 {
                     var parameter = nullableParameterList[parameterIndex];
-                    parameters[parameter.Name] = withNull ? null : GenerateNonNullParameterValue(parameter.Type);
+                    parameters[parameter.InvariantName] = withNull ? null : GenerateNonNullParameterValue(parameter.Type);
 
                     return GenerateRelationalCommandExpression(parameters, out canCache);
                 }
@@ -690,7 +793,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                     return null!;
                 }
 
-                var relationalCommandTemplate = _querySqlGeneratorFactory.Create().GetCommand(queryExpression);
+                var relationalCommandTemplate = _querySqlGeneratorFactory.Create().GetCommand(
+                    queryExpression, ((RelationalQueryCompilationContext)QueryCompilationContext).Context);
 
                 var liftableConstantContextParameter = Parameter(typeof(RelationalMaterializerLiftableConstantContext), "c");
                 // TODO: Instead of instantiating RelationalCommand directly go through the provider's RelationalCommandBuilder (#33516)

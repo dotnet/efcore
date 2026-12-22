@@ -8,6 +8,141 @@ public class NonSharedModelBulkUpdatesSqlServerTest(NonSharedFixture fixture) : 
     protected override ITestStoreFactory NonSharedTestStoreFactory
         => SqlServerTestStoreFactory.Instance;
 
+    public override async Task Update_JSON_enum_from_equally_mapped_member(bool async)
+    {
+        await base.Update_JSON_enum_from_equally_mapped_member(async);
+
+        AssertSql(
+            """
+SET NOCOUNT OFF;
+UPDATE [j]
+SET [j].[Data] = JSON_MODIFY([j].[Data], '$.Day', [j].[Day])
+FROM [JsonEnumItem] AS [j]
+""",
+            """
+SELECT TOP(2) CAST(JSON_VALUE([j].[Data], '$.Day') AS int)
+FROM [JsonEnumItem] AS [j]
+""");
+    }
+
+    public override async Task Update_JSON_numeric_null_sentinel(bool async, bool executeUpdate, bool converted)
+    {
+        await base.Update_JSON_numeric_null_sentinel(async, executeUpdate, converted);
+
+        Assert.Collection(
+            TestSqlLoggerFactory.Parameters,
+            p => Assert.Contains("'-1'", p),
+            p => Assert.Contains("'12345678901234567890.12345678'", p));
+    }
+
+    public override async Task Update_JSON_strings_of_different_lengths(bool async, bool executeUpdate, bool converted)
+    {
+        await base.Update_JSON_strings_of_different_lengths(async, executeUpdate, converted);
+
+        Assert.Collection(
+            TestSqlLoggerFactory.Parameters,
+            p => Assert.Contains("(Size = 4000)", p),
+            p => Assert.Contains("(Size = 4000)", p),
+            p => Assert.Contains("(Size = -1)", p));
+    }
+
+    public override async Task Update_JSON_quoted_number_rejects_row_dependent_assignments(bool async)
+    {
+        await base.Update_JSON_quoted_number_rejects_row_dependent_assignments(async);
+
+        AssertSql(
+            """
+@p='43' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [j]
+SET [j].[Data] = JSON_MODIFY([j].[Data], '$.Number', @p)
+FROM [JsonTextItem] AS [j]
+""",
+            //
+            """
+SELECT TOP(2) CAST(JSON_VALUE([j].[Data], '$.Number') AS int)
+FROM [JsonTextItem] AS [j]
+""");
+    }
+
+    public override async Task Update_JSON_scalar_with_custom_reader_writer(bool async, bool typeMappingDefault)
+    {
+        await base.Update_JSON_scalar_with_custom_reader_writer(async, typeMappingDefault);
+        AssertSql(
+            """
+@p='44'
+@p0='44' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [j]
+SET [j].[NativeNumber] = @p,
+    [j].[Data] = JSON_MODIFY([j].[Data], '$.Number', @p0)
+FROM [JsonWriterItems] AS [j]
+""",
+            //
+            """
+SELECT TOP(2) [j].[Id], [j].[NativeNumber], [j].[Data]
+FROM [JsonWriterItems] AS [j]
+""");
+    }
+
+    public override async Task Update_JSON_columns_with_same_parameter_and_different_conversions(bool async)
+    {
+        await base.Update_JSON_columns_with_same_parameter_and_different_conversions(async);
+        AssertSql(
+            """
+@p='{"Number":42}' (Size = 4000)
+@p0='{"Number":"42"}' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [j]
+SET [j].[First] = @p,
+    [j].[Second] = @p0
+FROM [JsonPairItem] AS [j]
+""",
+            //
+            """
+SELECT TOP(2) [j].[Id], [j].[First], [j].[Second]
+FROM [JsonPairItem] AS [j]
+""");
+    }
+
+    public override async Task Update_JSON_with_parameter_name_collision(bool async, bool wholeDocument)
+    {
+        await base.Update_JSON_with_parameter_name_collision(async, wholeDocument);
+        AssertSql(
+            wholeDocument
+                ? """
+@p='{"Number":42}' (Size = 4000)
+@json_number='1'
+@json_p='1'
+
+SET NOCOUNT OFF;
+UPDATE [j]
+SET [j].[First] = @p
+FROM [JsonPairItem] AS [j]
+WHERE [j].[Id] = @json_number AND [j].[Id] = @json_p
+"""
+                : """
+@number='42' (Nullable = true)
+@json_number='1'
+@json_p='1'
+
+SET NOCOUNT OFF;
+UPDATE [j]
+SET [j].[First] = JSON_MODIFY([j].[First], '$.Number', @number)
+FROM [JsonPairItem] AS [j]
+WHERE [j].[Id] = @json_number AND [j].[Id] = @json_p
+""",
+            //
+            """
+SELECT [j].[Id], [j].[First], [j].[Second]
+FROM [JsonPairItem] AS [j]
+ORDER BY [j].[Id]
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
@@ -177,6 +312,60 @@ FROM [Context30572_Principal] AS [c]
 """);
     }
 
+    public override async Task Delete_entity_with_many_to_many_auto_include(bool async)
+    {
+        await base.Delete_entity_with_many_to_many_auto_include(async);
+
+        AssertSql(
+            """
+SET NOCOUNT OFF;
+DELETE FROM [c]
+FROM [Context35523_Left] AS [c]
+""");
+    }
+
+    public override async Task Delete_entity_with_many_to_many_explicit_include(bool async)
+    {
+        await base.Delete_entity_with_many_to_many_explicit_include(async);
+
+        AssertSql(
+            """
+SET NOCOUNT OFF;
+DELETE FROM [c]
+FROM [Context35523_Right] AS [c]
+""");
+    }
+
+    public override async Task Update_entity_with_many_to_many_auto_include(bool async)
+    {
+        await base.Update_entity_with_many_to_many_auto_include(async);
+
+        AssertSql(
+            """
+@p='SomeValue' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [c]
+SET [c].[Title] = @p
+FROM [Context35523_Left] AS [c]
+""");
+    }
+
+    public override async Task Update_entity_with_many_to_many_explicit_include(bool async)
+    {
+        await base.Update_entity_with_many_to_many_explicit_include(async);
+
+        AssertSql(
+            """
+@p='SomeValue' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [c]
+SET [c].[Title] = @p
+FROM [Context35523_Right] AS [c]
+""");
+    }
+
     public override async Task Delete_predicate_based_on_optional_navigation(bool async)
     {
         await base.Delete_predicate_based_on_optional_navigation(async);
@@ -265,6 +454,35 @@ UPDATE [b]
 SET [b].[ComplexThing_Prop1] = @p
 FROM [Blogs] AS [b]
 """);
+    }
+
+    public override async Task ExecuteUpdate_complex_property_of_owned_reference()
+    {
+        await base.ExecuteUpdate_complex_property_of_owned_reference();
+
+        AssertSql(
+            """
+@p='Melbourne' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [o]
+SET [o].[Owned_Address_City] = @p
+FROM [Owners] AS [o]
+WHERE [o].[Id] = 1
+""",
+            //
+            """
+SELECT TOP(2) [o].[Id], [o].[Name], [o].[Owned_Name], [o].[Owned_Address_City], [o].[Owned_Address_Street], [o].[Owned_Address_Country_Code], [o].[Owned_Address_Country_Name]
+FROM [Owners] AS [o]
+WHERE [o].[Id] = 1
+""");
+    }
+
+    public override async Task ExecuteUpdate_complex_property_of_json_owned_reference()
+    {
+        await base.ExecuteUpdate_complex_property_of_json_owned_reference();
+
+        AssertSql();
     }
 
     private void AssertSql(params string[] expected)

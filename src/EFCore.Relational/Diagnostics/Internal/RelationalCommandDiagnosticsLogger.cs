@@ -1242,9 +1242,11 @@ public class RelationalCommandDiagnosticsLogger
         TimeSpan duration,
         CommandSource commandSource)
     {
+        _suppressCommandExecuteExpiration = default;
+
         var definition = RelationalResources.LogCommandFailed(this);
 
-        LogCommandError(command, logCommandText, duration, definition);
+        LogCommandError(command, logCommandText, duration, exception, definition);
 
         if (NeedsEventData<IDbCommandInterceptor>(
                 definition, out var interceptor, out var diagnosticSourceEnabled, out var simpleLogEnabled))
@@ -1274,6 +1276,7 @@ public class RelationalCommandDiagnosticsLogger
         DbCommand command,
         string logCommandText,
         TimeSpan duration,
+        Exception exception,
         EventDefinition<string, string, CommandType, int, string, string> definition)
     {
         if (ShouldLog(definition))
@@ -1285,7 +1288,8 @@ public class RelationalCommandDiagnosticsLogger
                 command.CommandType,
                 command.CommandTimeout,
                 Environment.NewLine,
-                logCommandText.TrimEnd());
+                logCommandText.TrimEnd(),
+                Options.IsExceptionLoggingEnabled ? exception : null);
         }
     }
 
@@ -1309,9 +1313,11 @@ public class RelationalCommandDiagnosticsLogger
         CommandSource commandSource,
         CancellationToken cancellationToken = default)
     {
+        _suppressCommandExecuteExpiration = default;
+
         var definition = RelationalResources.LogCommandFailed(this);
 
-        LogCommandError(command, logCommandText, duration, definition);
+        LogCommandError(command, logCommandText, duration, exception, definition);
 
         if (NeedsEventData<IDbCommandInterceptor>(
                 definition, out var interceptor, out var diagnosticSourceEnabled, out var simpleLogEnabled))
@@ -1361,7 +1367,7 @@ public class RelationalCommandDiagnosticsLogger
     {
         var eventData = new CommandErrorEventData(
             definition,
-            CommandError,
+            Options.IsExceptionLoggingEnabled ? CommandErrorWithException : CommandError,
             connection,
             command,
             logCommandText,
@@ -1392,6 +1398,9 @@ public class RelationalCommandDiagnosticsLogger
                 Environment.NewLine,
                 p.LogCommandText.TrimEnd());
         }
+
+        static string CommandErrorWithException(EventDefinitionBase definition, EventData payload)
+            => CommandError(definition, payload) + Environment.NewLine + ((CommandErrorEventData)payload).Exception;
     }
 
     #endregion CommandError
@@ -1411,6 +1420,8 @@ public class RelationalCommandDiagnosticsLogger
         TimeSpan duration,
         CommandSource commandSource)
     {
+        _suppressCommandExecuteExpiration = default;
+
         var definition = RelationalResources.LogCommandCanceled(this);
 
         LogCommandCanceled(command, logCommandText, duration, definition);
@@ -1452,6 +1463,8 @@ public class RelationalCommandDiagnosticsLogger
         CommandSource commandSource,
         CancellationToken cancellationToken = default)
     {
+        _suppressCommandExecuteExpiration = default;
+
         var definition = RelationalResources.LogCommandCanceled(this);
 
         LogCommandCanceled(command, logCommandText, duration, definition);

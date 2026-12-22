@@ -141,6 +141,7 @@ public partial class DependentBaseEntityType
             storeGenerationIndex: -1);
         id.TypeMapping = CosmosTypeMapping<byte>.Default;
         id.SetComparer(new NullableValueComparer<byte>(id.TypeMapping.Comparer));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<byte?>.Id", "TestNamespace") });
 
         var __id = runtimeEntityType.AddProperty(
             "__id",
@@ -224,6 +225,7 @@ public partial class DependentBaseEntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        principal.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<byte?>.Principal", "TestNamespace") });
         var dependent = principalEntityType.AddNavigation("Dependent",
             runtimeForeignKey,
             onDependent: false,
@@ -259,6 +261,7 @@ public partial class DependentBaseEntityType
             shadowIndex: -1,
             relationshipIndex: 4,
             storeGenerationIndex: -1);
+        dependent.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent", "TestNamespace") });
         return runtimeForeignKey;
     }
 

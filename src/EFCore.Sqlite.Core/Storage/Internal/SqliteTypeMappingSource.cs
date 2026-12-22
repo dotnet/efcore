@@ -1,6 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
+
 namespace Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
 
 /// <summary>
@@ -11,6 +15,8 @@ namespace Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
 /// </summary>
 public class SqliteTypeMappingSource : RelationalTypeMappingSource
 {
+    private static readonly ConditionalWeakTable<RelationalTypeMapping, RelationalTypeMapping> JsonMappings = new();
+
     private static readonly HashSet<string> SpatialiteTypes
         =
         [
@@ -83,7 +89,9 @@ public class SqliteTypeMappingSource : RelationalTypeMappingSource
         { typeof(float), new FloatTypeMapping(RealTypeName) },
         { typeof(Half), SqliteHalfTypeMapping.Default },
         { typeof(Guid), SqliteGuidTypeMapping.Default },
+#pragma warning disable CS0618 // Compatibility with existing provider and compiled-model code.
         { typeof(JsonTypePlaceholder), SqliteStructuralJsonTypeMapping.Default }
+#pragma warning restore CS0618
     };
 
     private readonly Dictionary<string, RelationalTypeMapping> _storeTypeMappings = new(StringComparer.OrdinalIgnoreCase)
@@ -127,15 +135,52 @@ public class SqliteTypeMappingSource : RelationalTypeMappingSource
         var mapping = base.FindMapping(mappingInfo)
             ?? FindRawMapping(mappingInfo);
 
-        return mapping != null
+        mapping = mapping != null
             && mappingInfo.StoreTypeName != null
                 ? mapping.WithStoreTypeAndSize(mappingInfo.StoreTypeName, null)
                 : mapping;
+
+        return mapping?.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: mappingInfo.IsJson));
     }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Finds the type mapping for a given property, accounting for its JSON representation.
+    /// </remarks>
+    /// <param name="property">The property for which mapping is to be found.</param>
+    /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
+    public override RelationalTypeMapping? FindMapping(IProperty property)
+    {
+        var mapping = base.FindMapping(property);
+        return property.DeclaringType.IsMappedToJson() ? FindJsonMapping(mapping) : mapping;
+    }
+
+    /// <inheritdoc />
+    public override RelationalTypeMapping? FindMapping(IElementType elementType)
+        => FindJsonMapping(base.FindMapping(elementType));
+
+    private static RelationalTypeMapping? FindJsonMapping(RelationalTypeMapping? mapping)
+        => mapping is null
+            || mapping.IsJson
+            || mapping.ElementTypeMapping is not null
+            || mapping.JsonValueReaderWriter is null
+                ? mapping
+                : JsonMappings.GetValue(mapping, static sourceMapping
+                    => sourceMapping.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true)));
 
     private RelationalTypeMapping? FindRawMapping(RelationalTypeMappingInfo mappingInfo)
     {
         var clrType = mappingInfo.ClrType;
+        if (clrType == typeof(string) && mappingInfo.IsJson == true)
+        {
+            return SqliteStructuralJsonTypeMapping.Default;
+        }
+
         if (clrType == typeof(byte[]) && mappingInfo.ElementTypeMapping != null)
         {
             return null;

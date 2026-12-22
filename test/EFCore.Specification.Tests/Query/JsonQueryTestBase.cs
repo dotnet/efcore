@@ -1536,6 +1536,21 @@ public abstract class JsonQueryTestBase<TFixture>(TFixture fixture) : QueryTestB
                 .GroupBy(x => x.OwnedReferenceRoot.Name).Select(x => new { x.Key, Count = x.Count() }));
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Group_by_on_json_scalar_with_multiple_aggregates(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<JsonEntityBasic>()
+                .GroupBy(x => x.OwnedReferenceRoot.Name)
+                .Select(g => new
+                {
+                    g.Key,
+                    Sum = g.Sum(x => x.OwnedReferenceRoot.Number),
+                    Max = g.Max(x => x.OwnedReferenceRoot.OwnedReferenceBranch!.Fraction),
+                    Above = g.Count(x => x.OwnedReferenceRoot.Number > 5)
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Group_by_on_json_scalar_using_collection_indexer(bool async)
         => AssertQuery(
             async,
@@ -1563,7 +1578,7 @@ public abstract class JsonQueryTestBase<TFixture>(TFixture fixture) : QueryTestB
             ss => ss.Set<JsonEntityBasic>()
                 .GroupBy(x => x.OwnedReferenceRoot.Name).Select(g => g.OrderBy(x => x.Id).Skip(1).Take(5)));
 
-    [Theory(Skip = "issue #29287"), MemberData(nameof(IsAsyncData))]
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Group_by_json_scalar_Orderby_json_scalar_FirstOrDefault(bool async)
         => AssertQuery(
             async,
@@ -2363,22 +2378,23 @@ public abstract class JsonQueryTestBase<TFixture>(TFixture fixture) : QueryTestB
             });
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task Project_json_reference_in_tracking_query_fails(bool async)
-        // verify exception on the provider level, relational and core throw different exceptions
+    public virtual Task Project_json_reference_in_tracking_query(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<JsonEntityBasic>().Select(x => x.OwnedReferenceRoot));
+            ss => ss.Set<JsonEntityBasic>().Select(x => new { x.Id, x.OwnedReferenceRoot }),
+            elementSorter: e => e.Id,
+            elementAsserter: (e, a) => AssertEqual(e.OwnedReferenceRoot, a.OwnedReferenceRoot));
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task Project_json_collection_in_tracking_query_fails(bool async)
-        // verify exception on the provider level, relational and core throw different exceptions
+    public virtual Task Project_json_collection_in_tracking_query(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<JsonEntityBasic>().Select(x => x.OwnedCollectionRoot));
+            ss => ss.Set<JsonEntityBasic>().Select(x => new { x.Id, x.OwnedCollectionRoot }),
+            elementSorter: e => e.Id,
+            elementAsserter: (e, a) => AssertCollection(e.OwnedCollectionRoot, a.OwnedCollectionRoot, ordered: true));
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task Project_json_entity_in_tracking_query_fails_even_when_owner_is_present(bool async)
-        // verify exception on the provider level, relational and core throw different exceptions
+    public virtual Task Project_json_entity_in_tracking_query_with_owner(bool async)
         => AssertQuery(
             async,
             ss => ss.Set<JsonEntityBasic>().Select(x => new
@@ -2386,7 +2402,14 @@ public abstract class JsonQueryTestBase<TFixture>(TFixture fixture) : QueryTestB
                 x,
                 x.OwnedReferenceRoot,
                 x.OwnedCollectionRoot
-            }));
+            }),
+            elementSorter: e => e.x.Id,
+            elementAsserter: (e, a) =>
+            {
+                AssertEqual(e.x, a.x);
+                AssertEqual(e.OwnedReferenceRoot, a.OwnedReferenceRoot);
+                AssertCollection(e.OwnedCollectionRoot, a.OwnedCollectionRoot, ordered: true);
+            });
 
     #region Non-shared test resources
 
@@ -4128,19 +4151,19 @@ public abstract class JsonQueryTestBase<TFixture>(TFixture fixture) : QueryTestB
 
         Assert.Null(emptyNavs.RequiredReference.NestedOptional);
         Assert.Null(emptyNavs.RequiredReference.NestedRequired);
-        Assert.Null(emptyNavs.RequiredReference.NestedCollection);
+        Assert.Empty(emptyNavs.RequiredReference.NestedCollection);
 
         Assert.Null(emptyNavs.OptionalReference!.NestedOptional);
         Assert.Null(emptyNavs.OptionalReference.NestedRequired);
-        Assert.Null(emptyNavs.OptionalReference.NestedCollection);
+        Assert.Empty(emptyNavs.OptionalReference.NestedCollection);
 
         Assert.Null(emptyNavs.Collection[0].NestedOptional);
         Assert.Null(emptyNavs.Collection[0].NestedRequired);
-        Assert.Null(emptyNavs.Collection[0].NestedCollection);
+        Assert.Empty(emptyNavs.Collection[0].NestedCollection);
 
         Assert.Null(emptyNavs.Collection[1].NestedOptional);
         Assert.Null(emptyNavs.Collection[1].NestedRequired);
-        Assert.Null(emptyNavs.Collection[1].NestedCollection);
+        Assert.Empty(emptyNavs.Collection[1].NestedCollection);
     }
 
     [Theory, InlineData(true), InlineData(false)]

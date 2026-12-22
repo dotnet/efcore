@@ -18,11 +18,11 @@ public sealed class JsonBoolReaderWriter : JsonValueReaderWriter<bool>
     public static JsonBoolReaderWriter Instance { get; } = new();
 
     /// <inheritdoc />
-    public override bool FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override bool FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => manager.CurrentReader.GetBoolean();
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, bool value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, bool value, DbContext? context = null)
         => writer.WriteBooleanValue(value);
 
     /// <inheritdoc />

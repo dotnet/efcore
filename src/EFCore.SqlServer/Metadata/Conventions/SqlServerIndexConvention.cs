@@ -18,6 +18,7 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 /// </remarks>
 public class SqlServerIndexConvention :
     IEntityTypeBaseTypeChangedConvention,
+    IDiscriminatorPropertySetConvention,
     IIndexAddedConvention,
     IIndexUniquenessChangedConvention,
     IIndexAnnotationChangedConvention,
@@ -77,6 +78,34 @@ public class SqlServerIndexConvention :
     }
 
     /// <summary>
+    ///     Called after a discriminator property is set.
+    /// </summary>
+    /// <param name="structuralTypeBuilder">The builder for the type.</param>
+    /// <param name="name">The name of the discriminator property.</param>
+    /// <param name="context">Additional information associated with convention execution.</param>
+    public virtual void ProcessDiscriminatorPropertySet(
+        IConventionTypeBaseBuilder structuralTypeBuilder,
+        string? name,
+        IConventionContext<string?> context)
+    {
+        if (structuralTypeBuilder is not IConventionEntityTypeBuilder entityTypeBuilder)
+        {
+            return;
+        }
+
+        // Whether the columns of derived types are nullable depends on the mapping strategy, which is only known
+        // for sure once the discriminator is removed for TPT and TPC hierarchies. Regenerate existing filters too, since
+        // the set of nullable columns may have shrunk; a filter configured explicitly is still not overridden.
+        foreach (var entityType in entityTypeBuilder.Metadata.GetDerivedTypesInclusive())
+        {
+            foreach (var index in entityType.GetDeclaredIndexes())
+            {
+                SetIndexFilter(index.Builder, regenerate: true);
+            }
+        }
+    }
+
+    /// <summary>
     ///     Called after an index is added to the entity type.
     /// </summary>
     /// <param name="indexBuilder">The builder for the index.</param>
@@ -107,7 +136,7 @@ public class SqlServerIndexConvention :
     {
         foreach (var index in propertyBuilder.Metadata.GetContainingIndexes())
         {
-            SetIndexFilter(index.Builder);
+            SetIndexFilter(index.Builder, regenerate: true);
         }
     }
 
@@ -126,9 +155,17 @@ public class SqlServerIndexConvention :
         IConventionAnnotation? oldAnnotation,
         IConventionContext<IConventionAnnotation> context)
     {
-        if (name == SqlServerAnnotationNames.Clustered)
+        // A removed filter is generated again. A filter that was explicitly set to null still has an annotation.
+        if (name == SqlServerAnnotationNames.Clustered
+            || (name == RelationalAnnotationNames.Filter && annotation == null))
         {
             SetIndexFilter(indexBuilder);
+
+            if (name == RelationalAnnotationNames.Filter
+                && indexBuilder.Metadata.IsInModel)
+            {
+                context.StopProcessingIfChanged(indexBuilder.Metadata.FindAnnotation(name));
+            }
         }
     }
 
@@ -151,19 +188,19 @@ public class SqlServerIndexConvention :
         {
             foreach (var index in propertyBuilder.Metadata.GetContainingIndexes())
             {
-                SetIndexFilter(index.Builder, columnNameChanged: true);
+                SetIndexFilter(index.Builder, regenerate: true);
             }
         }
     }
 
-    private void SetIndexFilter(IConventionIndexBuilder indexBuilder, bool columnNameChanged = false)
+    private void SetIndexFilter(IConventionIndexBuilder indexBuilder, bool regenerate = false)
     {
         var index = indexBuilder.Metadata;
         if (index.IsUnique
             && index.IsClustered() != true
             && GetNullableColumns(index) is { Count: > 0 } nullableColumns)
         {
-            if (columnNameChanged
+            if (regenerate
                 || index.GetFilter() == null)
             {
                 indexBuilder.HasFilter(CreateIndexFilter(nullableColumns));
@@ -181,19 +218,66 @@ public class SqlServerIndexConvention :
     private string CreateIndexFilter(List<string> nullableColumns)
     {
         var builder = new StringBuilder();
-        for (var i = 0; i < nullableColumns.Count; i++)
+        foreach (var nullableColumn in nullableColumns)
         {
-            if (i != 0)
-            {
-                builder.Append(" AND ");
-            }
-
-            builder
-                .Append(_sqlGenerationHelper.DelimitIdentifier(nullableColumns[i]))
-                .Append(" IS NOT NULL");
+            AppendIndexFilter(builder, _sqlGenerationHelper, nullableColumn);
         }
 
         return builder.ToString();
+    }
+
+    private static void AppendIndexFilter(StringBuilder builder, ISqlGenerationHelper sqlGenerationHelper, string nullableColumn)
+    {
+        if (builder.Length != 0)
+        {
+            builder.Append(" AND ");
+        }
+
+        sqlGenerationHelper.DelimitIdentifier(builder, nullableColumn);
+        builder.Append(" IS NOT NULL");
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static bool IsNullExcludingFilter(IReadOnlyIndex index, ISqlGenerationHelper sqlGenerationHelper)
+    {
+        var filter = index.GetFilter();
+        var tableName = index.DeclaringEntityType.GetTableName();
+        if (filter == null
+            || tableName == null)
+        {
+            return false;
+        }
+
+        // Builds the filter that this convention would generate for the index, without creating a string for it
+        var builder = new StringBuilder(filter.Length);
+        var table = StoreObjectIdentifier.Table(tableName, index.DeclaringEntityType.GetSchema());
+        foreach (var propertyBase in index.Properties)
+        {
+            if (propertyBase is not IReadOnlyProperty property
+                || property.GetColumnName(table) is not { } columnName)
+            {
+                return false;
+            }
+
+            if (property.IsColumnNullable(table))
+            {
+                AppendIndexFilter(builder, sqlGenerationHelper, columnName);
+            }
+        }
+
+        // SQL Server returns the filter of an existing index in parentheses, and that is what scaffolding generates
+        return builder.Length != 0
+            && (builder.Equals(filter.AsSpan())
+                || (filter.Length == builder.Length + 2
+                    && filter[0] == '('
+                    && filter[^1] == ')'
+                    && builder.Equals(filter.AsSpan(1, builder.Length))));
     }
 
     private static List<string>? GetNullableColumns(IReadOnlyIndex index)

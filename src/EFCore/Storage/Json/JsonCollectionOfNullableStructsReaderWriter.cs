@@ -14,7 +14,8 @@ namespace Microsoft.EntityFrameworkCore.Storage.Json;
 /// <typeparam name="TElement">The element type.</typeparam>
 public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TElement> :
     JsonValueReaderWriter<IEnumerable<TElement?>>,
-    ICompositeJsonValueReaderWriter
+    ICompositeJsonValueReaderWriter,
+    IJsonCollectionReaderWriter
     where TElement : struct
 {
     private readonly JsonValueReaderWriter<TElement> _elementReaderWriter;
@@ -33,7 +34,10 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
         => _elementReaderWriter = elementReaderWriter;
 
     /// <inheritdoc />
-    public override IEnumerable<TElement?> FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override IEnumerable<TElement?> FromJsonTyped(
+        ref Utf8JsonReaderManager manager,
+        DbContext? context = null,
+        object? existingObject = null)
     {
         IList<TElement?> collection;
         if (IsReadOnly)
@@ -59,7 +63,7 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
         if (tokenType != JsonTokenType.StartArray)
         {
             throw new InvalidOperationException(
-                CoreStrings.JsonReaderInvalidTokenType(tokenType.ToString()));
+                CoreStrings.JsonCollectionExpectedArray(typeof(TElement).ShortDisplayName(), tokenType));
         }
 
         while (tokenType != JsonTokenType.EndArray)
@@ -75,8 +79,8 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
                 case JsonTokenType.False:
                     collection.Add(
                         _elementReaderWriter.GetType() == typeof(JsonCastValueReaderWriter<TElement>)
-                            ? (TElement?)((ICompositeJsonValueReaderWriter)_elementReaderWriter).InnerReaderWriter.FromJson(ref manager)
-                            : _elementReaderWriter.FromJsonTyped(ref manager));
+                            ? (TElement?)((ICompositeJsonValueReaderWriter)_elementReaderWriter).InnerReaderWriter.FromJson(ref manager, context)
+                            : _elementReaderWriter.FromJsonTyped(ref manager, context));
                     break;
                 case JsonTokenType.Null:
                     collection.Add(null);
@@ -91,7 +95,7 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
                 case JsonTokenType.PropertyName:
                 default:
                     throw new InvalidOperationException(
-                        CoreStrings.JsonReaderInvalidTokenType(tokenType.ToString()));
+                        CoreStrings.JsonCollectionInvalidElement(typeof(TElement).ShortDisplayName(), tokenType));
             }
         }
 
@@ -103,14 +107,14 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
     }
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<TElement?> value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<TElement?> value, DbContext? context = null)
     {
         writer.WriteStartArray();
         foreach (var element in value)
         {
             if (element.HasValue)
             {
-                _elementReaderWriter.ToJsonTyped(writer, element.Value);
+                _elementReaderWriter.ToJsonTyped(writer, element.Value, context);
             }
             else
             {
@@ -123,6 +127,9 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
 
     JsonValueReaderWriter ICompositeJsonValueReaderWriter.InnerReaderWriter
         => _elementReaderWriter;
+
+    Type IJsonCollectionReaderWriter.CollectionType
+        => typeof(TConcreteCollection);
 
     private readonly ConstructorInfo _constructorInfo =
         typeof(JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TElement>).GetConstructor(

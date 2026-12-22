@@ -26,6 +26,45 @@ public abstract class OwnedQueryRelationalTestBase<TFixture>(TFixture fixture) :
     public override Task FirstOrDefault_over_owned_collection(bool async)
         => Task.CompletedTask;
 
+    // Relational only: the in-memory provider throws reading the missing dependent's value instead of treating it as absent.
+    // Both Bartons land in one group, so the aggregates run over a present and an absent dependent together.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_on_optional_owned_navigation(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Barton>()
+                .GroupBy(e => e.Simple != null)
+                .Select(g => new
+                {
+                    g.Key,
+                    Sum = g.Sum(e => e.Throned!.Value),
+                    Above = g.Count(e => e.Throned!.Value > 40)
+                }),
+            ss => ss.Set<Barton>()
+                .GroupBy(e => e.Simple != null)
+                .Select(g => new
+                {
+                    g.Key,
+                    Sum = g.Sum(e => e.Throned == null ? 0 : e.Throned.Value),
+                    Above = g.Count(e => e.Throned != null && e.Throned.Value > 40)
+                }),
+            elementSorter: e => e.Key);
+
+    // Relational only: Cosmos cannot reference a second root entity type in one query.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_on_navigation_reached_through_owned_navigation(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<OwnedPerson>()
+                .GroupBy(e => (int)e.PersonAddress!["ZipCode"] > 20000)
+                .Select(g => new
+                {
+                    g.Key,
+                    Sum = g.Sum(e => (int)e.PersonAddress!["ZipCode"]),
+                    Planet = g.Max(e => e.PersonAddress!.Country!.Planet!.Name)
+                }),
+            elementSorter: e => e.Key);
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Query_for_base_type_loads_all_owned_navs_split(bool async)
         => AssertQuery(
@@ -53,7 +92,7 @@ public abstract class OwnedQueryRelationalTestBase<TFixture>(TFixture fixture) :
     public virtual Task Project_multiple_owned_navigations_split(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<OwnedPerson>().OrderBy(p => p.Id).AsSplitQuery()
+            ss => ss.Set<OwnedPerson>().AsTracking().OrderBy(p => p.Id).AsSplitQuery()
                 .Select(p => new
                 {
                     p.Orders,
@@ -63,7 +102,7 @@ public abstract class OwnedQueryRelationalTestBase<TFixture>(TFixture fixture) :
             assertOrder: true,
             elementAsserter: (e, a) =>
             {
-                AssertCollection(e.Orders, a.Orders);
+                AssertCollection(e.Orders, a.Orders, elementSorter: o => o.Id);
                 AssertEqual(e.PersonAddress, a.PersonAddress);
                 AssertEqual(e.Planet, a.Planet);
             });

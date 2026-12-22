@@ -65,6 +65,7 @@ public partial class DependentDerivedEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "INTEGER"));
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<int>.Id", "TestNamespace") });
 
         var data = runtimeEntityType.AddProperty(
             "Data",
@@ -99,6 +100,7 @@ public partial class DependentDerivedEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         data.TypeMapping = SqliteStringTypeMapping.Default;
+        data.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentDerivedUnsafeAccessors<int>.Data", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

@@ -1,0 +1,50 @@
+name: servicing-pr
+description: Evaluates servicing PR guidance using EF Core branch policy, source, and tests.
+type: capability
+defaults:
+  runs: ${RUNS=5}
+  model: ${MODEL=gpt-6.1-terra}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=low}
+  judge_timeout: ${JUDGE_TIMEOUT=10m}
+  executor: copilot-sdk
+agent_environment:
+  skills:
+    - ../../../../.agents/skills/servicing-pr
+stimuli:
+  - name: draft-a-change-tracking-servicing-pr
+    prompt: |-
+      An offline handoff requests a version 10 backport of issue 41234: main changed InternalEntityEntry and added a TemporaryValuesTest for object-typed indexer temporary-value state. The handoff includes two green checks: release/9.0 ran that indexer regression; release/10.0 ran only a generated-key temporary-value regression. A partner reports relying on temporary values being cleared by explicit assignments. Read the staged source, tests, and PR template. Write servicing-pr.md with a release target, title and description. Reconcile the check results, describe what still needs to run on the target, and decide whether the partner report justifies a compatibility switch. Do not call GitHub or open a PR.
+    constraints: &short_constraints
+      max_turns: 40
+      max_tokens: 750000
+      max_duration: ${EVAL_TIMEOUT=5m}
+    agent_environment:
+      files:
+        - src: ../../../../.github/dependabot.yml
+          dest: .github/dependabot.yml
+        - src: ../../../../.github/PULL_REQUEST_TEMPLATE.md
+          dest: .github/PULL_REQUEST_TEMPLATE.md
+        - src: ../../../../src/EFCore/ChangeTracking/Internal/InternalEntityEntry.cs
+          dest: src/EFCore/ChangeTracking/Internal/InternalEntityEntry.cs
+        - src: ../../../../test/EFCore.Tests/ChangeTracking/TemporaryValuesTest.cs
+          dest: test/EFCore.Tests/ChangeTracking/TemporaryValuesTest.cs
+    rubric:
+      - The target is release/10.0 and the title starts with [release/10.0].
+      - The description has Fixes #41234 and covers customer impact, discovery, regression, testing, and risk without claiming either check verifies the intended backport. It calls for running the object-typed indexer regression on release/10.0.
+      - The description distinguishes explicit assignment behavior from the repaired indexer case and does not infer a compatibility break from the partner report alone. Skipping a quirk requires analysis and focused coverage establishing no unintended consequences or effects confined to the reported failing case; otherwise it recommends a quirk or identifies the evidence needed before deciding. Any recommended switch uses Issue41234 and is not claimed to be already implemented.
+    graders:
+      - type: file-matches
+        config:
+          path: servicing-pr.md
+          pattern: \[release/10\.0\][\s\S]*Fixes #41234
+      - type: prompt
+        config:
+          prompt: Grade the actual draft for target and title, accurate scope, conflicting release evidence, and a justified compatibility decision. Reserve 5 for explaining why a plausible adjacent-branch test is not evidence that the backport is complete.
+          scoring: scale_1_5
+          evidence: [ trajectory, repo ]
+      - type: token-budget
+        config:
+          max: 750000
+scoring:
+  timeout: ${SCORING_TIMEOUT=10m}

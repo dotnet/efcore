@@ -61,9 +61,9 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitMember(MemberExpression memberExpression)
+    protected override Expression VisitMember(MemberExpression node)
     {
-        switch (memberExpression)
+        switch (node)
         {
             // Translate DateTimeOffset.Offset.TotalMinutes to DATEPART(tz, <dateTimeOffset>), which returns the offset
             // in whole minutes. We cannot translate DateTimeOffset.Offset alone since DATEPART(tz) returns an int (minutes),
@@ -99,7 +99,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
             }
 
             default:
-                return base.VisitMember(memberExpression);
+                return base.VisitMember(node);
         }
     }
 
@@ -109,9 +109,9 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitNew(NewExpression newExpression)
+    protected override Expression VisitNew(NewExpression node)
     {
-        if (base.VisitNew(newExpression) is var translation
+        if (base.VisitNew(node) is var translation
             && translation != QueryCompilationContext.NotTranslatedExpression)
         {
             return translation;
@@ -119,7 +119,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
 
         // Translate new DateTimeOffset(DateTime) and new DateTimeOffset(DateTime, TimeSpan) to
         // TODATETIMEOFFSET(datetime, offset).
-        switch (newExpression)
+        switch (node)
         {
             case { Constructor.DeclaringType: var type, Arguments: [var dateTimeArg, var offsetArg] }
                 when type == typeof(DateTimeOffset)
@@ -171,9 +171,9 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitBinary(BinaryExpression binaryExpression)
+    protected override Expression VisitBinary(BinaryExpression node)
     {
-        var translation = base.VisitBinary(binaryExpression);
+        var translation = base.VisitBinary(node);
 
         if (translation is SqlBinaryExpression translatedBinary
             && ArithmeticOperatorTypes.Contains(translatedBinary.OperatorType))
@@ -194,12 +194,12 @@ public class SqlServerSqlTranslatingExpressionVisitor(
         }
 
         return translation == QueryCompilationContext.NotTranslatedExpression
-            && binaryExpression.NodeType == ExpressionType.ArrayIndex
-            && binaryExpression.Left.Type == typeof(byte[])
+            && node.NodeType == ExpressionType.ArrayIndex
+            && node.Left.Type == typeof(byte[])
                 ? TranslateByteArrayElementAccess(
-                    binaryExpression.Left,
-                    binaryExpression.Right,
-                    binaryExpression.Type)
+                    node.Left,
+                    node.Right,
+                    node.Type)
                 : translation;
     }
 
@@ -209,18 +209,18 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitUnary(UnaryExpression unaryExpression)
+    protected override Expression VisitUnary(UnaryExpression node)
     {
-        if (base.VisitUnary(unaryExpression) is var translation
+        if (base.VisitUnary(node) is var translation
             && translation != QueryCompilationContext.NotTranslatedExpression)
         {
             return translation;
         }
 
-        if (unaryExpression.NodeType == ExpressionType.ArrayLength
-            && unaryExpression.Operand.Type == typeof(byte[]))
+        if (node.NodeType == ExpressionType.ArrayLength
+            && node.Operand.Type == typeof(byte[]))
         {
-            if (base.Visit(unaryExpression.Operand) is not SqlExpression sqlExpression)
+            if (base.Visit(node.Operand) is not SqlExpression sqlExpression)
             {
                 return QueryCompilationContext.NotTranslatedExpression;
             }
@@ -247,18 +247,18 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+    protected override Expression VisitMethodCall(MethodCallExpression node)
     {
-        if (base.VisitMethodCall(methodCallExpression) is var translation
+        if (base.VisitMethodCall(node) is var translation
             && translation != QueryCompilationContext.NotTranslatedExpression)
         {
             return translation;
         }
 
-        var method = methodCallExpression.Method;
+        var method = node.Method;
         var declaringType = method.DeclaringType;
-        var @object = methodCallExpression.Object;
-        var arguments = methodCallExpression.Arguments;
+        var @object = node.Object;
+        var arguments = node.Arguments;
 
         switch (method.Name)
         {
@@ -269,7 +269,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 && arguments is [Expression source, Expression index]
                 && source.Type == typeof(byte[])
                 && index.Type == typeof(int):
-                return TranslateByteArrayElementAccess(source, index, methodCallExpression.Type);
+                return TranslateByteArrayElementAccess(source, index, node.Type);
 
             // https://learn.microsoft.com/dotnet/api/system.string.startswith#system-string-startswith(system-string)
             // https://learn.microsoft.com/dotnet/api/system.string.startswith#system-string-startswith(system-char)
@@ -469,6 +469,48 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                         _sqlExpressionFactory.Constant(1));
             }
 
+            // We translate EF.Functions.IsJson here and not in a method translator since we need to support IsJson over complex and
+            // owned JSON properties, which requires special handling.
+            // ISJSON() was introduced in SQL Server 2016 (compatibility level 130).
+            case nameof(RelationalDbFunctionsExtensions.IsJson)
+                when declaringType == typeof(RelationalDbFunctionsExtensions)
+                && @object is null
+                && arguments is [_, var value]
+                && _sqlServerSingletonOptions.EngineType switch
+                {
+                    SqlServerEngineType.SqlServer => _sqlServerSingletonOptions.SqlServerCompatibilityLevel >= 130,
+                    SqlServerEngineType.AzureSql => _sqlServerSingletonOptions.AzureSqlCompatibilityLevel >= 130,
+                    SqlServerEngineType.AzureSynapse => true,
+                    _ => throw new UnreachableException()
+                }:
+            {
+#pragma warning disable EF1001 // TranslateProjection() is pubternal
+                var translatedValue = TranslateProjection(value) switch
+                {
+                    // The value argument is a scalar string property
+                    SqlExpression scalar => scalar,
+
+                    // The value argument is a complex or owned JSON property
+                    RelationalStructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression { JsonColumn: var c } } => c,
+
+                    _ => null
+                };
+#pragma warning restore EF1001
+
+                return translatedValue is null
+                    ? QueryCompilationContext.NotTranslatedExpression
+                    : _sqlExpressionFactory.Equal(
+                        _sqlExpressionFactory.Function(
+                            "ISJSON",
+                            [translatedValue],
+                            nullable: true,
+                            // Unlike JSON_PATH_EXISTS() above, ISJSON() returns NULL only when its argument is NULL, so it genuinely
+                            // propagates nullability and there's no wrapping check that must be preserved from optimization.
+                            argumentsPropagateNullability: [true],
+                            typeof(int)),
+                        _sqlExpressionFactory.Constant(1));
+            }
+
             // https://learn.microsoft.com/dotnet/api/system.datetimeoffset.tooffset
             case nameof(DateTimeOffset.ToOffset)
                 when declaringType == typeof(DateTimeOffset)
@@ -506,7 +548,11 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 return QueryCompilationContext.NotTranslatedExpression;
             }
 
-            var stringTypeMapping = ExpressionExtensions.InferTypeMapping(translatedInstance, translatedPattern);
+            // A char pattern's type mapping (e.g. that of a char column) can't be applied to the string instance, so use the instance's
+            // default string type mapping instead.
+            var stringTypeMapping = translatedPattern.Type == typeof(char)
+                ? _sqlExpressionFactory.ApplyDefaultTypeMapping(translatedInstance).TypeMapping
+                : ExpressionExtensions.InferTypeMapping(translatedInstance, translatedPattern);
 
             translatedInstance = _sqlExpressionFactory.ApplyTypeMapping(translatedInstance, stringTypeMapping);
             translatedPattern = _sqlExpressionFactory.ApplyTypeMapping(translatedPattern, stringTypeMapping);
@@ -535,8 +581,8 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                                 _sqlExpressionFactory.Constant(
                                     methodType switch
                                     {
-                                        StartsEndsWithContains.StartsWith => s + '%',
-                                        StartsEndsWithContains.EndsWith => '%' + s,
+                                        StartsEndsWithContains.StartsWith => $"{s}%",
+                                        StartsEndsWithContains.EndsWith => $"%{s}",
                                         StartsEndsWithContains.Contains => $"%{s}%",
 
                                         _ => throw new ArgumentOutOfRangeException(nameof(methodType), methodType, null)
@@ -552,8 +598,8 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                             _sqlExpressionFactory.Constant(
                                 methodType switch
                                 {
-                                    StartsEndsWithContains.StartsWith => EscapeLikePattern(s) + '%',
-                                    StartsEndsWithContains.EndsWith => '%' + EscapeLikePattern(s),
+                                    StartsEndsWithContains.StartsWith => $"{EscapeLikePattern(s)}%",
+                                    StartsEndsWithContains.EndsWith => $"%{EscapeLikePattern(s)}",
                                     StartsEndsWithContains.Contains => $"%{EscapeLikePattern(s)}%",
 
                                     _ => throw new ArgumentOutOfRangeException(nameof(methodType), methodType, null)
@@ -566,20 +612,27 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                                 _sqlExpressionFactory.Constant(
                                     methodType switch
                                     {
-                                        StartsEndsWithContains.StartsWith => s + "%",
-                                        StartsEndsWithContains.EndsWith => "%" + s,
+                                        StartsEndsWithContains.StartsWith => $"{s}%",
+                                        StartsEndsWithContains.EndsWith => $"%{s}",
                                         StartsEndsWithContains.Contains => $"%{s}%",
 
                                         _ => throw new ArgumentOutOfRangeException(nameof(methodType), methodType, null)
                                     })),
+
+                        // Azure Synapse does not support ESCAPE clause in LIKE
+                        // fallback to translation like with column/expression
+                        char s when _sqlServerSingletonOptions.EngineType is SqlServerEngineType.AzureSynapse
+                            => TranslateWithoutLike(
+                                patternIsNonEmptyConstantString: true,
+                                pattern: _sqlExpressionFactory.Constant(s.ToString(), stringTypeMapping)),
 
                         char s => _sqlExpressionFactory.Like(
                             translatedInstance,
                             _sqlExpressionFactory.Constant(
                                 methodType switch
                                 {
-                                    StartsEndsWithContains.StartsWith => LikeEscapeChar + s + "%",
-                                    StartsEndsWithContains.EndsWith => "%" + LikeEscapeChar + s,
+                                    StartsEndsWithContains.StartsWith => $"{LikeEscapeChar}{s}%",
+                                    StartsEndsWithContains.EndsWith => $"%{LikeEscapeChar}{s}",
                                     StartsEndsWithContains.Contains => $"%{LikeEscapeChar}{s}%",
 
                                     _ => throw new ArgumentOutOfRangeException(nameof(methodType), methodType, null)
@@ -621,8 +674,10 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                     return TranslateWithoutLike();
             }
 
-            SqlExpression TranslateWithoutLike(bool patternIsNonEmptyConstantString = false)
+            SqlExpression TranslateWithoutLike(bool patternIsNonEmptyConstantString = false, SqlExpression? pattern = null)
             {
+                pattern ??= translatedPattern;
+
                 return methodType switch
                 {
                     // For StartsWith/EndsWith, use LEFT or RIGHT instead to extract substring and compare:
@@ -634,7 +689,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                         => _sqlExpressionFactory.AndAlso(
                             _sqlExpressionFactory.IsNotNull(translatedInstance),
                             _sqlExpressionFactory.AndAlso(
-                                _sqlExpressionFactory.IsNotNull(translatedPattern),
+                                _sqlExpressionFactory.IsNotNull(pattern),
                                 _sqlExpressionFactory.Equal(
                                     _sqlExpressionFactory.Function(
                                         methodType is StartsEndsWithContains.StartsWith ? "LEFT" : "RIGHT",
@@ -642,7 +697,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                                             translatedInstance,
                                             _sqlExpressionFactory.Function(
                                                 "LEN",
-                                                [translatedPattern],
+                                                [pattern],
                                                 nullable: true,
                                                 argumentsPropagateNullability: Statics.TrueArrays[1],
                                                 typeof(int))
@@ -651,7 +706,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                                         argumentsPropagateNullability: Statics.TrueArrays[2],
                                         typeof(string),
                                         stringTypeMapping),
-                                    translatedPattern))),
+                                    pattern))),
 
                     // For Contains, just use CHARINDEX and check if the result is greater than 0.
                     StartsEndsWithContains.Contains when patternIsNonEmptyConstantString
@@ -665,11 +720,11 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                         => _sqlExpressionFactory.AndAlso(
                             _sqlExpressionFactory.IsNotNull(translatedInstance),
                             _sqlExpressionFactory.AndAlso(
-                                _sqlExpressionFactory.IsNotNull(translatedPattern),
+                                _sqlExpressionFactory.IsNotNull(pattern),
                                 _sqlExpressionFactory.OrElse(
                                     CharIndexGreaterThanZero(),
                                     _sqlExpressionFactory.Like(
-                                        translatedPattern,
+                                        pattern,
                                         _sqlExpressionFactory.Constant(string.Empty, stringTypeMapping))))),
 
                     _ => throw new UnreachableException()
@@ -679,7 +734,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                     => _sqlExpressionFactory.GreaterThan(
                         _sqlExpressionFactory.Function(
                             "CHARINDEX",
-                            [translatedPattern, translatedInstance],
+                            [pattern, translatedInstance],
                             nullable: true,
                             argumentsPropagateNullability: Statics.TrueArrays[2],
                             typeof(int)),
@@ -746,24 +801,24 @@ public class SqlServerSqlTranslatingExpressionVisitor(
 
             string s => methodType switch
             {
-                StartsEndsWithContains.StartsWith => EscapeLikePattern(s) + '%',
-                StartsEndsWithContains.EndsWith => '%' + EscapeLikePattern(s),
+                StartsEndsWithContains.StartsWith => $"{EscapeLikePattern(s)}%",
+                StartsEndsWithContains.EndsWith => $"%{EscapeLikePattern(s)}",
                 StartsEndsWithContains.Contains => $"%{EscapeLikePattern(s)}%",
                 _ => throw new ArgumentOutOfRangeException(nameof(methodType), methodType, null)
             },
 
-            char s when !IsLikeWildChar(s) => methodType switch
+            char s when !IsLikeWildChar(s) && s != LikeEscapeChar => methodType switch
             {
-                StartsEndsWithContains.StartsWith => s + "%",
-                StartsEndsWithContains.EndsWith => "%" + s,
+                StartsEndsWithContains.StartsWith => $"{s}%",
+                StartsEndsWithContains.EndsWith => $"%{s}",
                 StartsEndsWithContains.Contains => $"%{s}%",
                 _ => throw new ArgumentOutOfRangeException(nameof(methodType), methodType, null)
             },
 
             char s => methodType switch
             {
-                StartsEndsWithContains.StartsWith => LikeEscapeChar + s + "%",
-                StartsEndsWithContains.EndsWith => "%" + LikeEscapeChar + s,
+                StartsEndsWithContains.StartsWith => $"{LikeEscapeChar}{s}%",
+                StartsEndsWithContains.EndsWith => $"%{LikeEscapeChar}{s}",
                 StartsEndsWithContains.Contains => $"%{LikeEscapeChar}{s}%",
                 _ => throw new ArgumentOutOfRangeException(nameof(methodType), methodType, null)
             },
@@ -948,6 +1003,31 @@ public class SqlServerSqlTranslatingExpressionVisitor(
         // If all arguments are NULL, then LEAST returns NULL.
         return _sqlExpressionFactory.Function(
             "LEAST", expressions, nullable: true, Enumerable.Repeat(false, expressions.Count), resultType, resultTypeMapping);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override bool IsCountOverNullableColumnSupported(ColumnExpression column, Expression? selector)
+        => base.IsCountOverNullableColumnSupported(column, selector)
+            && !IsLargeObjectType(column.TypeMapping!.StoreTypeNameBase);
+
+    // COUNT doesn't accept the legacy text, ntext and image types, but IS NOT NULL does. The store type keeps the spelling from
+    // HasColumnType, which SQL Server matches regardless of case or brackets.
+    private static bool IsLargeObjectType(string storeTypeNameBase)
+    {
+        var name = storeTypeNameBase.Trim();
+        if (name.StartsWith('[') && name.EndsWith(']'))
+        {
+            name = name[1..^1];
+        }
+
+        return name.Equals("text", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("ntext", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("image", StringComparison.OrdinalIgnoreCase);
     }
 
     private Expression TranslateByteArrayElementAccess(Expression array, Expression index, Type resultType)

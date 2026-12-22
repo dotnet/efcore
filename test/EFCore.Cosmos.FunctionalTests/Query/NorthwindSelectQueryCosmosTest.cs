@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Net;
 using Microsoft.Azure.Cosmos;
 using Microsoft.EntityFrameworkCore.Cosmos.Internal;
 using Microsoft.EntityFrameworkCore.TestModels.Northwind;
@@ -281,6 +282,48 @@ SELECT VALUE
 {
     "CustomerID" : c["id"],
     "ConstantTrue" : true
+}
+FROM root c
+""");
+            });
+
+    public override Task Select_anonymous_non_numeric_constants(bool async)
+        => Fixture.NoSyncTest(
+            async, async a =>
+            {
+                await base.Select_anonymous_non_numeric_constants(a);
+                AssertSql(
+                    """
+@MinValue='0001-01-01'
+@MinValue1='00:00:00'
+
+SELECT VALUE
+{
+    "CustomerID" : c["id"],
+    "ConstantGuid" : "00000000-0000-0000-0000-000000000000",
+    "ConstantDateTime" : "0001-01-01T00:00:00.0000000",
+    "ConstantDateOnly" : @MinValue,
+    "ConstantTimeSpan" : "00:00:00",
+    "ConstantTimeOnly" : @MinValue1,
+    "ConstantDateTimeOffset" : "0001-01-01T00:00:00+00:00"
+}
+FROM root c
+""");
+            });
+
+    public override Task Select_anonymous_conditional_non_numeric_constants(bool async)
+        => Fixture.NoSyncTest(
+            async, async a =>
+            {
+                await base.Select_anonymous_conditional_non_numeric_constants(a);
+                AssertSql(
+                    """
+SELECT VALUE
+{
+    "CustomerID" : c["id"],
+    "ConditionalGuid" : ((c["id"] = "ALFKI") ? "00000000-0000-0000-0000-000000000000" : "8a4d1d6c-5ad8-4b1e-9b0e-2f1c2d3e4f50"),
+    "ConditionalDateTime" : ((c["id"] = "ALFKI") ? "0001-01-01T00:00:00.0000000" : "9999-12-31T23:59:59.9999999"),
+    "ConditionalTimeSpan" : ((c["id"] = "ALFKI") ? "00:00:00" : "01:00:00")
 }
 FROM root c
 """);
@@ -658,9 +701,9 @@ ORDER BY c["OrderID"]
                     """
 SELECT VALUE
 {
-    "Order" : c["OrderID"],
     "LongOrder" : c["OrderID"],
-    "ShortOrder" : c["OrderID"]
+    "ShortOrder" : c["OrderID"],
+    "Order" : c["OrderID"]
 }
 FROM root c
 WHERE ((c["$type"] = "Order") AND (c["CustomerID"] = "ALFKI"))
@@ -1162,6 +1205,39 @@ WHERE STARTSWITH(c["id"], "A")
     {
         // Cosmos client evaluation. Issue #17246.
         await AssertTranslationFailed(() => base.Select_with_multiple_Take(async));
+
+        AssertSql();
+    }
+
+    public override Task Take_with_negative_count_returns_empty(bool async)
+        => Fixture.NoSyncTest(
+            async, async a =>
+            {
+                if (!a)
+                {
+                    await base.Take_with_negative_count_returns_empty(a);
+                    return;
+                }
+
+                var exception = await Assert.ThrowsAsync<CosmosException>(() => base.Take_with_negative_count_returns_empty(a));
+                Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+
+                AssertSql(
+                    """
+@p='1'
+@p1='-1'
+
+SELECT VALUE c["id"]
+FROM root c
+ORDER BY c["id"]
+OFFSET @p LIMIT @p1
+""");
+            });
+
+    public override async Task Take_with_negative_constant_count_returns_empty(bool async)
+    {
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => base.Take_with_negative_constant_count_returns_empty(async));
+        Assert.Equal(CoreStrings.EFConstantNotSupported, exception.Message);
 
         AssertSql();
     }
@@ -1754,6 +1830,59 @@ ORDER BY c["EmployeeID"] DESC, c["City"]
         Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
     }
 
+    public override async Task TakeLast(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => base.TakeLast(async))).Message;
+
+        Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task SkipLast(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => base.SkipLast(async))).Message;
+
+        Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task TakeLast_after_OrderByDescending_and_projection(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(
+            () => base.TakeLast_after_OrderByDescending_and_projection(async))).Message;
+
+        Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task SkipLast_followed_by_TakeLast(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => base.SkipLast_followed_by_TakeLast(async))).Message;
+
+        Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task TakeLast_without_explicit_ordering(bool async)
+    {
+        await AssertTranslationFailedWithDetails(
+            () => base.TakeLast_without_explicit_ordering(async), CosmosStrings.MissingOrderingInSelectExpression);
+
+        AssertSql();
+    }
+
+    public override async Task TakeLast_in_collection_projection(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.TakeLast_in_collection_projection(async));
+
+        AssertSql();
+    }
+
+    public override async Task SkipLast_in_scalar_subquery(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.SkipLast_in_scalar_subquery(async));
+
+        AssertSql();
+    }
+
     public override async Task List_of_list_of_anonymous_type(bool async)
     {
         // Cosmos client evaluation. Issue #17246.
@@ -1847,7 +1976,7 @@ WHERE ((c["Discriminator"] = "Order") AND STARTSWITH(c["CustomerID"], "A"))
 
                 AssertSql(
                     """
-SELECT c["OrderID"], c["CustomerID"], (c["CustomerID"] = "ALFKI") AS c, LENGTH(c["CustomerID"]) AS c0
+SELECT c["CustomerID"], (c["CustomerID"] = "ALFKI") AS c, c["OrderID"], LENGTH(c["CustomerID"]) AS c0
 FROM root c
 WHERE (c["$type"] = "Order")
 """);
@@ -2030,9 +2159,9 @@ FROM root c
 """);
             });
 
-    public override Task Select_over_10_nested_ternary_condition(bool async)
+    public override Task Select_over_10_nested_ternary_condition(bool isAsync)
         => Fixture.NoSyncTest(
-            async, async a =>
+            isAsync, async a =>
             {
                 await base.Select_over_10_nested_ternary_condition(a);
                 AssertSql(
@@ -2141,6 +2270,55 @@ FROM root c
     {
         // Cosmos client evaluation. Issue #17246.
         await AssertTranslationFailed(() => base.Set_operation_in_pending_collection(async));
+
+        AssertSql();
+    }
+
+    public override async Task Multiple_members_of_single_result_subquery_with_non_equi_correlation_lift_to_single_join(bool async)
+    {
+        await AssertTranslationFailed(() => base.Multiple_members_of_single_result_subquery_with_non_equi_correlation_lift_to_single_join(async));
+
+        AssertSql();
+    }
+
+    public override async Task Members_through_navigation_of_repeated_single_result_subquery_lift_to_single_join(bool async)
+    {
+        await AssertTranslationFailed(() => base.Members_through_navigation_of_repeated_single_result_subquery_lift_to_single_join(async));
+
+        AssertSql();
+    }
+
+    public override async Task Single_result_subquery_read_whole_and_null_checked_lift_to_single_join(bool async)
+    {
+        await AssertTranslationFailed(() => base.Single_result_subquery_read_whole_and_null_checked_lift_to_single_join(async));
+
+        AssertSql();
+    }
+
+    public override async Task Repeated_single_result_subqueries_that_are_not_lifted(bool async)
+    {
+        await AssertTranslationFailed(() => base.Repeated_single_result_subqueries_that_are_not_lifted(async));
+
+        AssertSql();
+    }
+
+    public override async Task Repeated_non_deterministic_single_result_subquery_is_not_lifted(bool async)
+    {
+        await AssertTranslationFailed(() => base.Repeated_non_deterministic_single_result_subquery_is_not_lifted(async));
+
+        AssertSql();
+    }
+
+    public override async Task Single_result_subquery_null_check_over_keyless_entity(bool async)
+    {
+        await AssertTranslationFailed(() => base.Single_result_subquery_null_check_over_keyless_entity(async));
+
+        AssertSql();
+    }
+
+    public override async Task Single_result_subquery_null_check_preserves_type_as(bool async)
+    {
+        await AssertTranslationFailed(() => base.Single_result_subquery_null_check_preserves_type_as(async));
 
         AssertSql();
     }

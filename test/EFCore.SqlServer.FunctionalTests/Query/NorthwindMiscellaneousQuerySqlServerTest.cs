@@ -1165,7 +1165,7 @@ OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
 @p='10'
 @p1='5'
 
-SELECT COALESCE([c].[ContactName], N'') + N' ' + COALESCE([c].[ContactTitle], N'') AS [Contact], [o].[OrderID]
+SELECT ISNULL([c].[ContactName], N'') + N' ' + COALESCE([c].[ContactTitle], N'') AS [Contact], [o].[OrderID]
 FROM [Customers] AS [c]
 INNER JOIN [Orders] AS [o] ON [c].[CustomerID] = [o].[CustomerID]
 ORDER BY [o].[OrderID]
@@ -2608,25 +2608,19 @@ END, [c].[CustomerID]
             """
 SELECT [o].[OrderID], [o].[CustomerID], [o].[EmployeeID], [o].[OrderDate]
 FROM [Orders] AS [o]
-WHERE [o].[OrderID] <= 10250 AND ((
-    SELECT TOP(1) [c].[City]
-    FROM [Customers] AS [c]
-    ORDER BY CASE
-        WHEN EXISTS (
-            SELECT 1
-            FROM [Customers] AS [c0]
-            WHERE [c0].[CustomerID] = N'ALFKI') THEN CAST(1 AS bit)
-        ELSE CAST(0 AS bit)
-    END) <> N'Nowhere' OR (
-    SELECT TOP(1) [c].[City]
-    FROM [Customers] AS [c]
-    ORDER BY CASE
-        WHEN EXISTS (
-            SELECT 1
-            FROM [Customers] AS [c0]
-            WHERE [c0].[CustomerID] = N'ALFKI') THEN CAST(1 AS bit)
-        ELSE CAST(0 AS bit)
-    END) IS NULL)
+WHERE [o].[OrderID] <= 10250 AND CASE
+    WHEN (
+        SELECT TOP(1) [c].[City]
+        FROM [Customers] AS [c]
+        ORDER BY CASE
+            WHEN EXISTS (
+                SELECT 1
+                FROM [Customers] AS [c0]
+                WHERE [c0].[CustomerID] = N'ALFKI') THEN CAST(1 AS bit)
+            ELSE CAST(0 AS bit)
+        END) = N'Nowhere' THEN CAST(0 AS bit)
+    ELSE CAST(1 AS bit)
+END = CAST(1 AS bit)
 """);
     }
 
@@ -2697,7 +2691,7 @@ FROM (
     FROM [Orders] AS [o]
     WHERE [o].[OrderID] < 10300
 ) AS [o0]
-LEFT JOIN [Orders] AS [o1] ON [o0].[CustomerID] = [o1].[CustomerID]
+LEFT JOIN [Orders] AS [o1] ON [o0].[CustomerID] = [o1].[CustomerID] OR ([o0].[CustomerID] IS NULL AND [o1].[CustomerID] IS NULL)
 ORDER BY [o0].[CustomerID]
 """);
     }
@@ -2717,7 +2711,7 @@ FROM (
     FROM [Orders] AS [o]
     WHERE [o].[OrderID] < 10300
 ) AS [o0]
-LEFT JOIN [Orders] AS [o1] ON [o0].[CustomerID] = [o1].[CustomerID]
+LEFT JOIN [Orders] AS [o1] ON [o0].[CustomerID] = [o1].[CustomerID] OR ([o0].[CustomerID] IS NULL AND [o1].[CustomerID] IS NULL)
 ORDER BY [o0].[CustomerID]
 """);
     }
@@ -2887,7 +2881,7 @@ CROSS JOIN [Customers] AS [c0]
             """
 SELECT [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region]
 FROM [Customers] AS [c]
-ORDER BY COALESCE([c].[Region], N'ZZ'), [c].[CustomerID]
+ORDER BY ISNULL([c].[Region], N'ZZ'), [c].[CustomerID]
 """);
     }
 
@@ -2944,7 +2938,33 @@ FROM [Employees] AS [e]
 
         AssertSql(
             """
-SELECT COALESCE([c].[Region], N'no region specified')
+SELECT ISNULL(CAST([c].[Region] AS nvarchar(19)), N'no region specified')
+FROM [Customers] AS [c]
+ORDER BY [c].[CustomerID]
+""");
+    }
+
+    public override async Task Coalesce_Correct_TypeMapping_String_Sum(bool async)
+    {
+        await base.Coalesce_Correct_TypeMapping_String_Sum(async);
+
+        AssertSql(
+            """
+SELECT COALESCE(N'R' + [c].[Region], N'no region specified')
+FROM [Customers] AS [c]
+ORDER BY [c].[CustomerID]
+""");
+    }
+
+    public override async Task Coalesce_Correct_TypeMapping_String_Join(bool async)
+    {
+        await base.Coalesce_Correct_TypeMapping_String_Join(async);
+
+        AssertSql(
+            """
+SELECT COALESCE(CASE
+    WHEN [c].[Region] IS NOT NULL THEN CONCAT_WS(N'|', N'R', [c].[Region])
+END, N'no region specified')
 FROM [Customers] AS [c]
 ORDER BY [c].[CustomerID]
 """);
@@ -3008,7 +3028,7 @@ END
 
         AssertSql(
             """
-SELECT [c].[CustomerID], [c].[CompanyName], COALESCE([c].[Region], N'ZZ') AS [Region]
+SELECT [c].[CustomerID], [c].[CompanyName], ISNULL([c].[Region], N'ZZ') AS [Region]
 FROM [Customers] AS [c]
 """);
     }
@@ -3038,9 +3058,9 @@ SELECT DISTINCT [c1].[CustomerID], [c1].[Address], [c1].[City], [c1].[CompanyNam
 FROM (
     SELECT [c0].[CustomerID], [c0].[Address], [c0].[City], [c0].[CompanyName], [c0].[ContactName], [c0].[ContactTitle], [c0].[Country], [c0].[Fax], [c0].[Phone], [c0].[PostalCode], [c0].[Region]
     FROM (
-        SELECT TOP(@p) [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region], COALESCE([c].[Region], N'ZZ') AS [c]
+        SELECT TOP(@p) [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region], ISNULL([c].[Region], N'ZZ') AS [c]
         FROM [Customers] AS [c]
-        ORDER BY COALESCE([c].[Region], N'ZZ')
+        ORDER BY ISNULL([c].[Region], N'ZZ')
     ) AS [c0]
     ORDER BY [c0].[c]
     OFFSET @p1 ROWS
@@ -3068,9 +3088,9 @@ FROM (
 
 SELECT [c0].[CustomerID], [c0].[CompanyName], COALESCE([c0].[Region], N'ZZ') AS [Region]
 FROM (
-    SELECT TOP(@p) [c].[CustomerID], [c].[CompanyName], [c].[Region], COALESCE([c].[Region], N'ZZ') AS [c]
+    SELECT TOP(@p) [c].[CustomerID], [c].[CompanyName], [c].[Region], ISNULL([c].[Region], N'ZZ') AS [c]
     FROM [Customers] AS [c]
-    ORDER BY COALESCE([c].[Region], N'ZZ')
+    ORDER BY ISNULL([c].[Region], N'ZZ')
 ) AS [c0]
 ORDER BY [c0].[c]
 OFFSET @p1 ROWS
@@ -3088,9 +3108,9 @@ OFFSET @p1 ROWS
 
 SELECT [c0].[CustomerID], [c0].[CompanyName], [c0].[Region]
 FROM (
-    SELECT TOP(@p) [c].[CustomerID], [c].[CompanyName], [c].[Region], COALESCE([c].[Region], N'ZZ') AS [c]
+    SELECT TOP(@p) [c].[CustomerID], [c].[CompanyName], [c].[Region], ISNULL([c].[Region], N'ZZ') AS [c]
     FROM [Customers] AS [c]
-    ORDER BY COALESCE([c].[Region], N'ZZ')
+    ORDER BY ISNULL([c].[Region], N'ZZ')
 ) AS [c0]
 ORDER BY [c0].[c]
 OFFSET @p1 ROWS
@@ -3108,9 +3128,9 @@ OFFSET @p1 ROWS
 
 SELECT [c0].[CustomerID], [c0].[Address], [c0].[City], [c0].[CompanyName], [c0].[ContactName], [c0].[ContactTitle], [c0].[Country], [c0].[Fax], [c0].[Phone], [c0].[PostalCode], [c0].[Region]
 FROM (
-    SELECT TOP(@p) [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region], COALESCE([c].[Region], N'ZZ') AS [c]
+    SELECT TOP(@p) [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region], ISNULL([c].[Region], N'ZZ') AS [c]
     FROM [Customers] AS [c]
-    ORDER BY COALESCE([c].[Region], N'ZZ')
+    ORDER BY ISNULL([c].[Region], N'ZZ')
 ) AS [c0]
 ORDER BY [c0].[c]
 OFFSET @p1 ROWS
@@ -3125,7 +3145,7 @@ OFFSET @p1 ROWS
             """
 SELECT [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region]
 FROM [Customers] AS [c]
-ORDER BY COALESCE([c].[Region], N'ZZ')
+ORDER BY ISNULL([c].[Region], N'ZZ')
 """);
     }
 
@@ -3144,9 +3164,9 @@ WHERE [c].[CustomerID] LIKE @NewLine_contains ESCAPE N'\'
 """);
     }
 
-    public override async Task Concat_string_int(bool async)
+    public override async Task Concat_string_int(bool isAsync)
     {
-        await base.Concat_string_int(async);
+        await base.Concat_string_int(isAsync);
 
         AssertSql(
             """
@@ -3155,9 +3175,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Concat_int_string(bool async)
+    public override async Task Concat_int_string(bool isAsync)
     {
-        await base.Concat_int_string(async);
+        await base.Concat_int_string(isAsync);
 
         AssertSql(
             """
@@ -3166,9 +3186,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Concat_parameter_string_int(bool async)
+    public override async Task Concat_parameter_string_int(bool isAsync)
     {
-        await base.Concat_parameter_string_int(async);
+        await base.Concat_parameter_string_int(isAsync);
 
         AssertSql(
             """
@@ -3179,9 +3199,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Concat_constant_string_int(bool async)
+    public override async Task Concat_constant_string_int(bool isAsync)
     {
-        await base.Concat_constant_string_int(async);
+        await base.Concat_constant_string_int(isAsync);
 
         AssertSql(
             """
@@ -3196,7 +3216,7 @@ FROM [Orders] AS [o]
 
         AssertSql(
             """
-SELECT COALESCE([o].[CustomerID], N'') + N' ' + COALESCE([c].[City], N'')
+SELECT COALESCE([o].[CustomerID], N'') + N' ' + ISNULL([c].[City], N'')
 FROM [Orders] AS [o]
 LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
 """);
@@ -3208,7 +3228,7 @@ LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
 
         AssertSql(
             """
-SELECT COALESCE([c].[City], N'') + N' ' + COALESCE([c].[City], N'')
+SELECT ISNULL([c].[City], N'') + N' ' + ISNULL([c].[City], N'')
 FROM [Orders] AS [o]
 LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
 """);
@@ -3478,6 +3498,18 @@ WHERE [o].[OrderDate] IS NOT NULL
 """);
     }
 
+    public override async Task Select_expression_datetime_add_microsecond(bool async)
+    {
+        await base.Select_expression_datetime_add_microsecond(async);
+
+        AssertSql(
+            """
+SELECT DATEADD(microsecond, CAST(300.0E0 AS int), CAST([o].[OrderDate] AS datetime2)) AS [OrderDate]
+FROM [Orders] AS [o]
+WHERE [o].[OrderDate] IS NOT NULL
+""");
+    }
+
     public override async Task Select_expression_date_add_milliseconds_above_the_range(bool async)
     {
         await base.Select_expression_date_add_milliseconds_above_the_range(async);
@@ -3522,7 +3554,20 @@ WHERE [o].[OrderDate] IS NOT NULL
 
         AssertSql(
             """
-SELECT DATEADD(minute, CAST(CAST([o].[OrderID] % 25 AS float) AS int), '1900-01-01T00:00:00.000') AS [Test]
+SELECT DATEADD(minute, CAST(CAST([o].[OrderID] % 25 AS float) AS int), CAST('1900-01-01T00:00:00.0000000' AS datetime2)) AS [Test]
+FROM [Orders] AS [o]
+WHERE [o].[OrderID] < 10500
+ORDER BY [o].[OrderID]
+""");
+    }
+
+    public override async Task Add_microseconds_on_constant_value(bool async)
+    {
+        await base.Add_microseconds_on_constant_value(async);
+
+        AssertSql(
+            """
+SELECT DATEADD(microsecond, CAST(CAST([o].[OrderID] % 25 AS float) AS int), CAST('1900-01-01T00:00:00.0000000' AS datetime2)) AS [Test]
 FROM [Orders] AS [o]
 WHERE [o].[OrderID] < 10500
 ORDER BY [o].[OrderID]
@@ -4072,9 +4117,9 @@ FROM (
 
         AssertSql(
             """
-SELECT DISTINCT [c].[CustomerID] + COALESCE([c].[City], N'') AS [A]
+SELECT DISTINCT [c].[CustomerID] + ISNULL([c].[City], N'') AS [A]
 FROM [Customers] AS [c]
-WHERE [c].[CustomerID] + COALESCE([c].[City], N'') = N'ALFKIBerlin'
+WHERE [c].[CustomerID] + ISNULL([c].[City], N'') = N'ALFKIBerlin'
 """);
     }
 
@@ -4086,7 +4131,7 @@ WHERE [c].[CustomerID] + COALESCE([c].[City], N'') = N'ALFKIBerlin'
             """
 SELECT [c0].[A]
 FROM (
-    SELECT DISTINCT [c].[CustomerID] + COALESCE([c].[City], N'') AS [A]
+    SELECT DISTINCT [c].[CustomerID] + ISNULL([c].[City], N'') AS [A]
     FROM [Customers] AS [c]
 ) AS [c0]
 ORDER BY [c0].[A]
@@ -4101,9 +4146,9 @@ ORDER BY [c0].[A]
             """
 SELECT COUNT(*)
 FROM (
-    SELECT DISTINCT [c].[CustomerID] + COALESCE([c].[City], N'') AS [A]
+    SELECT DISTINCT [c].[CustomerID] + ISNULL([c].[City], N'') AS [A]
     FROM [Customers] AS [c]
-    WHERE [c].[CustomerID] + COALESCE([c].[City], N'') LIKE N'A%'
+    WHERE [c].[CustomerID] + ISNULL([c].[City], N'') LIKE N'A%'
 ) AS [c0]
 """);
     }
@@ -4114,9 +4159,9 @@ FROM (
 
         AssertSql(
             """
-SELECT [c].[CustomerID] + COALESCE([c].[City], N'') AS [A]
+SELECT [c].[CustomerID] + ISNULL([c].[City], N'') AS [A]
 FROM [Customers] AS [c]
-ORDER BY [c].[CustomerID] + COALESCE([c].[City], N'')
+ORDER BY [c].[CustomerID] + ISNULL([c].[City], N'')
 """);
     }
 
@@ -4192,9 +4237,9 @@ FROM (
 
         AssertSql(
             """
-SELECT DISTINCT [c].[CustomerID] + COALESCE([c].[City], N'') AS [Property]
+SELECT DISTINCT [c].[CustomerID] + ISNULL([c].[City], N'') AS [Property]
 FROM [Customers] AS [c]
-WHERE [c].[CustomerID] + COALESCE([c].[City], N'') = N'ALFKIBerlin'
+WHERE [c].[CustomerID] + ISNULL([c].[City], N'') = N'ALFKIBerlin'
 """);
     }
 
@@ -4206,7 +4251,7 @@ WHERE [c].[CustomerID] + COALESCE([c].[City], N'') = N'ALFKIBerlin'
             """
 SELECT [c0].[Property]
 FROM (
-    SELECT DISTINCT [c].[CustomerID] + COALESCE([c].[City], N'') AS [Property]
+    SELECT DISTINCT [c].[CustomerID] + ISNULL([c].[City], N'') AS [Property]
     FROM [Customers] AS [c]
 ) AS [c0]
 ORDER BY [c0].[Property]
@@ -4221,9 +4266,9 @@ ORDER BY [c0].[Property]
             """
 SELECT COUNT(*)
 FROM (
-    SELECT DISTINCT [c].[CustomerID] + COALESCE([c].[City], N'') AS [Property]
+    SELECT DISTINCT [c].[CustomerID] + ISNULL([c].[City], N'') AS [Property]
     FROM [Customers] AS [c]
-    WHERE [c].[CustomerID] + COALESCE([c].[City], N'') LIKE N'A%'
+    WHERE [c].[CustomerID] + ISNULL([c].[City], N'') LIKE N'A%'
 ) AS [c0]
 """);
     }
@@ -5061,15 +5106,14 @@ SELECT [c].[CustomerID], (
     WHERE [c].[CustomerID] = [o0].[CustomerID]
     ORDER BY [o0].[OrderDate]) AS [A]
 FROM [Customers] AS [c]
-WHERE [c].[CustomerID] LIKE N'A%' AND ((
-    SELECT TOP(1) [o].[OrderID]
-    FROM [Orders] AS [o]
-    WHERE [c].[CustomerID] = [o].[CustomerID]
-    ORDER BY [o].[OrderDate]) <> 0 OR (
-    SELECT TOP(1) [o].[OrderID]
-    FROM [Orders] AS [o]
-    WHERE [c].[CustomerID] = [o].[CustomerID]
-    ORDER BY [o].[OrderDate]) IS NULL)
+WHERE [c].[CustomerID] LIKE N'A%' AND CASE
+    WHEN (
+        SELECT TOP(1) [o].[OrderID]
+        FROM [Orders] AS [o]
+        WHERE [c].[CustomerID] = [o].[CustomerID]
+        ORDER BY [o].[OrderDate]) = 0 THEN CAST(0 AS bit)
+    ELSE CAST(1 AS bit)
+END = CAST(1 AS bit)
 """);
     }
 
@@ -5726,7 +5770,7 @@ FROM (
     WHERE [c].[CustomerID] NOT IN (N'VAFFE', N'DRACD')
 ) AS [c0]
 ORDER BY CHARINDEX(@searchTerm, [c0].[City]) - CASE
-    WHEN @searchTerm = N'' THEN 0
+    WHEN @searchTerm LIKE N'' THEN 0
     ELSE 1
 END, [c0].[City]
 """);
@@ -6419,7 +6463,7 @@ ORDER BY [c].[CustomerID] DESC, [c].[Country]
             """
 SELECT [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region], [e].[EmployeeID], [e].[City], [e].[Country], [e].[FirstName], [e].[ReportsTo], [e].[Title]
 FROM [Customers] AS [c]
-INNER JOIN [Employees] AS [e] ON [c].[City] = [e].[City]
+INNER JOIN [Employees] AS [e] ON [c].[City] = [e].[City] OR ([c].[City] IS NULL AND [e].[City] IS NULL)
 ORDER BY [c].[CustomerID], [e].[EmployeeID]
 """);
     }
@@ -7170,19 +7214,12 @@ WHERE (
 @ids1='10248'
 @ids2='10249'
 
-SELECT [o].[Quantity] AS [Key], (
-    SELECT MAX([o1].[OrderDate])
-    FROM [Order Details] AS [o0]
-    INNER JOIN [Orders] AS [o1] ON [o0].[OrderID] = [o1].[OrderID]
-    WHERE [o0].[OrderID] IN (@ids1, @ids2) AND [o].[Quantity] = [o0].[Quantity]) AS [MaxTimestamp]
+SELECT [o].[Quantity] AS [Key], MAX([o0].[OrderDate]) AS [MaxTimestamp]
 FROM [Order Details] AS [o]
+INNER JOIN [Orders] AS [o0] ON [o].[OrderID] = [o0].[OrderID]
 WHERE [o].[OrderID] IN (@ids1, @ids2)
 GROUP BY [o].[Quantity]
-ORDER BY (
-    SELECT MAX([o1].[OrderDate])
-    FROM [Order Details] AS [o0]
-    INNER JOIN [Orders] AS [o1] ON [o0].[OrderID] = [o1].[OrderID]
-    WHERE [o0].[OrderID] IN (@ids1, @ids2) AND [o].[Quantity] = [o0].[Quantity])
+ORDER BY MAX([o0].[OrderDate])
 """);
     }
 

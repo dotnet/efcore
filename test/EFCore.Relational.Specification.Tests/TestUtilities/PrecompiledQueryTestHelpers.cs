@@ -11,7 +11,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Editing;
 using Microsoft.EntityFrameworkCore.Design.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
+using Microsoft.EntityFrameworkCore.Scaffolding;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace Microsoft.EntityFrameworkCore.TestUtilities;
@@ -31,7 +33,8 @@ public abstract class PrecompiledQueryTestHelpers
         Action<List<PrecompiledQueryCodeGenerator.QueryPrecompilationError>>? errorAsserter,
         ITestOutputHelper testOutputHelper,
         bool alwaysPrintGeneratedSources,
-        string callerName)
+        string callerName,
+        Action<IReadOnlyDictionary<MemberInfo, QualifiedName>>? compiledModelAccessorsAsserter = null)
     {
         var source = $$"""
 public static class TestContainer
@@ -44,7 +47,7 @@ public static class TestContainer
 """;
         return FullSourceTest(
             source, dbContextOptions, dbContextType, interceptorCodeAsserter, errorAsserter, testOutputHelper, alwaysPrintGeneratedSources,
-            callerName);
+            callerName, compiledModelAccessorsAsserter);
     }
 
     public async Task FullSourceTest(
@@ -55,7 +58,8 @@ public static class TestContainer
         Action<List<PrecompiledQueryCodeGenerator.QueryPrecompilationError>>? errorAsserter,
         ITestOutputHelper testOutputHelper,
         bool alwaysPrintGeneratedSources,
-        string callerName)
+        string callerName,
+        Action<IReadOnlyDictionary<MemberInfo, QualifiedName>>? compiledModelAccessorsAsserter = null)
     {
         // The overall end-to-end testing for precompiled queries is as follows:
         // 1. Compile the user code, produce an assembly from it and load it. We need to do this since precompiled query generation requires
@@ -95,7 +99,8 @@ using static Microsoft.EntityFrameworkCore.Query.PrecompiledQueryRelationalTestB
             _metadataReferences,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
-        IReadOnlyList<ScaffoldedFile>? generatedFiles = null;
+        IReadOnlyList<ScaffoldedFile> generatedFiles = [];
+        IReadOnlyCollection<ScaffoldedFile> compiledModelFiles = [];
 
         try
         {
@@ -111,11 +116,31 @@ using static Microsoft.EntityFrameworkCore.Query.PrecompiledQueryRelationalTestB
 
                 await using var dbContext = (DbContext)Activator.CreateInstance(dbContextType, args: [dbContextOptions])!;
 
+                IReadOnlyDictionary<MemberInfo, QualifiedName> memberAccessReplacements = new Dictionary<MemberInfo, QualifiedName>();
+                var generatedFileNames = new HashSet<string>();
+                if (compiledModelAccessorsAsserter is not null)
+                {
+                    var designModel = dbContext.GetService<IDesignTimeModel>().Model;
+                    var options = new CompiledModelCodeGenerationOptions
+                    {
+                        ContextType = dbContextType,
+                        ModelNamespace = "TestCompiledModels",
+                        ProviderName = dbContext.GetService<IDatabaseProvider>().Name,
+                        ForNativeAot = true,
+                        GeneratedFileNames = generatedFileNames
+                    };
+                    var designServices = new DesignTimeServicesBuilder(assembly, assembly, new OperationReporter(null), []).Build(dbContext);
+                    compiledModelFiles = designServices.GetRequiredService<ICompiledModelCodeGeneratorSelector>()
+                        .Select(options).GenerateModel(designModel, options);
+                    memberAccessReplacements = ((IRuntimeModel)designModel).GetUnsafeAccessors();
+                    compiledModelAccessorsAsserter(memberAccessReplacements);
+                }
+
                 // Perform precompilation
                 var precompilationErrors = new List<PrecompiledQueryCodeGenerator.QueryPrecompilationError>();
                 generatedFiles = precompiledQueryCodeGenerator.GeneratePrecompiledQueries(
-                    compilation, syntaxGenerator, dbContext, memberAccessReplacements: new Dictionary<MemberInfo, QualifiedName>(),
-                    precompilationErrors, new HashSet<string>(), additionalAssembly: assembly);
+                    compilation, syntaxGenerator, dbContext, memberAccessReplacements,
+                    precompilationErrors, generatedFileNames, assembly: assembly);
 
                 if (errorAsserter is null)
                 {
@@ -127,7 +152,14 @@ using static Microsoft.EntityFrameworkCore.Query.PrecompiledQueryRelationalTestB
                 else
                 {
                     errorAsserter(precompilationErrors);
-                    return;
+
+                    // Carry on to compile what was generated: a query that failed to precompile must not leave the queries that
+                    // succeeded in a file that does not compile. A file in which every query failed is not generated at all, so
+                    // when every located query failed there is nothing to compile.
+                    if (generatedFiles.Count == 0)
+                    {
+                        return;
+                    }
                 }
 
                 interceptorCodeAsserter?.Invoke(generatedFiles.Single().Code);
@@ -138,8 +170,21 @@ using static Microsoft.EntityFrameworkCore.Query.PrecompiledQueryRelationalTestB
             }
 
             // We now have the code-generated interceptors; add them to the compilation and re-emit.
-            compilation = compilation.AddSyntaxTrees(
-                generatedFiles.Select(f => CSharpSyntaxTree.ParseText(f.Code, parseOptions, f.Path)));
+            var generatedSyntaxTrees = generatedFiles.Concat(compiledModelFiles)
+                .Select(f => CSharpSyntaxTree.ParseText(f.Code, parseOptions, f.Path)).ToList();
+            compilation = compilation.AddSyntaxTrees(generatedSyntaxTrees);
+
+            // The generated code ends up in the user's project, so its nullable annotations must not produce warnings there (#37996).
+            var generatedCodeWarnings = compilation.GetDiagnostics()
+                .Where(d => d.Id == "CS8669"
+                    && d.Location.SourceTree is { } tree
+                    && generatedSyntaxTrees.Contains(tree))
+                .ToList();
+            if (generatedCodeWarnings.Count > 0)
+            {
+                Assert.Fail(
+                    "Generated code produced warnings:" + Environment.NewLine + string.Join(Environment.NewLine, generatedCodeWarnings));
+            }
 
             // We have the final compilation, including the interceptors. Emit and load it, and then invoke its entry point, which contains
             // the original test code with the EF LINQ query, etc.
@@ -171,14 +216,11 @@ using static Microsoft.EntityFrameworkCore.Query.PrecompiledQueryRelationalTestB
 
         void PrintGeneratedSources()
         {
-            if (generatedFiles is not null)
+            foreach (var generatedFile in generatedFiles.Concat(compiledModelFiles))
             {
-                foreach (var generatedFile in generatedFiles)
-                {
-                    testOutputHelper.WriteLine($"Generated file {generatedFile.Path}: ");
-                    testOutputHelper.WriteLine("");
-                    testOutputHelper.WriteLine(generatedFile.Code);
-                }
+                testOutputHelper.WriteLine($"Generated file {generatedFile.Path}: ");
+                testOutputHelper.WriteLine("");
+                testOutputHelper.WriteLine(generatedFile.Code);
             }
         }
 

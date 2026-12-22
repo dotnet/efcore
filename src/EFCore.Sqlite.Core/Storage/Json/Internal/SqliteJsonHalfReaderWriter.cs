@@ -38,7 +38,7 @@ public sealed class SqliteJsonHalfReaderWriter : JsonValueReaderWriter<Half>
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override Half FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override Half FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => (Half)manager.CurrentReader.GetSingle();
 
     /// <summary>
@@ -47,7 +47,7 @@ public sealed class SqliteJsonHalfReaderWriter : JsonValueReaderWriter<Half>
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void ToJsonTyped(Utf8JsonWriter writer, Half value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, Half value, DbContext? context = null)
         => writer.WriteNumberValue((float)value);
 
     /// <inheritdoc />

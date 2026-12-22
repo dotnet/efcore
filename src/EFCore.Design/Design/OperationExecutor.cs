@@ -23,6 +23,7 @@ public class OperationExecutor : MarshalByRefObject
     private readonly string? _rootNamespace;
     private readonly string? _language;
     private readonly bool _nullable;
+    private readonly string? _targetFramework;
     private readonly string[]? _designArgs;
     private readonly OperationReporter _reporter;
 
@@ -42,6 +43,7 @@ public class OperationExecutor : MarshalByRefObject
     ///     <para><c>rootNamespace</c>--The target project's root namespace.</para>
     ///     <para><c>language</c>--The programming language to be used to generate classes.</para>
     ///     <para><c>nullable</c>--A value indicating whether nullable reference types are enabled.</para>
+    ///     <para><c>targetFramework</c>--The target framework of the project.</para>
     ///     <para><c>remainingArguments</c>--Extra arguments passed into the operation.</para>
     /// </remarks>
     /// <param name="reportHandler">The <see cref="IOperationReportHandler" />.</param>
@@ -59,6 +61,7 @@ public class OperationExecutor : MarshalByRefObject
         _rootNamespace = (string?)args["rootNamespace"];
         _language = (string?)args["language"];
         _nullable = (bool)(args["nullable"] ?? false);
+        _targetFramework = args.Contains("targetFramework") ? (string?)args["targetFramework"] : null;
         _designArgs = (string[]?)args["remainingArguments"];
 
         var toolsVersion = (string?)args["toolsVersion"];
@@ -127,7 +130,8 @@ public class OperationExecutor : MarshalByRefObject
                 _rootNamespace,
                 _language,
                 _nullable,
-                _designArgs);
+                _designArgs,
+                _targetFramework);
 
     /// <summary>
     ///     Exposes the underlying operations for testing.
@@ -436,6 +440,10 @@ public class OperationExecutor : MarshalByRefObject
         ///         <see cref="O:Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions.AddDbContext" /> or
         ///         <see cref="DbContext.OnConfiguring" />.
         ///     </para>
+        ///     <para>
+        ///         <c>outputDir</c>--An additional directory, relative to the project directory, in which to look for the migration
+        ///         files. Optional.
+        ///     </para>
         /// </remarks>
         /// <param name="executor">The operation executor.</param>
         /// <param name="resultHandler">The <see cref="IOperationResultHandler" />.</param>
@@ -454,14 +462,21 @@ public class OperationExecutor : MarshalByRefObject
             var offline = (bool?)args["offline"];
             var dryRun = (bool?)args["dryRun"]!;
             var connectionString = (string?)args["connectionString"];
+            var outputDir = args.Contains("outputDir") ? (string?)args["outputDir"] : null;
 
-            Execute(() => executor.RemoveMigrationImpl(contextType, force, offline == true, dryRun == true, connectionString));
+            Execute(() => executor.RemoveMigrationImpl(contextType, force, offline == true, dryRun == true, connectionString, outputDir));
         }
     }
 
-    private IDictionary RemoveMigrationImpl(string? contextType, bool force, bool offline, bool dryRun, string? connectionString)
+    private IDictionary RemoveMigrationImpl(
+        string? contextType,
+        bool force,
+        bool offline,
+        bool dryRun,
+        string? connectionString,
+        string? outputDir)
     {
-        var files = MigrationsOperations.RemoveMigration(contextType, force, offline, dryRun, connectionString);
+        var files = MigrationsOperations.RemoveMigration(contextType, force, offline, dryRun, connectionString, outputDir);
 
         return new Hashtable
         {
@@ -590,6 +605,9 @@ public class OperationExecutor : MarshalByRefObject
         ///     <para><c>suffix</c>--The suffix to add to all the generated files.</para>
         ///     <para><c>scaffoldModel</c>--Whether to generate a compiled model from the DbContext.</para>
         ///     <para><c>precompileQueries</c>--Whether to generate code for precompiled queries.</para>
+        ///     <para><c>nativeAot</c>--Whether to generate code for NativeAOT.</para>
+        ///     <para><c>langVersion</c>--The C# language version to use when generating code.</para>
+        ///     <para><c>fullyQualifyTypes</c>--Whether to write every type name in the compiled model fully qualified.</para>
         /// </remarks>
         /// <param name="executor">The operation executor.</param>
         /// <param name="resultHandler">The <see cref="IOperationResultHandler" />.</param>
@@ -610,6 +628,10 @@ public class OperationExecutor : MarshalByRefObject
             var scaffoldModel = (bool)(args["scaffoldModel"] ?? true);
             var precompileQueries = (bool)(args["precompileQueries"] ?? false);
             var nativeAot = (bool)(args["nativeAot"] ?? false);
+            var langVersion = args.Contains("langVersion")
+                ? (string?)args["langVersion"]
+                : null;
+            var fullyQualifyTypes = (bool)(args["fullyQualifyTypes"] ?? false);
 
             Execute(() => executor.OptimizeContextImpl(
                 outputDir,
@@ -618,7 +640,9 @@ public class OperationExecutor : MarshalByRefObject
                 suffix,
                 scaffoldModel,
                 precompileQueries,
-                nativeAot));
+                nativeAot,
+                langVersion,
+                fullyQualifyTypes));
         }
     }
 
@@ -629,8 +653,11 @@ public class OperationExecutor : MarshalByRefObject
         string? suffix,
         bool scaffoldModel,
         bool precompileQueries,
-        bool nativeAot)
-        => ContextOperations.Optimize(outputDir, modelNamespace, contextType, suffix, scaffoldModel, precompileQueries, nativeAot);
+        bool nativeAot,
+        string? langVersion,
+        bool fullyQualifyTypes)
+        => ContextOperations.Optimize(
+            outputDir, modelNamespace, contextType, suffix, scaffoldModel, precompileQueries, nativeAot, langVersion, fullyQualifyTypes);
 
     /// <summary>
     ///     Represents an operation to scaffold a <see cref="DbContext" /> and entity types for a database.

@@ -165,8 +165,8 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding.Internal
         }
         else
         {
-            var needsNullable = Options.UseNullableReferenceTypes && !(navigation.ForeignKey.IsRequired && navigation.IsOnDependent);
-            var needsInitializer = Options.UseNullableReferenceTypes && navigation.ForeignKey.IsRequired && navigation.IsOnDependent;
+            var needsNullable = Options.UseNullableReferenceTypes && !(navigation.ForeignKey.IsEffectivelyRequired() && navigation.IsOnDependent);
+            var needsInitializer = Options.UseNullableReferenceTypes && navigation.ForeignKey.IsEffectivelyRequired() && navigation.IsOnDependent;
 
             this.Write("    public virtual ");
             this.Write(this.ToStringHelper.ToStringWithCulture(targetType));

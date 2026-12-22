@@ -1,8 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Design.Internal;
@@ -29,6 +31,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
     private const string ModelBuilderSuffix = "ModelBuilder";
     private const string EntityTypeSuffix = "EntityType";
     private const string UnsafeAccessorsSuffix = "UnsafeAccessors";
+    private const string ModelIdPlaceholder = "<ModelId>";
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -74,6 +77,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         var memberAccessReplacements = new Dictionary<MemberInfo, QualifiedName>();
         if (options.ForNativeAot)
         {
+            model.RemoveRuntimeAnnotation(CoreAnnotationNames.UnsafeAccessors);
+
             var unsafeAccessorClassNames = new BidirectionalDictionary<Type, string>();
             var unsafeAccessorTypes = new Dictionary<Type, HashSet<MemberInfo>>();
             foreach (var entityType in model.GetEntityTypes())
@@ -93,6 +98,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 }
             }
 
+            var useSafeKeyword = MemorySafetyRules.UseSafeKeyword(options.LangVersion);
             foreach (var unsafeAccessorPair in unsafeAccessorTypes)
             {
                 var (unsafeAccessorType, members) = unsafeAccessorPair;
@@ -102,7 +108,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                     options.ModelNamespace,
                     unsafeAccessorClassNames[unsafeAccessorType],
                     memberAccessReplacements,
-                    nullable);
+                    nullable,
+                    useSafeKeyword);
 
                 var entityTypeFileName = UniquifyFileName(unsafeAccessorClassNames[unsafeAccessorType], options);
                 scaffoldedFiles.Add(new ScaffoldedFile(entityTypeFileName, generatedCode));
@@ -117,7 +124,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         var modelBuilderCode = CreateModelBuilder(
             model, options.ModelNamespace, options.ContextType, configurationClassNames, nullable, options.ForNativeAot);
         var modelBuilderFileName = UniquifyFileName(options.ContextType.ShortDisplayName() + ModelBuilderSuffix, options);
-        scaffoldedFiles.Add(new ScaffoldedFile(modelBuilderFileName, modelBuilderCode));
+        var modelBuilderFile = new ScaffoldedFile(modelBuilderFileName, modelBuilderCode);
+        scaffoldedFiles.Add(modelBuilderFile);
 
         foreach (var entityType in model.GetEntityTypesInHierarchicalOrder())
         {
@@ -128,7 +136,32 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             scaffoldedFiles.Add(new ScaffoldedFile(entityTypeFileName, generatedCode));
         }
 
+        var modelBuilder = modelBuilderFile.Code;
+        var modelIdIndex = modelBuilder.IndexOf(ModelIdPlaceholder, StringComparison.Ordinal);
+        modelBuilderFile.Code = modelBuilder[..modelIdIndex]
+            + _code.Literal(CreateModelId(scaffoldedFiles))
+            + modelBuilder[(modelIdIndex + ModelIdPlaceholder.Length)..];
+
         return scaffoldedFiles;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected virtual Guid CreateModelId(IReadOnlyCollection<ScaffoldedFile> files)
+    {
+        // The model ID only needs to differ between models, so derive it from the generated code to keep the output stable.
+        // Line endings are normalized so the ID is the same on every OS.
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var file in files)
+        {
+            hash.AppendData(Encoding.UTF8.GetBytes(file.Path + "\0" + file.Code.ReplaceLineEndings("\n") + "\0"));
+        }
+
+        return new Guid(hash.GetHashAndReset().AsSpan(0, 16));
     }
 
     private string UniquifyFileName(string name, CompiledModelCodeGenerationOptions options)
@@ -184,8 +217,9 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         AddNamespace(contextType, namespaces);
 
         mainBuilder
-            .Append("[assembly: DbContextModel(typeof(").Append(_code.Reference(contextType))
-            .Append("), typeof(").Append(GetModelClassName(contextType)).Append(")");
+            .Append("[assembly: ").Append(AttributeName(typeof(DbContextModelAttribute))).Append("(typeof(")
+            .Append(_code.Reference(contextType))
+            .Append("), typeof(").Append(GetModelClassReference(contextType, @namespace)).Append(")");
 
         if (providerName != null)
         {
@@ -200,6 +234,25 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
     private string GetModelClassName(Type contextType)
         => _code.Identifier(contextType.ShortDisplayName()) + ModelSuffix;
+
+    private string GetModelClassReference(Type contextType, string modelNamespace)
+        => CSharpCodeGenerationOptions.Current?.FullyQualifyTypes == true
+            ? "global::" + (string.IsNullOrEmpty(modelNamespace) ? "" : _code.Namespace(modelNamespace) + ".") + GetModelClassName(contextType)
+            : GetModelClassName(contextType);
+
+    private string BindingFlagsLiteral(bool isPublic, bool isStatic)
+    {
+        var bindingFlags = _code.Reference(typeof(BindingFlags));
+        return $"{bindingFlags}.{(isPublic ? nameof(BindingFlags.Public) : nameof(BindingFlags.NonPublic))}"
+            + $" | {bindingFlags}.{(isStatic ? nameof(BindingFlags.Static) : nameof(BindingFlags.Instance))}"
+            + $" | {bindingFlags}.{nameof(BindingFlags.DeclaredOnly)}";
+    }
+
+    private string AttributeName(Type attributeType)
+    {
+        var name = _code.Reference(attributeType);
+        return name.EndsWith(nameof(Attribute), StringComparison.Ordinal) ? name[..^nameof(Attribute).Length] : name;
+    }
 
     private static string GetAccessibilityModifier(Type type)
         => IsPubliclyAccessible(type) ? "public" : "internal";
@@ -225,7 +278,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         string @namespace,
         string className,
         Dictionary<MemberInfo, QualifiedName> memberAccessReplacements,
-        bool nullable)
+        bool nullable,
+        bool useSafeKeyword)
     {
         var mainBuilder = new IndentedStringBuilder();
         var namespaces = new SortedSet<string>(new NamespaceComparer());
@@ -336,7 +390,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         {
             foreach (var member in members)
             {
-                GeneratePrivateAccessor(member, parameters);
+                GeneratePrivateAccessor(member, parameters, useSafeKeyword);
             }
 
             var methods = methodBuilder.ToString();
@@ -373,12 +427,13 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
         var className = GetModelClassName(contextType);
         mainBuilder
-            .Append("[DbContext(typeof(").Append(_code.Reference(contextType)).AppendLine("))]")
-            .Append("public partial class ").Append(className).AppendLine(" : " + nameof(RuntimeModel))
+            .Append("[").Append(AttributeName(typeof(DbContextAttribute))).Append("(typeof(").Append(_code.Reference(contextType))
+            .AppendLine("))]")
+            .Append("public partial class ").Append(className).Append(" : ").AppendLine(_code.Reference(typeof(RuntimeModel)))
             .AppendLine("{")
             .AppendLine("    private static readonly bool _useOldBehavior31751 =")
-            .AppendLine(
-                @"        System.AppContext.TryGetSwitch(""Microsoft.EntityFrameworkCore.Issue31751"", out var enabled31751) && enabled31751;")
+            .Append("        ").Append(_code.Reference(typeof(AppContext), fullName: true))
+            .AppendLine(@".TryGetSwitch(""Microsoft.EntityFrameworkCore.Issue31751"", out var enabled31751) && enabled31751;")
             .AppendLine();
 
         using (mainBuilder.Indent())
@@ -398,7 +453,9 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
     }
     else
     {
-        var thread = new System.Threading.Thread(RunInitialization, 10 * 1024 * 1024);
+        var thread = new "
+                    + _code.Reference(typeof(Thread), fullName: true)
+                    + @"(RunInitialization, 10 * 1024 * 1024);
         thread.Start();
         thread.Join();
 
@@ -415,7 +472,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .AppendLine("}")
                 .AppendLine()
                 .Append("private static ").Append(className).AppendLine(" _instance;")
-                .AppendLine("public static IModel Instance => _instance;")
+                .Append("public static ").Append(_code.Reference(typeof(IModel))).AppendLine(" Instance => _instance;")
                 .AppendLine()
                 .AppendLine("partial void Initialize();")
                 .AppendLine()
@@ -463,7 +520,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .Append(": base(skipDetectChanges: ")
                 .Append(_code.Literal(((IRuntimeModel)model).SkipDetectChanges))
                 .Append(", modelId: ")
-                .Append(_code.Literal(model.ModelId))
+                .Append(ModelIdPlaceholder)
                 .Append(", entityTypeCount: ")
                 .Append(_code.Literal(model.GetEntityTypes().Count()));
 
@@ -481,6 +538,20 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .AppendLine("{")
                 .AppendLine("}")
                 .AppendLine();
+
+            foreach (var readerWriterType in model.GetTypeMappingConfigurations()
+                         .Select(c => c.GetJsonValueReaderWriterType())
+                         .OfType<Type>()
+                         .Distinct())
+            {
+                AddNamespace(typeof(DynamicDependencyAttribute), namespaces);
+                AddNamespace(readerWriterType, namespaces);
+                mainBuilder
+                    .Append("[DynamicDependency(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | ")
+                    .Append("DynamicallyAccessedMemberTypes.PublicProperties, ")
+                    .Append(_code.Literal(readerWriterType))
+                    .AppendLine(")]");
+            }
 
             mainBuilder
                 .AppendLine("partial void Initialize()")
@@ -695,6 +766,14 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .Append("()");
         }
 
+        if (typeConfiguration.GetJsonValueReaderWriterType() is { } jsonValueReaderWriterType)
+        {
+            AddNamespace(jsonValueReaderWriterType, parameters.Namespaces);
+            mainBuilder.AppendLine(",")
+                .Append("jsonValueReaderWriterType: ")
+                .Append(_code.Literal(jsonValueReaderWriterType));
+        }
+
         mainBuilder
             .AppendLine(");")
             .DecrementIndent();
@@ -732,7 +811,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         AddNamespace(typeof(EntityFrameworkInternalAttribute), namespaces);
         var className = entityClassNames[entityType];
         mainBuilder
-            .AppendLine("[EntityFrameworkInternal]")
+            .Append("[").Append(AttributeName(typeof(EntityFrameworkInternalAttribute))).AppendLine("]")
             .Append(GetAccessibilityModifier(entityType.ClrType)).Append(" partial class ").AppendLine(className)
             .AppendLine("{");
         using (mainBuilder.Indent())
@@ -792,8 +871,9 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         bool nativeAot)
     {
         mainBuilder
-            .Append("public static RuntimeEntityType Create")
-            .Append("(RuntimeModel model, RuntimeEntityType");
+            .Append("public static ").Append(_code.Reference(typeof(RuntimeEntityType))).Append(" Create")
+            .Append("(").Append(_code.Reference(typeof(RuntimeModel))).Append(" model, ")
+            .Append(_code.Reference(typeof(RuntimeEntityType)));
 
         if (nullable)
         {
@@ -930,7 +1010,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         if (indexerPropertyInfo != null)
         {
             mainBuilder.AppendLine(",")
-                .Append("indexerPropertyInfo: RuntimeEntityType.FindIndexerProperty(")
+                .Append("indexerPropertyInfo: ").Append(_code.Reference(typeof(RuntimeEntityType))).Append(".FindIndexerProperty(")
                 .Append(_code.Literal(entityType.ClrType))
                 .Append(')');
         }
@@ -1058,7 +1138,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             var discriminatorConverter = entityType.FindDiscriminatorProperty()?.FindTypeMapping()?.Converter;
             if (discriminatorConverter != null)
             {
-                var providerValue = discriminatorConverter.ConvertToProvider(discriminatorValue);
+                var providerValue = discriminatorConverter.ConvertToProvider(discriminatorValue, null);
                 if (providerValue != null)
                 {
                     AddNamespace(providerValue.GetType(), parameters.Namespaces);
@@ -1321,7 +1401,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             && converter != null)
         {
             mainBuilder.Append(variableName).Append(".SetSentinelFromProviderValue(")
-                .Append(_code.UnknownLiteral(converter?.ConvertToProvider(sentinel) ?? sentinel))
+                .Append(_code.UnknownLiteral(converter?.ConvertToProvider(sentinel, null) ?? sentinel))
                 .AppendLine(");");
         }
 
@@ -1464,7 +1544,9 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             if (!valueComparerElementType.IsNullableValueType())
             {
                 AddNamespace(typeof(NullableValueComparer<>), parameters.Namespaces);
-                valueComparerString = $"new NullableValueComparer<{_code.Reference(valueComparerType)}>({valueComparerString})";
+                valueComparerString =
+                    $"new {CSharpRuntimeAnnotationCodeGenerator.GenericTypeName(_code, typeof(NullableValueComparer<>))}"
+                    + $"<{_code.Reference(valueComparerElementType)}>({valueComparerString})";
             }
         }
 
@@ -1785,7 +1867,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 }
             }
 
-            property.AddRuntimeAnnotation(CoreAnnotationNames.UnsafeAccessors, accessors.Take(i).ToArray());
+            property.SetRuntimeAnnotation(CoreAnnotationNames.UnsafeAccessors, accessors.Take(i).ToArray());
         }
 
         return memberAccessReplacements;
@@ -1842,6 +1924,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
         var methodName = LinqToCSharpSyntaxTranslator.GetUnsafeAccessorName(member);
 
+        QualifiedName qualifiedName;
         var declaringType = member.DeclaringType!;
         if (declaringType.IsGenericType
             && !declaringType.IsGenericTypeDefinition)
@@ -1857,9 +1940,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 unsafeAccessorClassNames[declaringType] = className;
             }
 
-            var qualifiedName = new QualifiedName($"{className}<{genericArguments}>.{methodName}", @namespace);
-            memberAccessReplacements.Add(member, qualifiedName);
-            member = declaringType.GetMemberWithSameMetadataDefinitionAs(member);
+            qualifiedName = new QualifiedName($"{className}<{genericArguments}>.{methodName}", @namespace);
         }
         else
         {
@@ -1870,23 +1951,26 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 unsafeAccessorClassNames[declaringType] = className;
             }
 
-            var qualifiedName = new QualifiedName(className + "." + methodName, @namespace);
-            memberAccessReplacements.Add(member, qualifiedName);
+            qualifiedName = new QualifiedName(className + "." + methodName, @namespace);
         }
 
-        unsafeAccessorTypes.GetOrAddNew(declaringType).Add(member);
+        memberAccessReplacements.Add(member, qualifiedName);
+        unsafeAccessorTypes.GetOrAddNew(declaringType).Add(
+            declaringType == member.DeclaringType ? member : declaringType.GetMemberWithSameMetadataDefinitionAs(member));
 
-        return null;
+        return qualifiedName;
     }
 
     private void GeneratePrivateAccessor(
         MemberInfo member,
-        CSharpRuntimeAnnotationCodeGeneratorParameters parameters)
+        CSharpRuntimeAnnotationCodeGeneratorParameters parameters,
+        bool useSafeKeyword)
     {
         var methodName = LinqToCSharpSyntaxTranslator.GetUnsafeAccessorName(member);
         var declaringType = member.DeclaringType!;
         AddNamespace(declaringType, parameters.Namespaces);
         AddNamespace(typeof(UnsafeAccessorAttribute), parameters.Namespaces);
+
         switch (member)
         {
             case FieldInfo field:
@@ -1895,8 +1979,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
                 parameters.MainBuilder
                     .AppendLine()
-                    .AppendLine($"[UnsafeAccessor(UnsafeAccessorKind.Field, Name = \"{field.Name}\")]")
-                    .Append($"public static extern ref {_code.Reference(field.FieldType)} {methodName}(")
+                    .AppendLine($"[{AttributeName(typeof(UnsafeAccessorAttribute))}({_code.Literal(UnsafeAccessorKind.Field)}, Name = \"{field.Name}\")]")
+                    .Append($"public static extern {(useSafeKeyword ? "safe " : string.Empty)}ref {_code.Reference(field.FieldType)} {methodName}(")
                     .AppendLine($"{_code.Reference(declaringType)} @this);");
                 break;
             }
@@ -1914,8 +1998,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
                 parameters.MainBuilder
                     .AppendLine()
-                    .AppendLine($"[UnsafeAccessor(UnsafeAccessorKind.Method, Name = \"{methodInfo.Name}\")]")
-                    .Append($"public static extern {returnType} {methodName}(")
+                    .AppendLine($"[{AttributeName(typeof(UnsafeAccessorAttribute))}({_code.Literal(UnsafeAccessorKind.Method)}, Name = \"{methodInfo.Name}\")]")
+                    .Append($"public static extern {(useSafeKeyword ? "safe " : string.Empty)}{returnType} {methodName}(")
                     .Append($"{_code.Reference(declaringType)} @this");
 
                 if (methodInfo.GetParameters().Length > 0)
@@ -1938,10 +2022,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
     private static Type? GetValueConverterType(IProperty property)
     {
         var annotation = property.FindAnnotation(CoreAnnotationNames.ValueConverterType);
-        return annotation != null
-            ? (Type?)annotation.Value
-            : ((Property)property).GetConversion(throwOnProviderClrTypeConflict: false, throwOnValueConverterConflict: false)
-            .ValueConverterType;
+        return annotation != null ? (Type?)annotation.Value : ((Property)property).GetConversion(throwOnProviderClrTypeConflict: false, throwOnValueConverterConflict: false) .ValueConverterType;
     }
 
     private void GeneratePropertyBaseParameters(
@@ -1979,9 +2060,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                     .Append(".GetProperty(")
                     .Append(_code.Literal(propertyInfo.Name))
                     .Append(", ")
-                    .Append(propertyInfo.GetAccessors().Length != 0 ? "BindingFlags.Public" : "BindingFlags.NonPublic")
-                    .Append(propertyInfo.IsStatic() ? " | BindingFlags.Static" : " | BindingFlags.Instance")
-                    .Append(" | BindingFlags.DeclaredOnly)");
+                    .Append(BindingFlagsLiteral(propertyInfo.GetAccessors().Length != 0, propertyInfo.IsStatic()))
+                    .Append(")");
             }
         }
 
@@ -1996,9 +2076,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .Append(".GetField(")
                 .Append(_code.Literal(fieldInfo.Name))
                 .Append(", ")
-                .Append(fieldInfo.IsPublic ? "BindingFlags.Public" : "BindingFlags.NonPublic")
-                .Append(fieldInfo.IsStatic ? " | BindingFlags.Static" : " | BindingFlags.Instance")
-                .Append(" | BindingFlags.DeclaredOnly)");
+                .Append(BindingFlagsLiteral(fieldInfo.IsPublic, fieldInfo.IsStatic))
+                .Append(")");
         }
 
         var propertyAccessMode = property.GetPropertyAccessMode();
@@ -2297,8 +2376,9 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         {
             var declaringTypeVariable = "declaringType";
             mainBuilder
-                .Append("public static RuntimeComplexProperty Create(")
-                .Append(complexProperty.DeclaringType is IEntityType ? "RuntimeEntityType " : "RuntimeComplexType ")
+                .Append("public static ").Append(_code.Reference(typeof(RuntimeComplexProperty))).Append(" Create(")
+                .Append(_code.Reference(complexProperty.DeclaringType is IEntityType ? typeof(RuntimeEntityType) : typeof(RuntimeComplexType)))
+                .Append(" ")
                 .Append(declaringTypeVariable)
                 .AppendLine(")")
                 .AppendLine("{");
@@ -2373,7 +2453,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 if (indexerPropertyInfo != null)
                 {
                     mainBuilder.AppendLine(",")
-                        .Append("indexerPropertyInfo: RuntimeEntityType.FindIndexerProperty(")
+                        .Append("indexerPropertyInfo: ").Append(_code.Reference(typeof(RuntimeEntityType))).Append(".FindIndexerProperty(")
                         .Append(_code.Literal(complexType.ClrType))
                         .Append(")");
                 }
@@ -2433,7 +2513,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                     var discriminatorConverter = complexType.FindDiscriminatorProperty()?.FindTypeMapping()?.Converter;
                     if (discriminatorConverter != null)
                     {
-                        var providerValue = discriminatorConverter.ConvertToProvider(discriminatorValue);
+                        var providerValue = discriminatorConverter.ConvertToProvider(discriminatorValue, null);
                         if (providerValue != null)
                         {
                             AddNamespace(providerValue.GetType(), parameters.Namespaces);
@@ -2466,6 +2546,15 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                         .Append("(")
                         .Append(complexTypeVariable)
                         .AppendLine(");");
+                }
+
+                // Complex collection elements are tracked by their own entries, so their complex types need their own factories and counts,
+                // which aren't created at runtime when the entity type ones are preset
+                if (parameters.ForNativeAot
+                    && complexProperty.IsCollection)
+                {
+                    GenerateMemberReferences(complexType, complexTypeParameters, false);
+                    CreateSnapshotFactories((IRuntimeComplexType)complexType, complexTypeParameters, memberAccessReplacements);
                 }
 
                 CreateAnnotations(complexType, _annotationCodeGenerator.Generate, complexTypeParameters);
@@ -2523,9 +2612,10 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         const string declaringEntityType = "declaringEntityType";
         const string principalEntityType = "principalEntityType";
         mainBuilder.AppendLine()
-            .Append("public static RuntimeForeignKey CreateForeignKey").Append(foreignKeyNumber.ToString())
-            .Append("(RuntimeEntityType ").Append(declaringEntityType)
-            .Append(", RuntimeEntityType ").Append(principalEntityType).AppendLine(")")
+            .Append("public static ").Append(_code.Reference(typeof(RuntimeForeignKey))).Append(" CreateForeignKey")
+            .Append(foreignKeyNumber.ToString())
+            .Append("(").Append(_code.Reference(typeof(RuntimeEntityType))).Append(" ").Append(declaringEntityType)
+            .Append(", ").Append(_code.Reference(typeof(RuntimeEntityType))).Append(" ").Append(principalEntityType).AppendLine(")")
             .AppendLine("{");
 
         using (mainBuilder.Indent())
@@ -2788,11 +2878,11 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         const string targetEntityType = "targetEntityType";
         const string joinEntityType = "joinEntityType";
         mainBuilder.AppendLine()
-            .Append("public static RuntimeSkipNavigation CreateSkipNavigation")
+            .Append("public static ").Append(_code.Reference(typeof(RuntimeSkipNavigation))).Append(" CreateSkipNavigation")
             .Append(navigationNumber.ToString())
-            .Append("(RuntimeEntityType ").Append(declaringEntityType)
-            .Append(", RuntimeEntityType ").Append(targetEntityType)
-            .Append(", RuntimeEntityType ").Append(joinEntityType).AppendLine(")")
+            .Append("(").Append(_code.Reference(typeof(RuntimeEntityType))).Append(" ").Append(declaringEntityType)
+            .Append(", ").Append(_code.Reference(typeof(RuntimeEntityType))).Append(" ").Append(targetEntityType)
+            .Append(", ").Append(_code.Reference(typeof(RuntimeEntityType))).Append(" ").Append(joinEntityType).AppendLine(")")
             .AppendLine("{");
 
         using (mainBuilder.Indent())
@@ -2954,7 +3044,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
     {
         mainBuilder.AppendLine()
             .Append("public static void CreateAnnotations")
-            .AppendLine("(RuntimeEntityType runtimeEntityType)")
+            .Append("(").Append(_code.Reference(typeof(RuntimeEntityType))).AppendLine(" runtimeEntityType)")
             .AppendLine("{");
 
         var className = configurationClassNames[entityType];
@@ -2978,7 +3068,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
             if (parameters.ForNativeAot)
             {
-                GenerateMemberReferences(entityType, parameters);
+                GenerateMemberReferences(entityType, parameters, true);
 
                 foreach (var key in entityType.GetDeclaredKeys())
                 {
@@ -3065,99 +3155,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                     mainBuilder.AppendLine(";");
                 }
 
-                var runtimeType = (IRuntimeEntityType)entityType;
-                var unsafeAccessors = new HashSet<string>();
-
-                var originalValuesFactory = OriginalValuesFactoryFactory.Instance.CreateExpression(runtimeType);
-                mainBuilder
-                    .Append(parameters.TargetName).AppendLine(".SetOriginalValuesFactory(")
-                    .IncrementIndent()
-                    .AppendLines(
-                        _code.Expression(
-                            originalValuesFactory, parameters.Namespaces, unsafeAccessors,
-                            (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
-                        skipFinalNewline: true)
-                    .AppendLine(");")
-                    .DecrementIndent();
-
-                var storeGeneratedValuesFactory = StoreGeneratedValuesFactoryFactory.Instance.CreateEmptyExpression(runtimeType);
-                mainBuilder
-                    .Append(parameters.TargetName).AppendLine(".SetStoreGeneratedValuesFactory(")
-                    .IncrementIndent()
-                    .AppendLines(
-                        _code.Expression(
-                            storeGeneratedValuesFactory, parameters.Namespaces, unsafeAccessors,
-                            (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
-                        skipFinalNewline: true)
-                    .AppendLine(");")
-                    .DecrementIndent();
-
-                var temporaryValuesFactory = TemporaryValuesFactoryFactory.Instance.CreateExpression(runtimeType);
-                mainBuilder
-                    .Append(parameters.TargetName).AppendLine(".SetTemporaryValuesFactory(")
-                    .IncrementIndent()
-                    .AppendLines(
-                        _code.Expression(
-                            temporaryValuesFactory, parameters.Namespaces, unsafeAccessors,
-                            (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
-                        skipFinalNewline: true)
-                    .AppendLine(");")
-                    .DecrementIndent();
-
-                var shadowValuesFactory = ShadowValuesFactoryFactory.Instance.CreateExpression(runtimeType);
-                mainBuilder
-                    .Append(parameters.TargetName).AppendLine(".SetShadowValuesFactory(")
-                    .IncrementIndent()
-                    .AppendLines(
-                        _code.Expression(
-                            shadowValuesFactory, parameters.Namespaces, unsafeAccessors,
-                            (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
-                        skipFinalNewline: true)
-                    .AppendLine(");")
-                    .DecrementIndent();
-
-                var emptyShadowValuesFactory = EmptyShadowValuesFactoryFactory.Instance.CreateEmptyExpression(runtimeType);
-                mainBuilder
-                    .Append(parameters.TargetName).AppendLine(".SetEmptyShadowValuesFactory(")
-                    .IncrementIndent()
-                    .AppendLines(
-                        _code.Expression(
-                            emptyShadowValuesFactory, parameters.Namespaces, unsafeAccessors,
-                            (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
-                        skipFinalNewline: true)
-                    .AppendLine(");")
-                    .DecrementIndent();
-
-                var relationshipSnapshotFactory = RelationshipSnapshotFactoryFactory.Instance.CreateExpression(runtimeType);
-                mainBuilder
-                    .Append(parameters.TargetName).AppendLine(".SetRelationshipSnapshotFactory(")
-                    .IncrementIndent()
-                    .AppendLines(
-                        _code.Expression(
-                            relationshipSnapshotFactory, parameters.Namespaces, unsafeAccessors,
-                            (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
-                        skipFinalNewline: true)
-                    .AppendLine(");")
-                    .DecrementIndent();
-
-                AddNamespace(typeof(PropertyCounts), parameters.Namespaces);
-                var counts = runtimeType.CalculateCounts();
-                mainBuilder
-                    .Append(parameters.TargetName).AppendLine(".SetCounts(new PropertyCounts(")
-                    .IncrementIndent()
-                    .Append("propertyCount: ").Append(_code.Literal(counts.PropertyCount)).AppendLine(",")
-                    .Append("navigationCount: ").Append(_code.Literal(counts.NavigationCount)).AppendLine(",")
-                    .Append("complexPropertyCount: ").Append(_code.Literal(counts.ComplexPropertyCount)).AppendLine(",")
-                    .Append("complexCollectionCount: ").Append(_code.Literal(counts.ComplexCollectionCount)).AppendLine(",")
-                    .Append("originalValueCount: ").Append(_code.Literal(counts.OriginalValueCount)).AppendLine(",")
-                    .Append("shadowCount: ").Append(_code.Literal(counts.ShadowCount)).AppendLine(",")
-                    .Append("relationshipCount: ").Append(_code.Literal(counts.RelationshipCount)).AppendLine(",")
-                    .Append("storeGeneratedCount: ").Append(_code.Literal(counts.StoreGeneratedCount)).AppendLine("));")
-                    .DecrementIndent();
-
-                Check.DebugAssert(
-                    unsafeAccessors.Count == 0,
-                    "Generated unsafe accessors not handled: " + string.Join(Environment.NewLine, unsafeAccessors));
+                CreateSnapshotFactories((IRuntimeEntityType)entityType, parameters, memberAccessReplacements);
             }
 
             CreateAnnotations(entityType, _annotationCodeGenerator.Generate, parameters);
@@ -3170,52 +3168,154 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         mainBuilder
             .AppendLine("}")
             .AppendLine()
-            .AppendLine("static partial void Customize(RuntimeEntityType runtimeEntityType);");
+            .Append("static partial void Customize(").Append(_code.Reference(typeof(RuntimeEntityType))).AppendLine(" runtimeEntityType);");
+    }
 
-        void GenerateMemberReferences(
-            ITypeBase structuralType,
-            CSharpRuntimeAnnotationCodeGeneratorParameters parameters)
+    /// <summary>
+    ///     Generates variables referencing the properties and complex properties of a type that aren't in scope yet.
+    /// </summary>
+    /// <param name="structuralType">The type.</param>
+    /// <param name="parameters">The parameters with the variables in scope.</param>
+    /// <param name="includeComplexCollections">Whether to also reference the members of complex collection element types.</param>
+    private void GenerateMemberReferences(
+        ITypeBase structuralType,
+        CSharpRuntimeAnnotationCodeGeneratorParameters parameters,
+        bool includeComplexCollections)
+    {
+        var mainBuilder = parameters.MainBuilder;
+        foreach (var property in structuralType.GetProperties())
         {
-            var mainBuilder = parameters.MainBuilder;
-            foreach (var property in structuralType.GetProperties())
+            if (parameters.ScopeVariables.ContainsKey(property))
             {
-                var variableName = _code.Identifier(property.Name, property, parameters.ScopeObjects, capitalize: false);
-
-                mainBuilder
-                    .Append($"var {variableName} = ")
-                    .Append($"{parameters.ScopeVariables[structuralType]}.FindProperty({_code.Literal(property.Name)})");
-                if (nullable)
-                {
-                    mainBuilder.Append("!");
-                }
-
-                mainBuilder.AppendLine(";");
+                continue;
             }
 
-            foreach (var complexProperty in structuralType.GetComplexProperties())
+            var variableName = _code.Identifier(property.Name, property, parameters.ScopeObjects, capitalize: false);
+
+            mainBuilder
+                .Append($"var {variableName} = ")
+                .Append($"{parameters.ScopeVariables[structuralType]}.FindProperty({_code.Literal(property.Name)})");
+            if (parameters.UseNullableReferenceTypes)
             {
-                var variableName = _code.Identifier(complexProperty.Name, complexProperty, parameters.ScopeObjects, capitalize: false);
+                mainBuilder.Append("!");
+            }
+
+            mainBuilder.AppendLine(";");
+        }
+
+        foreach (var complexProperty in structuralType.GetComplexProperties())
+        {
+            if (!parameters.ScopeVariables.TryGetValue(complexProperty, out var variableName))
+            {
+                variableName = _code.Identifier(complexProperty.Name, complexProperty, parameters.ScopeObjects, capitalize: false);
 
                 mainBuilder
                     .Append($"var {variableName} = ")
                     .Append($"{parameters.ScopeVariables[structuralType]}.FindComplexProperty({_code.Literal(complexProperty.Name)})");
-                if (nullable)
+                if (parameters.UseNullableReferenceTypes)
                 {
                     mainBuilder.Append("!");
                 }
 
                 mainBuilder.AppendLine(";");
-
-                var typeVariableName = _code.Identifier(
-                    complexProperty.ComplexType.ShortName(), complexProperty.ComplexType, parameters.ScopeObjects, capitalize: false);
-
-                mainBuilder
-                    .Append($"var {typeVariableName} = ")
-                    .AppendLine($"{variableName}.ComplexType;");
-
-                GenerateMemberReferences(complexProperty.ComplexType, parameters);
             }
+
+            if (complexProperty.IsCollection
+                && !includeComplexCollections)
+            {
+                continue;
+            }
+
+            var typeVariableName = _code.Identifier(
+                complexProperty.ComplexType.ShortName(), complexProperty.ComplexType, parameters.ScopeObjects, capitalize: false);
+
+            mainBuilder
+                .Append($"var {typeVariableName} = ")
+                .AppendLine($"{variableName}.ComplexType;");
+
+            GenerateMemberReferences(complexProperty.ComplexType, parameters, includeComplexCollections);
         }
+    }
+
+    /// <summary>
+    ///     Generates the calls that preset the snapshot factories and property counts of a runtime type.
+    /// </summary>
+    /// <param name="structuralType">The type.</param>
+    /// <param name="parameters">The parameters with the variable referencing the type as the target.</param>
+    /// <param name="memberAccessReplacements">The replacements for inaccessible members.</param>
+    private void CreateSnapshotFactories(
+        IRuntimeTypeBase structuralType,
+        CSharpRuntimeAnnotationCodeGeneratorParameters parameters,
+        Dictionary<MemberInfo, QualifiedName> memberAccessReplacements)
+    {
+        var mainBuilder = parameters.MainBuilder;
+        var unsafeAccessors = new HashSet<string>();
+
+        CreateFactory(
+            nameof(RuntimeTypeBase.SetOriginalValuesFactory),
+            OriginalValuesFactoryFactory.Instance.CreateExpression(structuralType));
+        CreateFactory(
+            nameof(RuntimeTypeBase.SetStoreGeneratedValuesFactory),
+            StoreGeneratedValuesFactoryFactory.Instance.CreateEmptyExpression(structuralType));
+        CreateFactory(
+            nameof(RuntimeTypeBase.SetTemporaryValuesFactory),
+            TemporaryValuesFactoryFactory.Instance.CreateExpression(structuralType));
+        CreateFactory(
+            nameof(RuntimeTypeBase.SetShadowValuesFactory),
+            ShadowValuesFactoryFactory.Instance.CreateExpression(structuralType));
+        CreateFactory(
+            nameof(RuntimeTypeBase.SetEmptyShadowValuesFactory),
+            EmptyShadowValuesFactoryFactory.Instance.CreateEmptyExpression(structuralType));
+
+        if (structuralType is IRuntimeEntityType entityType)
+        {
+            CreateFactory(
+                nameof(RuntimeEntityType.SetRelationshipSnapshotFactory),
+                RelationshipSnapshotFactoryFactory.Instance.CreateExpression(entityType));
+        }
+
+        AddNamespace(typeof(PropertyCounts), parameters.Namespaces);
+        var counts = structuralType.CalculateCounts();
+        mainBuilder
+            .Append(parameters.TargetName).Append(".SetCounts(new ").Append(_code.Reference(typeof(PropertyCounts))).AppendLine("(")
+            .IncrementIndent()
+            .Append("propertyCount: ").Append(_code.Literal(counts.PropertyCount)).AppendLine(",")
+            .Append("navigationCount: ").Append(_code.Literal(counts.NavigationCount)).AppendLine(",")
+            .Append("complexPropertyCount: ").Append(_code.Literal(counts.ComplexPropertyCount)).AppendLine(",")
+            .Append("complexCollectionCount: ").Append(_code.Literal(counts.ComplexCollectionCount)).AppendLine(",")
+            .Append("originalValueCount: ").Append(_code.Literal(counts.OriginalValueCount)).AppendLine(",")
+            .Append("shadowCount: ").Append(_code.Literal(counts.ShadowCount)).AppendLine(",")
+            .Append("relationshipCount: ").Append(_code.Literal(counts.RelationshipCount)).AppendLine(",")
+            .Append("storeGeneratedCount: ").Append(_code.Literal(counts.StoreGeneratedCount));
+
+        if (counts.NullableCollectionCount != 0)
+        {
+            mainBuilder
+                .AppendLine(",")
+                .Append("nullableCollectionCount: ").Append(_code.Literal(counts.NullableCollectionCount));
+        }
+
+        mainBuilder
+            .AppendLine("));")
+            .DecrementIndent();
+
+        Check.DebugAssert(
+            unsafeAccessors.Count == 0,
+            "Generated unsafe accessors not handled: " + string.Join(Environment.NewLine, unsafeAccessors));
+
+        return;
+
+        void CreateFactory(string methodName, LambdaExpression factory)
+            => mainBuilder
+                .Append(parameters.TargetName).Append(".").Append(methodName).AppendLine("(")
+                .IncrementIndent()
+                .AppendLines(
+                    _code.Expression(
+                        factory, parameters.Namespaces, unsafeAccessors,
+                        (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
+                    skipFinalNewline: true)
+                .AppendLine(");")
+                .DecrementIndent();
     }
 
     private static void CreateAnnotations<TAnnotatable>(

@@ -20,7 +20,8 @@ public class InternalDbSet<[DynamicallyAccessedMembers(IEntityType.DynamicallyAc
     IAsyncEnumerable<TEntity>,
     IInfrastructure<DbContext>,
     IInfrastructure<IServiceProvider>,
-    IResettableService
+    IResettableService,
+    ILocalViewOwner
     where TEntity : class
 {
     private readonly DbContext _context;
@@ -63,7 +64,14 @@ public class InternalDbSet<[DynamicallyAccessedMembers(IEntityType.DynamicallyAc
 
             if (field == null)
             {
-                if (_context.Model.IsShared(typeof(TEntity)))
+                if (_entityTypeName != null)
+                {
+                    throw new InvalidOperationException(
+                        CoreStrings.InvalidSetTypeWithName(typeof(TEntity).ShortDisplayName(), _entityTypeName));
+                }
+
+                if (_context.Model.IsShared(typeof(TEntity))
+                    || _context.Model.FindEntityTypes(typeof(TEntity)).Any(e => e.HasSharedClrType))
                 {
                     throw new InvalidOperationException(CoreStrings.InvalidSetSharedType(typeof(TEntity).ShortDisplayName()));
                 }
@@ -546,6 +554,9 @@ public class InternalDbSet<[DynamicallyAccessedMembers(IEntityType.DynamicallyAc
     /// </summary>
     void IResettableService.ResetState()
         => _localView?.Reset();
+
+    void ILocalViewOwner.OnStateManagerCleared()
+        => _localView?.OnStateManagerCleared();
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

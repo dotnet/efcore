@@ -734,6 +734,28 @@ WHERE NOT(ARRAY_CONTAINS(@ints, c["Int"]))
 """);
     }
 
+    public override async Task Parameter_collection_KeyedCollectionWithContains_of_ints_Contains_int()
+    {
+        await base.Parameter_collection_KeyedCollectionWithContains_of_ints_Contains_int();
+
+        AssertSql(
+            """
+@ints='[10,999]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@ints, c["Int"])
+""",
+            //
+            """
+@ints='[10,999]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@ints, c["Int"]))
+""");
+    }
+
     public override async Task Parameter_collection_of_ints_Contains_nullable_int()
     {
         await base.Parameter_collection_of_ints_Contains_nullable_int();
@@ -816,52 +838,134 @@ WHERE ARRAY_CONTAINS(@nullableInts, c["NullableInt"])
 
     public override async Task Parameter_collection_of_structs_Contains_struct()
     {
-        // Requires collections of converted elements
-        await Assert.ThrowsAsync<InvalidOperationException>(base.Parameter_collection_of_structs_Contains_struct);
+        await base.Parameter_collection_of_structs_Contains_struct();
 
-        AssertSql();
+        AssertSql(
+            """
+@values='[22,33]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@values, c["WrappedId"])
+""",
+            //
+            """
+@values='[11,44]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@values, c["WrappedId"]))
+""");
     }
 
     public override async Task Parameter_collection_of_structs_Contains_nullable_struct()
     {
-        // Requires collections of converted elements
-        await Assert.ThrowsAsync<InvalidOperationException>(base.Parameter_collection_of_structs_Contains_nullable_struct);
+        await base.Parameter_collection_of_structs_Contains_nullable_struct();
 
-        AssertSql();
+        AssertSql(
+            """
+@values='[22,33]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@values, c["NullableWrappedId"])
+""",
+            //
+            """
+@values='[11,44]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@values, c["NullableWrappedId"]))
+""");
     }
 
     public override async Task Parameter_collection_of_structs_Contains_nullable_struct_with_nullable_comparer()
     {
-        // Requires collections of converted elements
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            base.Parameter_collection_of_structs_Contains_nullable_struct_with_nullable_comparer);
+        await base.Parameter_collection_of_structs_Contains_nullable_struct_with_nullable_comparer();
 
-        AssertSql();
+        AssertSql(
+            """
+@values='[22,33]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@values, c["NullableWrappedIdWithNullableComparer"])
+""",
+            //
+            """
+@values='[11,44]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@values, c["NullableWrappedId"]))
+""");
     }
 
     public override async Task Parameter_collection_of_nullable_structs_Contains_struct()
     {
-        // Requires collections of converted elements
-        await Assert.ThrowsAsync<InvalidOperationException>(base.Parameter_collection_of_nullable_structs_Contains_struct);
+        await base.Parameter_collection_of_nullable_structs_Contains_struct();
 
-        AssertSql();
+        AssertSql(
+            """
+@values='[null,22]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@values, c["WrappedId"])
+""",
+            //
+            """
+@values='[11,44]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@values, c["WrappedId"]))
+""");
     }
 
     public override async Task Parameter_collection_of_nullable_structs_Contains_nullable_struct()
     {
-        // Requires collections of converted elements
-        await Assert.ThrowsAsync<InvalidOperationException>(base.Parameter_collection_of_nullable_structs_Contains_nullable_struct);
+        await base.Parameter_collection_of_nullable_structs_Contains_nullable_struct();
 
-        AssertSql();
+        AssertSql(
+            """
+@values='[null,22]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@values, c["NullableWrappedId"])
+""",
+            //
+            """
+@values='[11,44]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@values, c["NullableWrappedId"]))
+""");
     }
 
     public override async Task Parameter_collection_of_nullable_structs_Contains_nullable_struct_with_nullable_comparer()
     {
-        // Requires collections of converted elements
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            base.Parameter_collection_of_nullable_structs_Contains_nullable_struct_with_nullable_comparer);
+        await base.Parameter_collection_of_nullable_structs_Contains_nullable_struct_with_nullable_comparer();
 
-        AssertSql();
+        AssertSql(
+            """
+@values='[null,22]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@values, c["NullableWrappedIdWithNullableComparer"])
+""",
+            //
+            """
+@values='[11,44]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@values, c["NullableWrappedIdWithNullableComparer"]))
+""");
     }
 
     public override async Task Parameter_collection_of_strings_Contains_string()
@@ -958,7 +1062,7 @@ WHERE NOT(ARRAY_CONTAINS(@strings, c["NullableString"]))
 
         AssertSql(
             """
-@dateTimes='["2020-01-10T12:30:00Z","9999-01-01T00:00:00Z"]'
+@dateTimes='["2020-01-10T12:30:00.0000000Z","9999-01-01T00:00:00.0000000Z"]'
 
 SELECT VALUE c
 FROM root c
@@ -1434,7 +1538,7 @@ WHERE (c["Strings"][1] = "10")
             """
 SELECT VALUE c
 FROM root c
-WHERE (c["DateTimes"][1] = "2020-01-10T12:30:00Z")
+WHERE (c["DateTimes"][1] = "2020-01-10T12:30:00.0000000Z")
 """);
     }
 
@@ -1758,6 +1862,90 @@ WHERE (ARRAY(
 SELECT VALUE c
 FROM root c
 WHERE (ARRAY_LENGTH(c["Ints"]) > 0)
+""");
+    }
+
+    public override async Task Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides()
+    {
+        await base.Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides();
+
+        AssertSql(
+            """
+SELECT VALUE c
+FROM root c
+WHERE EXISTS (
+    SELECT 1
+    FROM i IN c["Ints"]
+    WHERE (i = (c["Int"] - i)))
+""");
+    }
+
+    public override async Task Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides()
+    {
+        // Cosmos doesn't translate All over a primitive collection.
+        await AssertTranslationFailed(base.Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides);
+
+        AssertSql();
+    }
+
+    public override async Task Column_collection_Array_Exists()
+    {
+        await base.Column_collection_Array_Exists();
+
+        AssertSql(
+            """
+SELECT VALUE c
+FROM root c
+WHERE EXISTS (
+    SELECT 1
+    FROM i IN c["Ints"]
+    WHERE (i > 10))
+""");
+    }
+
+    public override async Task Column_collection_Array_Exists_covariant()
+    {
+        await base.Column_collection_Array_Exists_covariant();
+
+        AssertSql(
+            """
+SELECT VALUE c
+FROM root c
+WHERE EXISTS (
+    SELECT 1
+    FROM s IN c["Strings"]
+    WHERE (s = "10"))
+""");
+    }
+
+    public override async Task Parameter_collection_Array_Exists_covariant()
+    {
+        await base.Parameter_collection_Array_Exists_covariant();
+
+        AssertSql(
+            """
+@strings='["10","999"]'
+
+SELECT VALUE c
+FROM root c
+WHERE EXISTS (
+    SELECT 1
+    FROM s IN (SELECT VALUE @strings)
+    WHERE (s = c["String"]))
+""");
+    }
+
+    public override async Task Parameter_collection_Array_Exists()
+    {
+        await base.Parameter_collection_Array_Exists();
+
+        AssertSql(
+            """
+@ints='[10,999]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@ints, c["Int"])
 """);
     }
 
@@ -2259,7 +2447,7 @@ SELECT VALUE
     "c2" : ARRAY(
         SELECT VALUE d0
         FROM d0 IN c["DateTimes"]
-        WHERE (d0 > "2000-01-01T00:00:00"))
+        WHERE (d0 > "2000-01-01T00:00:00.0000000"))
 }
 FROM root c
 ORDER BY c["Id"]

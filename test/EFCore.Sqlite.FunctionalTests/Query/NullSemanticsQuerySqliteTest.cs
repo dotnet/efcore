@@ -13,6 +13,248 @@ public class NullSemanticsQuerySqliteTest : NullSemanticsQueryTestBase<NullSeman
         => Fixture.TestSqlLoggerFactory.Clear();
 
     //Fixture.TestSqlLoggerFactory.SetTestOutputHelper(testOutputHelper);
+    public override async Task Compare_simple_expression(bool async)
+    {
+        await base.Compare_simple_expression(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id"
+FROM "Entities1" AS "e"
+WHERE "e"."NullableIntA" + "e"."IntB" <> "e"."IntC" OR "e"."NullableIntA" IS NULL
+""");
+    }
+
+    public override async Task Compare_complex_expression_null_checks_propagated(bool async)
+    {
+        await base.Compare_complex_expression_null_checks_propagated(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id"
+FROM "Entities1" AS "e"
+WHERE "e"."NullableIntA" + "e"."NullableIntB" <> "e"."IntC" OR "e"."NullableIntA" IS NULL OR "e"."NullableIntB" IS NULL
+""");
+    }
+
+    public override async Task Compare_nullable_subquery_not_equal(bool async)
+    {
+        await base.Compare_nullable_subquery_not_equal(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id"
+FROM "Entities1" AS "e"
+WHERE CASE
+    WHEN (
+        SELECT "e0"."NullableIntA"
+        FROM "Entities2" AS "e0"
+        WHERE "e0"."Id" = "e"."Id" AND "e0"."NullableIntB" IS NOT NULL
+        LIMIT 1) = "e"."IntB" THEN 0
+    ELSE 1
+END
+""");
+    }
+
+    public override async Task Compare_nullable_subquery_not_equal_reversed(bool async)
+    {
+        await base.Compare_nullable_subquery_not_equal_reversed(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id"
+FROM "Entities1" AS "e"
+WHERE CASE
+    WHEN "e"."IntB" = (
+        SELECT "e0"."NullableIntA"
+        FROM "Entities2" AS "e0"
+        WHERE "e0"."Id" = "e"."Id"
+        LIMIT 1) THEN 0
+    ELSE 1
+END
+""");
+    }
+
+    public override async Task Project_nullable_subquery_not_equal(bool async)
+    {
+        await base.Project_nullable_subquery_not_equal(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN (
+        SELECT "e0"."NullableIntA"
+        FROM "Entities2" AS "e0"
+        WHERE "e0"."Id" = "e"."Id"
+        LIMIT 1) = "e"."IntB" THEN 0
+    ELSE 1
+END
+FROM "Entities1" AS "e"
+ORDER BY "e"."Id"
+""");
+    }
+
+    public override async Task Project_nullable_subquery_equal(bool async)
+    {
+        await base.Project_nullable_subquery_equal(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT "e0"."NullableIntA"
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."Id" = "e"."Id"
+    LIMIT 1) = "e"."IntB" AND (
+    SELECT "e0"."NullableIntA"
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."Id" = "e"."Id"
+    LIMIT 1) IS NOT NULL
+FROM "Entities1" AS "e"
+ORDER BY "e"."Id"
+""");
+    }
+
+    public override async Task Project_nullable_subquery_equal_constant(bool async)
+    {
+        await base.Project_nullable_subquery_equal_constant(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN (
+        SELECT "e0"."NullableIntA"
+        FROM "Entities2" AS "e0"
+        WHERE "e0"."Id" = "e"."Id"
+        LIMIT 1) = 1 THEN 1
+    ELSE 0
+END
+FROM "Entities1" AS "e"
+ORDER BY "e"."Id"
+""");
+    }
+
+    public override async Task Project_negated_nullable_bool_subquery_equal(bool async)
+    {
+        await base.Project_negated_nullable_bool_subquery_equal(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN (
+        SELECT "e0"."NullableBoolA"
+        FROM "Entities2" AS "e0"
+        WHERE "e0"."Id" = "e"."Id"
+        LIMIT 1) <> "e"."BoolB" THEN 1
+    ELSE 0
+END
+FROM "Entities1" AS "e"
+ORDER BY "e"."Id"
+""");
+    }
+
+    public override async Task Project_negated_nullable_bool_subquery_not_equal_parameter(bool async)
+    {
+        await base.Project_negated_nullable_bool_subquery_not_equal_parameter(async);
+
+        AssertSql(
+            """
+@value='True' (Nullable = true)
+
+SELECT CASE
+    WHEN (
+        SELECT "e0"."NullableBoolA"
+        FROM "Entities2" AS "e0"
+        WHERE "e0"."Id" = "e"."Id" AND "e0"."NullableBoolB" IS NOT NULL
+        LIMIT 1) <> @value THEN 0
+    ELSE 1
+END
+FROM "Entities1" AS "e"
+ORDER BY "e"."Id"
+""");
+    }
+
+    public override async Task Compare_negated_nullable_bool_subquery_not_equal_column(bool async)
+    {
+        await base.Compare_negated_nullable_bool_subquery_not_equal_column(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id"
+FROM "Entities1" AS "e"
+WHERE (
+    SELECT "e0"."NullableBoolA"
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."Id" = "e"."Id" AND "e0"."NullableBoolB" IS NOT NULL
+    LIMIT 1) = "e"."BoolB" OR (
+    SELECT "e0"."NullableBoolA"
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."Id" = "e"."Id" AND "e0"."NullableBoolB" IS NOT NULL
+    LIMIT 1) IS NULL
+""");
+    }
+
+    public override async Task Project_nullable_subquery_equal_parameter(bool async)
+    {
+        await base.Project_nullable_subquery_equal_parameter(async);
+
+        AssertSql(
+            """
+@value='1' (Nullable = true)
+
+SELECT CASE
+    WHEN (
+        SELECT "e0"."NullableIntA"
+        FROM "Entities2" AS "e0"
+        WHERE "e0"."Id" = "e"."Id"
+        LIMIT 1) = @value THEN 1
+    ELSE 0
+END
+FROM "Entities1" AS "e"
+ORDER BY "e"."Id"
+""");
+    }
+
+    public override async Task Compare_nullable_subquery_with_relational_nulls(bool async)
+    {
+        await base.Compare_nullable_subquery_with_relational_nulls(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id"
+FROM "Entities1" AS "e"
+WHERE (
+    SELECT "e0"."NullableIntA"
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."Id" = "e"."Id"
+    LIMIT 1) <> "e"."IntB"
+ORDER BY "e"."Id"
+""");
+    }
+
+    public override async Task Compare_two_nullable_expressions_not_equal(bool async)
+    {
+        await base.Compare_two_nullable_expressions_not_equal(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id"
+FROM "Entities1" AS "e"
+WHERE ((
+    SELECT "e0"."NullableIntA"
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."Id" = "e"."Id"
+    LIMIT 1) <> "e"."NullableIntB" OR (
+    SELECT "e0"."NullableIntA"
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."Id" = "e"."Id"
+    LIMIT 1) IS NULL OR "e"."NullableIntB" IS NULL) AND ((
+    SELECT "e0"."NullableIntA"
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."Id" = "e"."Id"
+    LIMIT 1) IS NOT NULL OR "e"."NullableIntB" IS NOT NULL)
+""");
+    }
+
     public override async Task Rewrite_compare_int_with_int(bool async)
     {
         await base.Rewrite_compare_int_with_int(async);
@@ -1633,6 +1875,45 @@ WHERE COALESCE("e"."NullableBoolA", "e"."BoolA" OR "e"."BoolB")
 """);
     }
 
+    public override async Task Correlated_collection_uses_csharp_semantics(bool async)
+    {
+        await base.Correlated_collection_uses_csharp_semantics(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id", "e0"."Id"
+FROM "Entities1" AS "e"
+LEFT JOIN "Entities2" AS "e0" ON "e"."NullableIntA" = "e0"."NullableIntB" OR ("e"."NullableIntA" IS NULL AND "e0"."NullableIntB" IS NULL)
+ORDER BY "e"."Id"
+""");
+    }
+
+    public override async Task Correlated_collection_uses_csharp_semantics_with_composite_correlation(bool async)
+    {
+        await base.Correlated_collection_uses_csharp_semantics_with_composite_correlation(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id", "e0"."Id"
+FROM "Entities1" AS "e"
+LEFT JOIN "Entities2" AS "e0" ON ("e"."NullableIntA" = "e0"."NullableIntB" OR ("e"."NullableIntA" IS NULL AND "e0"."NullableIntB" IS NULL)) AND ("e"."NullableStringA" = "e0"."NullableStringB" OR ("e"."NullableStringA" IS NULL AND "e0"."NullableStringB" IS NULL))
+ORDER BY "e"."Id"
+""");
+    }
+
+    public override void Correlated_collection_using_relational_null_semantics()
+    {
+        base.Correlated_collection_using_relational_null_semantics();
+
+        AssertSql(
+            """
+SELECT "e"."NullableIntA", "e"."Id", "e0"."Id"
+FROM "Entities1" AS "e"
+LEFT JOIN "Entities2" AS "e0" ON "e"."NullableIntA" = "e0"."NullableIntB"
+ORDER BY "e"."Id"
+""");
+    }
+
     public override async Task Join_uses_database_semantics(bool async)
     {
         await base.Join_uses_database_semantics(async);
@@ -1642,6 +1923,78 @@ WHERE COALESCE("e"."NullableBoolA", "e"."BoolA" OR "e"."BoolB")
 SELECT "e"."Id" AS "Id1", "e0"."Id" AS "Id2", "e"."NullableIntA", "e0"."NullableIntB"
 FROM "Entities1" AS "e"
 INNER JOIN "Entities2" AS "e0" ON "e"."NullableIntA" = "e0"."NullableIntB"
+""");
+    }
+
+    public override async Task Join_uses_database_semantics_with_filtered_inner(bool async)
+    {
+        await base.Join_uses_database_semantics_with_filtered_inner(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id" AS "Id1", "e1"."Id" AS "Id2", "e"."NullableIntA", "e1"."NullableIntB"
+FROM "Entities1" AS "e"
+INNER JOIN (
+    SELECT "e0"."Id", "e0"."NullableIntB"
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."BoolA"
+) AS "e1" ON "e"."NullableIntA" = "e1"."NullableIntB"
+""");
+    }
+
+    public override async Task Left_join_uses_database_semantics_with_filtered_inner(bool async)
+    {
+        await base.Left_join_uses_database_semantics_with_filtered_inner(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id" AS "Id1", "e1"."Id" AS "Id2", "e"."NullableIntA", "e1"."NullableIntB"
+FROM "Entities1" AS "e"
+LEFT JOIN (
+    SELECT "e0"."Id", "e0"."NullableIntB"
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."BoolA"
+) AS "e1" ON "e"."NullableIntA" = "e1"."NullableIntB"
+""");
+    }
+
+    public override async Task Join_with_filtered_inner_on_non_nullable_computed_key(bool async)
+    {
+        await base.Join_with_filtered_inner_on_non_nullable_computed_key(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id" AS "Id1", "e0"."Id" AS "Id2"
+FROM "Entities1" AS "e"
+INNER JOIN "Entities2" AS "e0" ON "e"."IntA" + 1 = "e0"."IntB" + 1 AND "e0"."BoolA"
+""");
+    }
+
+    public override async Task Join_with_filtered_inner_on_non_nullable_function_key(bool async)
+    {
+        await base.Join_with_filtered_inner_on_non_nullable_function_key(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id" AS "Id1", "e0"."Id" AS "Id2"
+FROM "Entities1" AS "e"
+INNER JOIN "Entities2" AS "e0" ON length("e"."StringA") = length("e0"."StringB") AND "e0"."BoolA"
+""");
+    }
+
+    public override async Task Join_with_filtered_inner_on_nullable_computed_key(bool async)
+    {
+        await base.Join_with_filtered_inner_on_nullable_computed_key(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id" AS "Id1", "e1"."Id" AS "Id2"
+FROM "Entities1" AS "e"
+INNER JOIN (
+    SELECT "e0"."Id", "e0"."NullableIntB"
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."BoolA"
+) AS "e1" ON "e"."NullableIntA" + 1 = "e1"."NullableIntB" + 1
 """);
     }
 
@@ -1785,6 +2138,38 @@ WHERE NOT (COALESCE("e"."StringA" IN (
 """);
     }
 
+    public override async Task Null_semantics_contains_with_subquery_projecting_nullable_comparison(bool async)
+    {
+        await base.Null_semantics_contains_with_subquery_projecting_nullable_comparison(async);
+
+        AssertSql(
+            """
+SELECT "e"."Id"
+FROM "Entities1" AS "e"
+WHERE 0 IN (
+    SELECT CASE
+        WHEN "e0"."NullableIntA" > 1 THEN 1
+        ELSE 0
+    END
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."Id" = "e"."Id"
+)
+""",
+            //
+            """
+SELECT "e"."Id"
+FROM "Entities1" AS "e"
+WHERE "e"."BoolA" IN (
+    SELECT CASE
+        WHEN "e0"."NullableIntA" > 1 THEN 1
+        ELSE 0
+    END
+    FROM "Entities2" AS "e0"
+    WHERE "e0"."Id" = "e"."Id"
+)
+""");
+    }
+
     public override async Task Null_semantics_contains_nullable_item_with_nullable_subquery(bool async)
     {
         await base.Null_semantics_contains_nullable_item_with_nullable_subquery(async);
@@ -1876,6 +2261,40 @@ END = 3 AND CASE
     WHEN "e"."StringB" = 'Foo' THEN 2
     WHEN "e"."StringC" = 'Foo' THEN 3
 END IS NOT NULL
+FROM "Entities1" AS "e"
+ORDER BY "e"."Id"
+""");
+    }
+
+    public override async Task CaseWhen_negated_nullable_comparison_projection(bool async)
+    {
+        await base.CaseWhen_negated_nullable_comparison_projection(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN "e"."NullableIntA" <= 1 THEN 1
+    ELSE 0
+END
+FROM "Entities1" AS "e"
+ORDER BY "e"."Id"
+""");
+    }
+
+    public override async Task CaseWhen_negated_nullable_comparison_in_later_clause_projection(bool async)
+    {
+        await base.CaseWhen_negated_nullable_comparison_in_later_clause_projection(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN "e"."BoolB" THEN 1
+    WHEN CASE
+        WHEN "e"."NullableIntA" <= 1 THEN 0
+        ELSE 1
+    END THEN 2
+    ELSE 3
+END
 FROM "Entities1" AS "e"
 ORDER BY "e"."Id"
 """);
@@ -2157,6 +2576,12 @@ FROM "Entities1" AS "e"
 WHERE ("e"."IntA" <> "e"."IntB") = ("e"."NullableBoolA" IS NOT NULL)
 """);
     }
+
+    public override Task Is_null_on_binary_with_is_not_null_operand(bool async)
+        => AssertTranslationFailed(() => base.Is_null_on_binary_with_is_not_null_operand(async));
+
+    public override Task Is_not_null_on_binary_with_is_null_operand(bool async)
+        => AssertTranslationFailed(() => base.Is_not_null_on_binary_with_is_null_operand(async));
 
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);

@@ -4,6 +4,7 @@
 using System.Collections;
 using System.Data;
 using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Query.Internal;
 
@@ -16,6 +17,7 @@ namespace Microsoft.EntityFrameworkCore.Query.Internal;
 public class BufferedDataReader : DbDataReader
 {
     private readonly bool _detailedErrorsEnabled;
+    private RelationalCommandErrorReporter? _commandErrorReporter;
 
     private DbDataReader? _underlyingReader;
     private List<BufferedDataRecord> _bufferedDataRecords = [];
@@ -37,6 +39,13 @@ public class BufferedDataReader : DbDataReader
         _detailedErrorsEnabled = detailedErrorsEnabled;
         _currentResultSet = null!;
     }
+
+    internal BufferedDataReader(
+        DbDataReader reader,
+        bool detailedErrorsEnabled,
+        RelationalCommandErrorReporter? commandErrorReporter)
+        : this(reader, detailedErrorsEnabled)
+        => _commandErrorReporter = commandErrorReporter;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -160,6 +169,7 @@ public class BufferedDataReader : DbDataReader
     {
         if (_underlyingReader == null)
         {
+            _commandErrorReporter = null;
             return this;
         }
 
@@ -167,9 +177,10 @@ public class BufferedDataReader : DbDataReader
         {
             do
             {
-                _bufferedDataRecords.Add(new BufferedDataRecord(_detailedErrorsEnabled).Initialize(_underlyingReader, columns));
+                _bufferedDataRecords.Add(
+                    new BufferedDataRecord(_detailedErrorsEnabled).Initialize(_underlyingReader, columns, _commandErrorReporter));
             }
-            while (_underlyingReader.NextResult());
+            while (AdvanceUnderlyingResult());
 
             _recordsAffected = _underlyingReader.RecordsAffected;
             _currentResultSet = _bufferedDataRecords[_currentResultSetNumber];
@@ -178,6 +189,7 @@ public class BufferedDataReader : DbDataReader
         }
         finally
         {
+            _commandErrorReporter = null;
             _underlyingReader.Dispose();
             _underlyingReader = null;
         }
@@ -195,6 +207,7 @@ public class BufferedDataReader : DbDataReader
     {
         if (_underlyingReader == null)
         {
+            _commandErrorReporter = null;
             return this;
         }
 
@@ -203,10 +216,11 @@ public class BufferedDataReader : DbDataReader
             do
             {
                 _bufferedDataRecords.Add(
-                    await new BufferedDataRecord(_detailedErrorsEnabled).InitializeAsync(_underlyingReader, columns, cancellationToken)
+                    await new BufferedDataRecord(_detailedErrorsEnabled)
+                        .InitializeAsync(_underlyingReader, columns, cancellationToken, _commandErrorReporter)
                         .ConfigureAwait(false));
             }
-            while (await _underlyingReader.NextResultAsync(cancellationToken).ConfigureAwait(false));
+            while (await AdvanceUnderlyingResultAsync(cancellationToken).ConfigureAwait(false));
 
             _recordsAffected = _underlyingReader.RecordsAffected;
             _currentResultSet = _bufferedDataRecords[_currentResultSetNumber];
@@ -215,8 +229,39 @@ public class BufferedDataReader : DbDataReader
         }
         finally
         {
+            _commandErrorReporter = null;
             await _underlyingReader.DisposeAsync().ConfigureAwait(false);
             _underlyingReader = null;
+        }
+    }
+
+    private bool AdvanceUnderlyingResult()
+    {
+        try
+        {
+            return _underlyingReader!.NextResult();
+        }
+        catch (Exception exception)
+        {
+            _commandErrorReporter?.Report(exception);
+            throw;
+        }
+    }
+
+    private async Task<bool> AdvanceUnderlyingResultAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _underlyingReader!.NextResultAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            if (_commandErrorReporter != null)
+            {
+                await _commandErrorReporter.Value.ReportAsync(exception, cancellationToken).ConfigureAwait(false);
+            }
+
+            throw;
         }
     }
 
@@ -253,6 +298,7 @@ public class BufferedDataReader : DbDataReader
     public override void Close()
     {
         _bufferedDataRecords = null!;
+        _currentResultSet = null!;
         _isClosed = true;
 
         var reader = _underlyingReader;
@@ -592,6 +638,11 @@ public class BufferedDataReader : DbDataReader
     public override bool NextResult()
     {
         AssertReaderIsOpen();
+        if (_currentResultSet != null)
+        {
+            _bufferedDataRecords[_currentResultSetNumber] = null!;
+        }
+
         if (++_currentResultSetNumber < _bufferedDataRecords.Count)
         {
             _currentResultSet = _bufferedDataRecords[_currentResultSetNumber];
@@ -880,7 +931,10 @@ public class BufferedDataReader : DbDataReader
             => Task.FromResult(Read());
 #pragma warning restore IDE0060 // Remove unused parameter
 
-        public BufferedDataRecord Initialize(DbDataReader reader, IReadOnlyList<ReaderColumn?> columns)
+        public BufferedDataRecord Initialize(
+            DbDataReader reader,
+            IReadOnlyList<ReaderColumn?> columns,
+            RelationalCommandErrorReporter? commandErrorReporter)
         {
             _underlyingReader = reader;
             _columns = columns;
@@ -888,8 +942,24 @@ public class BufferedDataReader : DbDataReader
             ReadMetadata();
             InitializeFields();
 
-            while (reader.Read())
+            while (true)
             {
+                bool hasNext;
+                try
+                {
+                    hasNext = reader.Read();
+                }
+                catch (Exception exception)
+                {
+                    commandErrorReporter?.Report(exception);
+                    throw;
+                }
+
+                if (!hasNext)
+                {
+                    break;
+                }
+
                 ReadRow();
             }
 
@@ -901,6 +971,7 @@ public class BufferedDataReader : DbDataReader
             _currentRowNumber = -1;
             _underlyingReader = null!;
             _columns = null!;
+            _indexMap = null!;
 
             return this;
         }
@@ -908,7 +979,8 @@ public class BufferedDataReader : DbDataReader
         public async Task<BufferedDataRecord> InitializeAsync(
             DbDataReader reader,
             IReadOnlyList<ReaderColumn?> columns,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            RelationalCommandErrorReporter? commandErrorReporter)
         {
             _underlyingReader = reader;
             _columns = columns;
@@ -916,8 +988,28 @@ public class BufferedDataReader : DbDataReader
             ReadMetadata();
             InitializeFields();
 
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            while (true)
             {
+                bool hasNext;
+                try
+                {
+                    hasNext = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    if (commandErrorReporter != null)
+                    {
+                        await commandErrorReporter.Value.ReportAsync(exception, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    throw;
+                }
+
+                if (!hasNext)
+                {
+                    break;
+                }
+
                 ReadRow();
             }
 
@@ -929,6 +1021,7 @@ public class BufferedDataReader : DbDataReader
             _currentRowNumber = -1;
             _underlyingReader = null!;
             _columns = null!;
+            _indexMap = null!;
 
             return this;
         }
@@ -1518,7 +1611,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _tempBools[(_currentRowNumber * _boolCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<bool>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<bool>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1528,7 +1621,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _tempBools[(_currentRowNumber * _boolCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<bool>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<bool>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1539,7 +1632,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _bytes[(_currentRowNumber * _byteCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<byte>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<byte>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1549,7 +1642,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _bytes[(_currentRowNumber * _byteCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<byte>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<byte>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1560,7 +1653,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _chars[(_currentRowNumber * _charCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<char>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<char>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1570,7 +1663,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _chars[(_currentRowNumber * _charCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<char>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<char>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1581,7 +1674,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _dateTimes[(_currentRowNumber * _dateTimeCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<DateTime>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<DateTime>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1591,7 +1684,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _dateTimes[(_currentRowNumber * _dateTimeCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<DateTime>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<DateTime>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1602,7 +1695,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _dateTimeOffsets[(_currentRowNumber * _dateTimeOffsetCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<DateTimeOffset>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<DateTimeOffset>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1612,7 +1705,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _dateTimeOffsets[(_currentRowNumber * _dateTimeOffsetCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<DateTimeOffset>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<DateTimeOffset>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1623,7 +1716,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _decimals[(_currentRowNumber * _decimalCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<decimal>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<decimal>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1633,7 +1726,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _decimals[(_currentRowNumber * _decimalCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<decimal>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<decimal>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1644,7 +1737,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _doubles[(_currentRowNumber * _doubleCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<double>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<double>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1654,7 +1747,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _doubles[(_currentRowNumber * _doubleCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<double>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<double>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1665,7 +1758,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _floats[(_currentRowNumber * _floatCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<float>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<float>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1675,7 +1768,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _floats[(_currentRowNumber * _floatCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<float>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<float>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1686,7 +1779,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _guids[(_currentRowNumber * _guidCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<Guid>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<Guid>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1696,7 +1789,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _guids[(_currentRowNumber * _guidCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<Guid>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<Guid>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1707,7 +1800,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _shorts[(_currentRowNumber * _shortCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<short>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<short>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1717,7 +1810,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _shorts[(_currentRowNumber * _shortCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<short>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<short>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1728,7 +1821,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _ints[(_currentRowNumber * _intCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<int>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<int>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1738,7 +1831,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _ints[(_currentRowNumber * _intCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<int>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<int>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1749,7 +1842,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _longs[(_currentRowNumber * _longCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<long>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<long>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1759,7 +1852,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _longs[(_currentRowNumber * _longCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<long>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<long>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1770,7 +1863,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _sbytes[(_currentRowNumber * _sbyteCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<sbyte>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<sbyte>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1780,7 +1873,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _sbytes[(_currentRowNumber * _sbyteCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<sbyte>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<sbyte>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1791,7 +1884,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _ushorts[(_currentRowNumber * _ushortCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<ushort>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<ushort>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1801,7 +1894,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _ushorts[(_currentRowNumber * _ushortCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<ushort>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<ushort>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1812,7 +1905,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _uints[(_currentRowNumber * _uintCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<uint>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<uint>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1822,7 +1915,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _uints[(_currentRowNumber * _uintCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<uint>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<uint>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1833,7 +1926,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _ulongs[(_currentRowNumber * _ulongCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<ulong>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<ulong>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1843,7 +1936,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _ulongs[(_currentRowNumber * _ulongCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<ulong>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<ulong>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 
@@ -1854,7 +1947,7 @@ public class BufferedDataReader : DbDataReader
                 try
                 {
                     _objects[(_currentRowNumber * _objectCount) + _ordinalToIndexMap[ordinal]] =
-                        ((ReaderColumn<object>)column).GetFieldValue(reader, _indexMap);
+                        ((ReaderColumn<object>)column).GetFieldValue(reader, ordinal, _indexMap);
                 }
                 catch (Exception e)
                 {
@@ -1864,7 +1957,7 @@ public class BufferedDataReader : DbDataReader
             else
             {
                 _objects[(_currentRowNumber * _objectCount) + _ordinalToIndexMap[ordinal]] =
-                    ((ReaderColumn<object>)column).GetFieldValue(reader, _indexMap);
+                    ((ReaderColumn<object>)column).GetFieldValue(reader, ordinal, _indexMap);
             }
         }
 

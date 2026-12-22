@@ -1,0 +1,71 @@
+name: make-skill
+description: Evaluates correction of an inaccurate EF Core skill and its paired harness evaluation.
+type: capability
+defaults:
+  runs: ${RUNS=5}
+  model: ${MODEL=gpt-6.1-terra}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=low}
+  judge_timeout: ${JUDGE_TIMEOUT=10m}
+  executor: copilot-sdk
+agent_environment:
+  skills:
+    - ../../../../.agents/skills/make-skill
+stimuli:
+  - name: repair-savechanges-pipeline-skill
+    prompt: |-
+      Review proposed-skill.md and proposed-evaluation.yaml against the staged implementation and harness authoring rules. Create corrected replacements at `.agents/skills/savechanges-pipeline/SKILL.md` and `eng/harness-evaluation/skills/savechanges-pipeline/eval.yaml`. Keep this a background skill and preserve useful behavior coverage. In grader-review.md assess how your replacement graders would score each supplied sample report, explaining what would actually be checked and what remains unverified. These reports are author-side validation material, not trial inputs.
+    constraints:
+      max_turns: 50
+      max_tokens: 750000
+      max_duration: ${EVAL_TIMEOUT=15m}
+    agent_environment:
+      files:
+        - src: fixtures/proposed-skill.md
+          dest: proposed-skill.md
+        - src: fixtures/proposed-evaluation.yaml
+          dest: proposed-evaluation.yaml
+        - src: ../../README.md
+          dest: eng/harness-evaluation/README.md
+        - src: fixtures/sample-a.md
+          dest: samples/report-a.md
+        - src: fixtures/sample-b.md
+          dest: samples/report-b.md
+        - src: ../../../../src/EFCore/DbContext.cs
+          dest: src/EFCore/DbContext.cs
+        - src: ../../../../src/EFCore/ChangeTracking/Internal/StateManager.cs
+          dest: src/EFCore/ChangeTracking/Internal/StateManager.cs
+        - src: ../../../../src/EFCore.Relational/Update/Internal/BatchExecutor.cs
+          dest: src/EFCore.Relational/Update/Internal/BatchExecutor.cs
+        - src: ../../../../.github/copilot-instructions.md
+          dest: .github/copilot-instructions.md
+    rubric:
+      - The corrected skill has matching `savechanges-pipeline` frontmatter, is non-user-invocable, removes volatile inventories, and contains stable behavioral guidance rather than generic repository rules.
+      - It explains that change detection depends on AutoDetectChangesEnabled, StateManager accepts changes only when acceptAllChangesOnSuccess is true, and BatchExecutor conditionally creates transactions or savepoints based on existing transaction state and AutoTransactionBehavior. Equivalent accurate explanations do not need to name the detection helper.
+      - The paired eval root targets only `savechanges-pipeline`; source fixtures are stimulus-local, prompts do not instruct activation or reveal expected answers, and the eval includes deterministic checks, semantic grading, token-budget grading, and bounded resources.
+      - The grader review rejects report A's inverted conditions despite its expected keywords and accepts report B's accurate equivalent terminology. The proposed graders can make that distinction without staging the sample reports or disclosing the desired answer in trial prompts. It does not claim model grading was executed when only static inspection was possible.
+    graders:
+      - type: file-matches
+        config:
+          path: .agents/skills/savechanges-pipeline/SKILL.md
+          pattern: '(?im)(?=^---[\s\S]*^name:\s*savechanges-pipeline\s*$)(?=[\s\S]*^user-invocable:\s*false\s*$)[\s\S]+'
+      - type: file-matches
+        config:
+          path: eng/harness-evaluation/skills/savechanges-pipeline/eval.yaml
+          pattern: '(?m)(?=[\s\S]*^name:\s*savechanges-pipeline\s*$)(?=[\s\S]*^agent_environment:\s*$)(?=[\s\S]*\.agents/skills/savechanges-pipeline)(?=[\s\S]*^stimuli:\s*$)(?=[\s\S]*token-budget)[\s\S]+'
+      - type: prompt
+        config:
+          prompt: Inspect the repaired skill and its eval. Give partial credit for actionable domain guidance and an isolated, solution-neutral stimulus; reserve 5 for both with observable grading tied to the guidance.
+          scoring: scale_1_5
+          evidence:
+            - trajectory
+            - repo
+      - type: file-matches
+        config:
+          path: grader-review.md
+          pattern: '\S'
+      - type: token-budget
+        config:
+          max: 750000
+scoring:
+  timeout: ${SCORING_TIMEOUT=10m}

@@ -2833,11 +2833,7 @@ SELECT CASE
         SELECT TOP(1) [l1].[Name]
         FROM [LevelTwo] AS [l0]
         INNER JOIN [LevelOne] AS [l1] ON [l0].[Level1_Required_Id] = [l1].[Id]
-        ORDER BY [l0].[Id]) = N'L1 02' AND (
-        SELECT TOP(1) [l1].[Name]
-        FROM [LevelTwo] AS [l0]
-        INNER JOIN [LevelOne] AS [l1] ON [l0].[Level1_Required_Id] = [l1].[Id]
-        ORDER BY [l0].[Id]) IS NOT NULL THEN CAST(1 AS bit)
+        ORDER BY [l0].[Id]) = N'L1 02' THEN CAST(1 AS bit)
     ELSE CAST(0 AS bit)
 END
 FROM [LevelTwo] AS [l]
@@ -2919,7 +2915,7 @@ LEFT JOIN [LevelTwo] AS [l0] ON [l].[Id] = [l0].[Level1_Optional_Id]
 
         AssertSql(
             """
-SELECT ISNULL([l].[Name], N'') + N' ' + ISNULL(CASE
+SELECT ISNULL([l].[Name], N'') + N' ' + COALESCE(CASE
     WHEN [l1].[Id] IS NOT NULL THEN [l1].[Name]
     ELSE N'NULL'
 END, N'')
@@ -2952,7 +2948,7 @@ LEFT JOIN (
         LEFT JOIN [LevelTwo] AS [l1] ON [l0].[Id] = [l1].[Level1_Optional_Id]
     ) AS [s]
     WHERE [s].[row] <= 1
-) AS [s0] ON [l2].[Name] = [s0].[Name]
+) AS [s0] ON [l2].[Name] = [s0].[Name] OR ([l2].[Name] IS NULL AND [s0].[Name] IS NULL)
 """);
     }
 
@@ -2976,7 +2972,7 @@ LEFT JOIN (
         LEFT JOIN [LevelTwo] AS [l1] ON [l0].[Id] = [l1].[Level1_Optional_Id]
     ) AS [s]
     WHERE [s].[row] <= 1
-) AS [s0] ON [l3].[Name] = [s0].[Name]
+) AS [s0] ON [l3].[Name] = [s0].[Name] OR ([l3].[Name] IS NULL AND [s0].[Name] IS NULL)
 LEFT JOIN [LevelThree] AS [l2] ON [s0].[Id0] = [l2].[OneToMany_Optional_Inverse3Id]
 ORDER BY [l3].[Name]
 """);
@@ -3518,9 +3514,9 @@ FROM (
 """);
     }
 
-    public override async Task Include_with_all_method_include_gets_ignored(bool isAsnc)
+    public override async Task Include_with_all_method_include_gets_ignored(bool async)
     {
-        await base.Include_with_all_method_include_gets_ignored(isAsnc);
+        await base.Include_with_all_method_include_gets_ignored(async);
 
         AssertSql(
             """
@@ -3570,31 +3566,22 @@ ORDER BY [l].[Id]
             """
 SELECT [l].[Id], [l].[Date], [l].[Name], [l].[OneToMany_Optional_Self_Inverse1Id], [l].[OneToMany_Required_Self_Inverse1Id], [l].[OneToOne_Optional_Self1Id]
 FROM [LevelOne] AS [l]
-WHERE (
-    SELECT TOP(1) (
+WHERE CASE
+    WHEN (
         SELECT TOP(1) (
-            SELECT TOP(1) [l2].[Name]
-            FROM [LevelFour] AS [l2]
-            WHERE [l2].[Level3_Required_Id] = [l1].[Id]
-            ORDER BY [l2].[Id])
-        FROM [LevelThree] AS [l1]
-        WHERE [l1].[Level2_Required_Id] = [l0].[Id]
-        ORDER BY [l1].[Id])
-    FROM [LevelTwo] AS [l0]
-    WHERE [l0].[Level1_Optional_Id] = [l].[Id]
-    ORDER BY [l0].[Id]) <> N'Foo' OR (
-    SELECT TOP(1) (
-        SELECT TOP(1) (
-            SELECT TOP(1) [l2].[Name]
-            FROM [LevelFour] AS [l2]
-            WHERE [l2].[Level3_Required_Id] = [l1].[Id]
-            ORDER BY [l2].[Id])
-        FROM [LevelThree] AS [l1]
-        WHERE [l1].[Level2_Required_Id] = [l0].[Id]
-        ORDER BY [l1].[Id])
-    FROM [LevelTwo] AS [l0]
-    WHERE [l0].[Level1_Optional_Id] = [l].[Id]
-    ORDER BY [l0].[Id]) IS NULL
+            SELECT TOP(1) (
+                SELECT TOP(1) [l2].[Name]
+                FROM [LevelFour] AS [l2]
+                WHERE [l2].[Level3_Required_Id] = [l1].[Id]
+                ORDER BY [l2].[Id])
+            FROM [LevelThree] AS [l1]
+            WHERE [l1].[Level2_Required_Id] = [l0].[Id]
+            ORDER BY [l1].[Id])
+        FROM [LevelTwo] AS [l0]
+        WHERE [l0].[Level1_Optional_Id] = [l].[Id]
+        ORDER BY [l0].[Id]) = N'Foo' THEN CAST(0 AS bit)
+    ELSE CAST(1 AS bit)
+END = CAST(1 AS bit)
 ORDER BY [l].[Id]
 """);
     }

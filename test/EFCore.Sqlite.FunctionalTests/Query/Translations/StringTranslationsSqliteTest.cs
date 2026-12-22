@@ -124,6 +124,42 @@ FROM "BasicTypesEntities" AS "b"
 
     #region IndexOf
 
+    [Theory]
+    [InlineData(StringComparison.CurrentCulture)]
+    [InlineData(StringComparison.CurrentCultureIgnoreCase)]
+    [InlineData(StringComparison.InvariantCulture)]
+    [InlineData(StringComparison.InvariantCultureIgnoreCase)]
+    [InlineData(StringComparison.Ordinal)]
+    [InlineData(StringComparison.OrdinalIgnoreCase)]
+    public virtual async Task IndexOf_with_StringComparison(StringComparison comparison)
+    {
+        await AssertTranslationFailed(
+            () => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.String.IndexOf("Sea", comparison) == 0)));
+
+        await AssertTranslationFailed(
+            () => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.String.IndexOf("Sea", EF.Constant(comparison)) == 0)));
+
+        AssertSql();
+    }
+
+    [Theory]
+    [InlineData(StringComparison.CurrentCulture)]
+    [InlineData(StringComparison.CurrentCultureIgnoreCase)]
+    [InlineData(StringComparison.InvariantCulture)]
+    [InlineData(StringComparison.InvariantCultureIgnoreCase)]
+    [InlineData(StringComparison.Ordinal)]
+    [InlineData(StringComparison.OrdinalIgnoreCase)]
+    public virtual async Task IndexOf_Char_with_StringComparison(StringComparison comparison)
+    {
+        await AssertTranslationFailed(
+            () => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.String.IndexOf('S', comparison) == 0)));
+
+        await AssertTranslationFailed(
+            () => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.String.IndexOf('S', EF.Constant(comparison)) == 0)));
+
+        AssertSql();
+    }
+
     public override async Task IndexOf()
     {
         await base.IndexOf();
@@ -145,6 +181,18 @@ WHERE instr("b"."String", 'eattl') - 1 <> -1
 SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
 FROM "BasicTypesEntities" AS "b"
 WHERE instr("b"."String", 'e') - 1 <> -1
+""");
+    }
+
+    public override async Task IndexOf_Char_with_non_ASCII_char()
+    {
+        await base.IndexOf_Char_with_non_ASCII_char();
+
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE instr("b"."String", 'ş') - 1 = -1
 """);
     }
 
@@ -196,7 +244,10 @@ WHERE instr("b"."String", @pattern) - 1 = 1
             """
 SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
 FROM "BasicTypesEntities" AS "b"
-WHERE length("b"."String") > 2 AND (instr(substr("b"."String", 2 + 1), 'e') - 1) + 2 = 6
+WHERE length("b"."String") > 2 AND CASE
+    WHEN instr(substr("b"."String", 2 + 1), 'e') = 0 THEN -1
+    ELSE (instr(substr("b"."String", 2 + 1), 'e') - 1) + 2
+END = 6
 """);
     }
 
@@ -208,7 +259,10 @@ WHERE length("b"."String") > 2 AND (instr(substr("b"."String", 2 + 1), 'e') - 1)
             """
 SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
 FROM "BasicTypesEntities" AS "b"
-WHERE length("b"."String") > 2 AND (instr(substr("b"."String", 2 + 1), 'e') - 1) + 2 = 6
+WHERE length("b"."String") > 2 AND CASE
+    WHEN instr(substr("b"."String", 2 + 1), 'e') = 0 THEN -1
+    ELSE (instr(substr("b"."String", 2 + 1), 'e') - 1) + 2
+END = 6
 """);
     }
 
@@ -222,7 +276,10 @@ WHERE length("b"."String") > 2 AND (instr(substr("b"."String", 2 + 1), 'e') - 1)
 
 SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
 FROM "BasicTypesEntities" AS "b"
-WHERE length("b"."String") > 2 AND (instr(substr("b"."String", @start + 1), 'e') - 1) + @start = 6
+WHERE length("b"."String") > 2 AND CASE
+    WHEN instr(substr("b"."String", @start + 1), 'e') = 0 THEN -1
+    ELSE (instr(substr("b"."String", @start + 1), 'e') - 1) + @start
+END = 6
 """);
     }
 
@@ -236,7 +293,91 @@ WHERE length("b"."String") > 2 AND (instr(substr("b"."String", @start + 1), 'e')
 
 SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
 FROM "BasicTypesEntities" AS "b"
-WHERE length("b"."String") > 2 AND (instr(substr("b"."String", @start + 1), 'e') - 1) + @start = 6
+WHERE length("b"."String") > 2 AND CASE
+    WHEN instr(substr("b"."String", @start + 1), 'e') = 0 THEN -1
+    ELSE (instr(substr("b"."String", @start + 1), 'e') - 1) + @start
+END = 6
+""");
+    }
+
+    [Fact]
+    public virtual async Task IndexOf_with_starting_position_returns_negative_one_when_not_found()
+    {
+        await AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.String.Length > 2 && b.String.IndexOf("qwxz", 2) == -1));
+
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE length("b"."String") > 2 AND CASE
+    WHEN instr(substr("b"."String", 2 + 1), 'qwxz') = 0 THEN -1
+    ELSE (instr(substr("b"."String", 2 + 1), 'qwxz') - 1) + 2
+END = -1
+""");
+    }
+
+    public override async Task IndexOf_with_empty_string_and_constant_starting_position()
+    {
+        await base.IndexOf_with_empty_string_and_constant_starting_position();
+
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE length("b"."String") > 2 AND CASE
+    WHEN instr(substr("b"."String", 2 + 1), '') = 0 THEN -1
+    ELSE (instr(substr("b"."String", 2 + 1), '') - 1) + 2
+END = 2
+""");
+    }
+
+    public override async Task IndexOf_with_empty_string_parameter_and_parameter_starting_position()
+    {
+        await base.IndexOf_with_empty_string_parameter_and_parameter_starting_position();
+
+        AssertSql(
+            """
+@start='2'
+@pattern=''
+
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE length("b"."String") > 2 AND CASE
+    WHEN instr(substr("b"."String", @start + 1), @pattern) = 0 THEN -1
+    ELSE (instr(substr("b"."String", @start + 1), @pattern) - 1) + @start
+END = 2
+""");
+    }
+
+    public override async Task IndexOf_with_whitespace_parameter()
+    {
+        await base.IndexOf_with_whitespace_parameter();
+
+        AssertSql(
+            """
+@pattern=' ' (Size = 1)
+
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE instr("b"."String", @pattern) - 1 = -1
+""");
+    }
+
+    public override async Task IndexOf_with_whitespace_parameter_and_parameter_starting_position()
+    {
+        await base.IndexOf_with_whitespace_parameter_and_parameter_starting_position();
+
+        AssertSql(
+            """
+@start='2'
+@pattern=' ' (Size = 1)
+
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE length("b"."String") > 2 AND CASE
+    WHEN instr(substr("b"."String", @start + 1), @pattern) = 0 THEN -1
+    ELSE (instr(substr("b"."String", @start + 1), @pattern) - 1) + @start
+END = -1
 """);
     }
 
@@ -303,6 +444,18 @@ WHERE replace("b"."String", 'Sea', 'Rea') = 'Reattle'
 SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
 FROM "BasicTypesEntities" AS "b"
 WHERE replace("b"."String", 'S', 'R') = 'Reattle'
+""");
+    }
+
+    public override async Task Replace_Char_with_non_ASCII_char()
+    {
+        await base.Replace_Char_with_non_ASCII_char();
+
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE replace("b"."String", 'ş', 'x') = "b"."String"
 """);
     }
 
@@ -818,6 +971,27 @@ WHERE ltrim("b"."String", 'Se') = 'attle'
 """);
     }
 
+    public override async Task TrimStart_with_char_parameter()
+    {
+        await AssertTranslationFailed(base.TrimStart_with_char_parameter);
+
+        AssertSql();
+    }
+
+    public override async Task TrimStart_with_non_ASCII_char_parameter()
+    {
+        await AssertTranslationFailed(base.TrimStart_with_non_ASCII_char_parameter);
+
+        AssertSql();
+    }
+
+    public override async Task TrimStart_with_char_array_parameter()
+    {
+        await AssertTranslationFailed(base.TrimStart_with_char_array_parameter);
+
+        AssertSql();
+    }
+
     #endregion TrimStart
 
     #region TrimEnd
@@ -856,6 +1030,27 @@ SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."D
 FROM "BasicTypesEntities" AS "b"
 WHERE rtrim("b"."String", 'le') = 'Seatt'
 """);
+    }
+
+    public override async Task TrimEnd_with_char_parameter()
+    {
+        await AssertTranslationFailed(base.TrimEnd_with_char_parameter);
+
+        AssertSql();
+    }
+
+    public override async Task TrimEnd_with_non_ASCII_char_parameter()
+    {
+        await AssertTranslationFailed(base.TrimEnd_with_non_ASCII_char_parameter);
+
+        AssertSql();
+    }
+
+    public override async Task TrimEnd_with_char_array_parameter()
+    {
+        await AssertTranslationFailed(base.TrimEnd_with_char_array_parameter);
+
+        AssertSql();
     }
 
     #endregion TrimEnd
@@ -1432,6 +1627,40 @@ GROUP BY "b"."Int"
 """);
     }
 
+    public override async Task Join_over_non_string_column()
+    {
+        await base.Join_over_non_string_column();
+
+        AssertSql(
+            """
+SELECT "b1"."Int", "b0"."Id"
+FROM (
+    SELECT "b"."Int"
+    FROM "BasicTypesEntities" AS "b"
+    GROUP BY "b"."Int"
+) AS "b1"
+LEFT JOIN "BasicTypesEntities" AS "b0" ON "b1"."Int" = "b0"."Int"
+ORDER BY "b1"."Int"
+""");
+    }
+
+    public override async Task Join_with_char_separator()
+    {
+        await base.Join_with_char_separator();
+
+        AssertSql(
+            """
+SELECT "b1"."Int", "b0"."String", "b0"."Id"
+FROM (
+    SELECT "b"."Int"
+    FROM "BasicTypesEntities" AS "b"
+    GROUP BY "b"."Int"
+) AS "b1"
+LEFT JOIN "BasicTypesEntities" AS "b0" ON "b1"."Int" = "b0"."Int"
+ORDER BY "b1"."Int"
+""");
+    }
+
     public override Task Join_non_aggregate()
         => AssertTranslationFailed(base.Join_non_aggregate);
 
@@ -1474,6 +1703,23 @@ WHERE "b"."String" || 'Boston' = 'SeattleBoston'
 SELECT "b"."Int" AS "Key", COALESCE(group_concat("b"."String", ''), '') AS "BasicTypesEntitys"
 FROM "BasicTypesEntities" AS "b"
 GROUP BY "b"."Int"
+""");
+    }
+
+    public override async Task Concat_aggregate_over_non_string_column()
+    {
+        await base.Concat_aggregate_over_non_string_column();
+
+        AssertSql(
+            """
+SELECT "b1"."Int", "b0"."Id"
+FROM (
+    SELECT "b"."Int"
+    FROM "BasicTypesEntities" AS "b"
+    GROUP BY "b"."Int"
+) AS "b1"
+LEFT JOIN "BasicTypesEntities" AS "b0" ON "b1"."Int" = "b0"."Int"
+ORDER BY "b1"."Int"
 """);
     }
 
@@ -1713,6 +1959,72 @@ WHERE CAST("b"."Int" AS TEXT) LIKE '%5%'
     }
 
     #endregion Like
+
+    #region Constant string instance with char column
+
+    public override async Task Contains_with_constant_instance_and_char_column()
+    {
+        await base.Contains_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "CharEntity" AS "c"
+WHERE instr('aZ', "c"."Char") > 0
+""");
+    }
+
+    public override async Task Contains_with_parameter_instance_and_char_column()
+    {
+        await base.Contains_with_parameter_instance_and_char_column();
+
+        AssertSql(
+            """
+@value='aZ' (Size = 2)
+
+SELECT "c"."Id"
+FROM "CharEntity" AS "c"
+WHERE instr(@value, "c"."Char") > 0
+""");
+    }
+
+    public override async Task IndexOf_with_constant_instance_and_char_column()
+    {
+        await base.IndexOf_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "CharEntity" AS "c"
+WHERE instr('aZ', "c"."Char") - 1 = 1
+""");
+    }
+
+    public override async Task StartsWith_with_constant_instance_and_char_column()
+    {
+        await base.StartsWith_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "CharEntity" AS "c"
+WHERE substr('aZ', 1, length("c"."Char")) = "c"."Char" OR "c"."Char" = ''
+""");
+    }
+
+    public override async Task EndsWith_with_constant_instance_and_char_column()
+    {
+        await base.EndsWith_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "CharEntity" AS "c"
+WHERE substr('aZ', -length("c"."Char")) = "c"."Char" OR "c"."Char" = ''
+""");
+    }
+
+    #endregion Constant string instance with char column
 
     [Fact]
     public virtual void Check_all_tests_overridden()

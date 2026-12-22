@@ -106,12 +106,36 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 entityType, property);
 
         /// <summary>
+        ///     The complex collection '{complexCollection}' and the complex property '{complexProperty}' are both mapped to JSON column '{column}' in table '{table}', but a complex collection can't share a JSON column with a complex property that isn't a collection. Configure a different JSON column name for one of them by passing it to 'ToJson()'.
+        /// </summary>
+        public static string ComplexCollectionSharedJsonColumn(object? complexCollection, object? complexProperty, object? column, object? table)
+            => string.Format(
+                GetString("ComplexCollectionSharedJsonColumn", nameof(complexCollection), nameof(complexProperty), nameof(column), nameof(table)),
+                complexCollection, complexProperty, column, table);
+
+        /// <summary>
+        ///     The complex properties '{complexProperty1}' and '{complexProperty2}' are both mapped to JSON column '{column}' in table '{table}'. Configure a different JSON column name for one of them by passing it to 'ToJson()'.
+        /// </summary>
+        public static string ComplexPropertiesSharedJsonColumn(object? complexProperty1, object? complexProperty2, object? column, object? table)
+            => string.Format(
+                GetString("ComplexPropertiesSharedJsonColumn", nameof(complexProperty1), nameof(complexProperty2), nameof(column), nameof(table)),
+                complexProperty1, complexProperty2, column, table);
+
+        /// <summary>
         ///     Complex property '{complexProperty}' cannot have both a JSON column name ('{columnName}') and a JSON property name ('{propertyName}') configured. Use 'ToJson()' to map to a JSON column or 'HasJsonPropertyName()' to map as a JSON property within a containing JSON column, but not both.
         /// </summary>
         public static string ComplexPropertyBothJsonColumnAndJsonPropertyName(object? complexProperty, object? columnName, object? propertyName)
             => string.Format(
                 GetString("ComplexPropertyBothJsonColumnAndJsonPropertyName", nameof(complexProperty), nameof(columnName), nameof(propertyName)),
                 complexProperty, columnName, propertyName);
+
+        /// <summary>
+        ///     Complex property '{complexProperty}' cannot be declared on '{entityType}', which is mapped to JSON as part of an owned collection. Complex properties on owned types in JSON collections aren't supported; map the collection with 'ComplexCollection(...).ToJson()' instead.
+        /// </summary>
+        public static string ComplexPropertyInJsonOwnedCollection(object? complexProperty, object? entityType)
+            => string.Format(
+                GetString("ComplexPropertyInJsonOwnedCollection", nameof(complexProperty), nameof(entityType)),
+                complexProperty, entityType);
 
         /// <summary>
         ///     Complex property '{property1}' and '{property2}' are both configured to use the same JSON property name '{jsonPropertyName}'. Each property within a JSON-mapped type must have a unique JSON property name.
@@ -580,6 +604,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 foreignKeyProperties1, entityType1, foreignKeyProperties2, entityType2, table, foreignKeyName, deleteBehavior1, deleteBehavior2);
 
         /// <summary>
+        ///     The foreign keys {foreignKeyProperties1} on '{entityType1}' and {foreignKeyProperties2} on '{entityType2}' are both mapped to '{table}.{foreignKeyName}', but with different deferrability ('{deferrability1}' and '{deferrability2}').
+        /// </summary>
+        public static string DuplicateForeignKeyDeferrabilityMismatch(object? foreignKeyProperties1, object? entityType1, object? foreignKeyProperties2, object? entityType2, object? table, object? foreignKeyName, object? deferrability1, object? deferrability2)
+            => string.Format(
+                GetString("DuplicateForeignKeyDeferrabilityMismatch", nameof(foreignKeyProperties1), nameof(entityType1), nameof(foreignKeyProperties2), nameof(entityType2), nameof(table), nameof(foreignKeyName), nameof(deferrability1), nameof(deferrability2)),
+                foreignKeyProperties1, entityType1, foreignKeyProperties2, entityType2, table, foreignKeyName, deferrability1, deferrability2);
+
+        /// <summary>
         ///     The foreign keys {foreignKeyProperties1} on '{entityType1}' and {foreignKeyProperties2} on '{entityType2}' are both mapped to '{table}.{foreignKeyName}', but with different migration exclusion configurations.
         /// </summary>
         public static string DuplicateForeignKeyExcludedFromMigrationsMismatch(object? foreignKeyProperties1, object? entityType1, object? foreignKeyProperties2, object? entityType2, object? table, object? foreignKeyName)
@@ -618,6 +650,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => string.Format(
                 GetString("DuplicateForeignKeyUniquenessMismatch", nameof(foreignKeyProperties1), nameof(entityType1), nameof(foreignKeyProperties2), nameof(entityType2), nameof(table), nameof(foreignKeyName)),
                 foreignKeyProperties1, entityType1, foreignKeyProperties2, entityType2, table, foreignKeyName);
+
+        /// <summary>
+        ///     The foreign keys {foreignKeyProperties1} on '{entityType1}' and {foreignKeyProperties2} on '{entityType2}' are both mapped to '{table}.{foreignKeyName}', but configured with different update behavior ('{updateBehavior1}' and '{updateBehavior2}').
+        /// </summary>
+        public static string DuplicateForeignKeyUpdateBehaviorMismatch(object? foreignKeyProperties1, object? entityType1, object? foreignKeyProperties2, object? entityType2, object? table, object? foreignKeyName, object? updateBehavior1, object? updateBehavior2)
+            => string.Format(
+                GetString("DuplicateForeignKeyUpdateBehaviorMismatch", nameof(foreignKeyProperties1), nameof(entityType1), nameof(foreignKeyProperties2), nameof(entityType2), nameof(table), nameof(foreignKeyName), nameof(updateBehavior1), nameof(updateBehavior2)),
+                foreignKeyProperties1, entityType1, foreignKeyProperties2, entityType2, table, foreignKeyName, updateBehavior1, updateBehavior2);
 
         /// <summary>
         ///     The indexes {index1} on '{entityType1}' and {index2} on '{entityType2}' are both mapped to '{table}.{indexName}', but with different columns ({columnNames1} and {columnNames2}).
@@ -760,6 +800,22 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 entityType, storeObject, requiredDependentConfig);
 
         /// <summary>
+        ///     Entity type '{entityType}' has an optional split mapping for '{storeObject}', but the non-nullable property '{property}' is mapped to it. All non-key properties mapped to an optional split fragment must be configured as nullable for '{storeObject}'.
+        /// </summary>
+        public static string EntitySplittingNonNullablePropertyOnOptionalFragment(object? entityType, object? storeObject, object? property)
+            => string.Format(
+                GetString("EntitySplittingNonNullablePropertyOnOptionalFragment", nameof(entityType), nameof(storeObject), nameof(property)),
+                entityType, storeObject, property);
+
+        /// <summary>
+        ///     Entity type '{entityType}' has an optional split mapping for '{storeObject}', but that store object is also shared with entity type '{principalEntityType}' via table splitting. Combining an optional split fragment with table sharing on the same store object is not supported.
+        /// </summary>
+        public static string EntitySplittingOptionalFragmentSharedTable(object? entityType, object? storeObject, object? principalEntityType)
+            => string.Format(
+                GetString("EntitySplittingOptionalFragmentSharedTable", nameof(entityType), nameof(storeObject), nameof(principalEntityType)),
+                entityType, storeObject, principalEntityType);
+
+        /// <summary>
         ///     Entity type '{entityType}' has a split mapping for '{storeObject}', but it doesn't have a main mapping of the same type. Map '{entityType}' to '{storeObjectType}'.
         /// </summary>
         public static string EntitySplittingUnmappedMainFragment(object? entityType, object? storeObject, object? storeObjectType)
@@ -828,7 +884,227 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 tableName);
 
         /// <summary>
-        ///     The operation '{operation}' is being applied on entity type '{entityType}', which uses entity splitting. 'ExecuteDelete'/'ExecuteUpdate' operations on entity types using entity splitting are not supported.
+        ///     The property '{property}' cannot be matched on in ExecuteMerge because it is mapped to a computed column.
+        /// </summary>
+        public static string ExecuteMergeComputedMatchColumn(object? property)
+            => string.Format(
+                GetString("ExecuteMergeComputedMatchColumn", nameof(property)),
+                property);
+
+        /// <summary>
+        ///     The property '{property}' is set more than once in 'WhenNotMatched'.
+        /// </summary>
+        public static string ExecuteMergeDuplicateInsertProperty(object? property)
+            => string.Format(
+                GetString("ExecuteMergeDuplicateInsertProperty", nameof(property)),
+                property);
+
+        /// <summary>
+        ///     The column '{column}' is matched more than once in ExecuteMerge.
+        /// </summary>
+        public static string ExecuteMergeDuplicateMatchColumn(object? column)
+            => string.Format(
+                GetString("ExecuteMergeDuplicateMatchColumn", nameof(column)),
+                column);
+
+        /// <summary>
+        ///     The property '{property}' is set more than once in 'WhenMatched'.
+        /// </summary>
+        public static string ExecuteMergeDuplicateUpdateProperty(object? property)
+            => string.Format(
+                GetString("ExecuteMergeDuplicateUpdateProperty", nameof(property)),
+                property);
+
+        /// <summary>
+        ///     The 'WhenNotMatched' call in 'ExecuteMerge' must set at least one property. Omit 'WhenNotMatched' to insert all mapped properties.
+        /// </summary>
+        public static string ExecuteMergeEmptyWhenNotMatched
+            => GetString("ExecuteMergeEmptyWhenNotMatched");
+
+        /// <summary>
+        ///     The property '{property}' cannot be set in 'WhenNotMatched' because its value is generated by the database.
+        /// </summary>
+        public static string ExecuteMergeGeneratedInsertProperty(object? property)
+            => string.Format(
+                GetString("ExecuteMergeGeneratedInsertProperty", nameof(property)),
+                property);
+
+        /// <summary>
+        ///     Invalid property selector '{selector}' in ExecuteMerge.
+        /// </summary>
+        public static string ExecuteMergeInvalidPropertySelector(object? selector)
+            => string.Format(
+                GetString("ExecuteMergeInvalidPropertySelector", nameof(selector)),
+                selector);
+
+        /// <summary>
+        ///     The match property '{property}' must be set in 'WhenNotMatched' to the source member '{sourceMember}' it is matched on.
+        /// </summary>
+        public static string ExecuteMergeMatchColumnInsertMismatch(object? property, object? sourceMember)
+            => string.Format(
+                GetString("ExecuteMergeMatchColumnInsertMismatch", nameof(property), nameof(sourceMember)),
+                property, sourceMember);
+
+        /// <summary>
+        ///     The match property '{property}' must be set in 'WhenNotMatched'.
+        /// </summary>
+        public static string ExecuteMergeMatchColumnNotInserted(object? property)
+            => string.Format(
+                GetString("ExecuteMergeMatchColumnNotInserted", nameof(property)),
+                property);
+
+        /// <summary>
+        ///     The entity type '{entityType}' has no primary key to match on in ExecuteMerge.
+        /// </summary>
+        public static string ExecuteMergeNoPrimaryKey(object? entityType)
+            => string.Format(
+                GetString("ExecuteMergeNoPrimaryKey", nameof(entityType)),
+                entityType);
+
+        /// <summary>
+        ///     ExecuteMerge and ExecuteMergeReturning are not supported by the current database provider.
+        /// </summary>
+        public static string ExecuteMergeNotSupportedByProvider
+            => GetString("ExecuteMergeNotSupportedByProvider");
+
+        /// <summary>
+        ///     ExecuteMerge is not supported in precompiled queries.
+        /// </summary>
+        public static string ExecuteMergeNotSupportedInPrecompiledQueries
+            => GetString("ExecuteMergeNotSupportedInPrecompiledQueries");
+
+        /// <summary>
+        ///     The source rows passed to 'ExecuteMerge' cannot be null.
+        /// </summary>
+        public static string ExecuteMergeNullSource
+            => GetString("ExecuteMergeNullSource");
+
+        /// <summary>
+        ///     ExecuteMerge is not supported on entity type '{entityType}', which has complex properties.
+        /// </summary>
+        public static string ExecuteMergeOnComplexProperties(object? entityType)
+            => string.Format(
+                GetString("ExecuteMergeOnComplexProperties", nameof(entityType)),
+                entityType);
+
+        /// <summary>
+        ///     ExecuteMerge is only supported on a simple, unfiltered DbSet target.
+        /// </summary>
+        public static string ExecuteMergeOnComplexQuery
+            => GetString("ExecuteMergeOnComplexQuery");
+
+        /// <summary>
+        ///     ExecuteMerge is only supported when the target maps to a single entity type.
+        /// </summary>
+        public static string ExecuteMergeOnNonEntityType
+            => GetString("ExecuteMergeOnNonEntityType");
+
+        /// <summary>
+        ///     The operation 'ExecuteMerge' is being applied on the table '{tableName}' which contains data for multiple entity types. ExecuteMerge on tables shared with other entity types (table splitting) is not supported.
+        /// </summary>
+        public static string ExecuteMergeOnTableSplitting(object? tableName)
+            => string.Format(
+                GetString("ExecuteMergeOnTableSplitting", nameof(tableName)),
+                tableName);
+
+        /// <summary>
+        ///     ExecuteMerge is not supported on entity type '{entityType}', which is using the TPH mapping strategy in a hierarchy with more than one type.
+        /// </summary>
+        public static string ExecuteMergeOnTph(object? entityType)
+            => string.Format(
+                GetString("ExecuteMergeOnTph", nameof(entityType)),
+                entityType);
+
+        /// <summary>
+        ///     A value of type '{valueType}' cannot be written to the column '{column}', which is mapped to a property of type '{propertyType}', in ExecuteMerge.
+        /// </summary>
+        public static string ExecuteMergeParameterTypeMismatch(object? valueType, object? column, object? propertyType)
+            => string.Format(
+                GetString("ExecuteMergeParameterTypeMismatch", nameof(valueType), nameof(column), nameof(propertyType)),
+                valueType, column, propertyType);
+
+        /// <summary>
+        ///     The property '{property}' was not found on entity type '{entityType}' in ExecuteMerge.
+        /// </summary>
+        public static string ExecuteMergePropertyNotFound(object? property, object? entityType)
+            => string.Format(
+                GetString("ExecuteMergePropertyNotFound", nameof(property), nameof(entityType)),
+                property, entityType);
+
+        /// <summary>
+        ///     The property '{property}' is not mapped to a column on table '{table}'.
+        /// </summary>
+        public static string ExecuteMergePropertyNotMapped(object? property, object? table)
+            => string.Format(
+                GetString("ExecuteMergePropertyNotMapped", nameof(property), nameof(table)),
+                property, table);
+
+        /// <summary>
+        ///     Unsupported expression '{expression}' in an ExecuteMergeReturning selector. The selector can only project properties of the target entity.
+        /// </summary>
+        public static string ExecuteMergeReturningUnsupportedExpression(object? expression)
+            => string.Format(
+                GetString("ExecuteMergeReturningUnsupportedExpression", nameof(expression)),
+                expression);
+
+        /// <summary>
+        ///     The ExecuteMergeReturning selector '{selector}' is not supported. The selector must project one or more properties of the target entity, e.g. 't =&gt; t.Id'.
+        /// </summary>
+        public static string ExecuteMergeReturningUnsupportedSelector(object? selector)
+            => string.Format(
+                GetString("ExecuteMergeReturningUnsupportedSelector", nameof(selector)),
+                selector);
+
+        /// <summary>
+        ///     The source member '{member}' is referenced in an ExecuteMerge WhenMatched value for '{property}', but is only inserted unchanged into columns with a different value converter.
+        /// </summary>
+        public static string ExecuteMergeSourceMemberConverterMismatch(object? member, object? property)
+            => string.Format(
+                GetString("ExecuteMergeSourceMemberConverterMismatch", nameof(member), nameof(property)),
+                member, property);
+
+        /// <summary>
+        ///     The source member '{member}' is referenced in an ExecuteMerge WhenMatched value, but is not inserted unchanged into any target column. WhenMatched can only reference source members whose values are inserted as-is.
+        /// </summary>
+        public static string ExecuteMergeSourceMemberNotInserted(object? member)
+            => string.Format(
+                GetString("ExecuteMergeSourceMemberNotInserted", nameof(member)),
+                member);
+
+        /// <summary>
+        ///     The source member '{member}' of type '{memberType}' cannot be inserted into the property '{property}' of type '{propertyType}' in ExecuteMerge.
+        /// </summary>
+        public static string ExecuteMergeSourceMemberTypeMismatch(object? member, object? memberType, object? property, object? propertyType)
+            => string.Format(
+                GetString("ExecuteMergeSourceMemberTypeMismatch", nameof(member), nameof(memberType), nameof(property), nameof(propertyType)),
+                member, memberType, property, propertyType);
+
+        /// <summary>
+        ///     The property '{targetProperty}' is referenced in an ExecuteMerge WhenMatched value for '{property}', but the two properties use different value converters.
+        /// </summary>
+        public static string ExecuteMergeTargetPropertyConverterMismatch(object? targetProperty, object? property)
+            => string.Format(
+                GetString("ExecuteMergeTargetPropertyConverterMismatch", nameof(targetProperty), nameof(property)),
+                targetProperty, property);
+
+        /// <summary>
+        ///     Unsupported expression '{expression}' in an ExecuteMerge setter value.
+        /// </summary>
+        public static string ExecuteMergeUnsupportedExpression(object? expression)
+            => string.Format(
+                GetString("ExecuteMergeUnsupportedExpression", nameof(expression)),
+                expression);
+
+        /// <summary>
+        ///     The value '{value}' of type '{valueType}' cannot be assigned to the property '{property}' of type '{propertyType}' in an ExecuteMerge WhenMatched setter.
+        /// </summary>
+        public static string ExecuteMergeUpdateValueTypeMismatch(object? value, object? valueType, object? property, object? propertyType)
+            => string.Format(
+                GetString("ExecuteMergeUpdateValueTypeMismatch", nameof(value), nameof(valueType), nameof(property), nameof(propertyType)),
+                value, valueType, property, propertyType);
+
+        /// <summary>
+        ///     The operation '{operation}' is being applied on entity type '{entityType}', which uses entity splitting. 'ExecuteDelete'/'ExecuteUpdate'/'ExecuteMerge' operations on entity types using entity splitting are not supported.
         /// </summary>
         public static string ExecuteOperationOnEntitySplitting(object? operation, object? entityType)
             => string.Format(
@@ -852,7 +1128,7 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 operation, entityType);
 
         /// <summary>
-        ///     The operation '{operation}' is being applied on entity type '{entityType}', which is using the TPC mapping strategy and is not a leaf type. 'ExecuteDelete'/'ExecuteUpdate' operations on entity types participating in TPC hierarchies is only supported for leaf types.
+        ///     The operation '{operation}' is being applied on entity type '{entityType}', which is using the TPC mapping strategy and is not a leaf type. 'ExecuteDelete'/'ExecuteUpdate'/'ExecuteMerge' operations on entity types participating in TPC hierarchies is only supported for leaf types.
         /// </summary>
         public static string ExecuteOperationOnTPC(object? operation, object? entityType)
             => string.Format(
@@ -860,7 +1136,7 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 operation, entityType);
 
         /// <summary>
-        ///     The operation '{operation}' is being applied on entity type '{entityType}', which is using the TPT mapping strategy. 'ExecuteDelete'/'ExecuteUpdate' operations on hierarchies mapped as TPT are not supported.
+        ///     The operation '{operation}' is being applied on entity type '{entityType}', which is using the TPT mapping strategy. 'ExecuteDelete'/'ExecuteUpdate'/'ExecuteMerge' operations on hierarchies mapped as TPT are not supported.
         /// </summary>
         public static string ExecuteOperationOnTPT(object? operation, object? entityType)
             => string.Format(
@@ -888,12 +1164,20 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("ExecuteUpdateCannotSetJsonPropertyToNonJsonColumn");
 
         /// <summary>
-        ///     'ExecuteUpdate' or 'ExecuteDelete' was called on entity type '{entityType}', but that entity type is not mapped to a table.
+        ///     'ExecuteUpdate', 'ExecuteDelete' or 'ExecuteMerge' was called on entity type '{entityType}', but that entity type is not mapped to a table.
         /// </summary>
         public static string ExecuteUpdateDeleteOnEntityNotMappedToTable(object? entityType)
             => string.Format(
                 GetString("ExecuteUpdateDeleteOnEntityNotMappedToTable", nameof(entityType)),
                 entityType);
+
+        /// <summary>
+        ///     'ExecuteUpdate' is being used to set the property '{entityType}.{property}', which is mapped to the optional entity-splitting fragment '{storeObject}'. Since the row for an optional fragment isn't guaranteed to exist, 'ExecuteUpdate' on properties mapped to one is not supported. Use 'SaveChanges' instead.
+        /// </summary>
+        public static string ExecuteUpdateOnOptionalEntitySplittingFragment(object? entityType, object? property, object? storeObject)
+            => string.Format(
+                GetString("ExecuteUpdateOnOptionalEntitySplittingFragment", nameof(entityType), nameof(property), nameof(storeObject)),
+                entityType, property, storeObject);
 
         /// <summary>
         ///     'ExecuteUpdate' is being used over type '{structuralType}' which is mapped to JSON; 'ExecuteUpdate' on JSON is not supported.
@@ -1224,6 +1508,30 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("JsonEmptyString");
 
         /// <summary>
+        ///     The JSON for '{entityType}.{navigation}' contains a '{tokenType}' token when a JSON array was expected.
+        /// </summary>
+        public static string JsonEntityCollectionExpectedArray(object? entityType, object? navigation, object? tokenType)
+            => string.Format(
+                GetString("JsonEntityCollectionExpectedArray", nameof(entityType), nameof(navigation), nameof(tokenType)),
+                entityType, navigation, tokenType);
+
+        /// <summary>
+        ///     The JSON array for '{entityType}.{navigation}' contains a non-object element when a JSON object was expected.
+        /// </summary>
+        public static string JsonEntityCollectionExpectedObject(object? entityType, object? navigation)
+            => string.Format(
+                GetString("JsonEntityCollectionExpectedObject", nameof(entityType), nameof(navigation)),
+                entityType, navigation);
+
+        /// <summary>
+        ///     The JSON array for '{entityType}.{navigation}' contains a null element. Null elements are not allowed in this collection.
+        /// </summary>
+        public static string JsonEntityCollectionNullElement(object? entityType, object? navigation)
+            => string.Format(
+                GetString("JsonEntityCollectionNullElement", nameof(entityType), nameof(navigation)),
+                entityType, navigation);
+
+        /// <summary>
         ///     Entity '{jsonType}' is mapped to JSON column '{containingColumn}', but its owner '{ownerType}' is mapped to a different JSON column '{ownerContainingColumn}'. All owned entities must be mapped to the same JSON column. Only call 'ToJson()' on the outermost owned entity type.
         /// </summary>
         public static string JsonEntityMappedToDifferentColumnThanOwner(object? jsonType, object? containingColumn, object? ownerType, object? ownerContainingColumn)
@@ -1444,6 +1752,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 entity);
 
         /// <summary>
+        ///     The JSON for '{structuralType}' contains a '{tokenType}' token when a JSON object was expected.
+        /// </summary>
+        public static string JsonStructuralTypeExpectedObject(object? structuralType, object? tokenType)
+            => string.Format(
+                GetString("JsonStructuralTypeExpectedObject", nameof(structuralType), nameof(tokenType)),
+                structuralType, tokenType);
+
+        /// <summary>
         ///     Type mapping type '{typeMapping}', which is being used on property '{property}' on entity type '{entityType}' in a JSON document, has not defined a JsonValueReaderWriter.
         /// </summary>
         public static string JsonValueReadWriterMissingOnTypeMapping(object? typeMapping, object? property, object? entityType)
@@ -1508,6 +1824,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
         /// </summary>
         public static string MigrationDownMissing
             => GetString("MigrationDownMissing");
+
+        /// <summary>
+        ///     Migration '{migration}' failed after commands may have been committed or executed outside a transaction. The database may be left in a partially migrated state and may require manual recovery.
+        /// </summary>
+        public static string MigrationFailedWithPartialChanges(object? migration)
+            => string.Format(
+                GetString("MigrationFailedWithPartialChanges", nameof(migration)),
+                migration);
 
         /// <summary>
         ///     The migration '{migrationName}' was not found.
@@ -1634,6 +1958,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 propertyType, type, property);
 
         /// <summary>
+        ///     Complex property '{complexProperty}' is mapped to JSON column '{column}', but its containing type '{containingType}' is already mapped to JSON column '{containingColumn}'. Only call 'ToJson()' on the outermost type mapped to JSON.
+        /// </summary>
+        public static string NestedComplexPropertyJsonColumn(object? complexProperty, object? column, object? containingType, object? containingColumn)
+            => string.Format(
+                GetString("NestedComplexPropertyJsonColumn", nameof(complexProperty), nameof(column), nameof(containingType), nameof(containingColumn)),
+                complexProperty, column, containingType, containingColumn);
+
+        /// <summary>
         ///     Complex property '{complexProperty}' is mapped to JSON but its containing type '{containingType}' is not. Map the root complex type to JSON. See https://github.com/dotnet/efcore/issues/36558.
         /// </summary>
         public static string NestedComplexPropertyJsonWithTableSharing(object? complexProperty, object? containingType)
@@ -1674,6 +2006,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
         /// </summary>
         public static string NoneRelationalTypeMappingOnARelationalTypeMappingSource
             => GetString("NoneRelationalTypeMappingOnARelationalTypeMappingSource");
+
+        /// <summary>
+        ///     The non-default type mapping '{typeMappingType}' is not supported in precompiled queries yet. See https://github.com/dotnet/efcore/issues/33541 for more information.
+        /// </summary>
+        public static string NonDefaultTypeMappingInPrecompiledQuery(object? typeMappingType)
+            => string.Format(
+                GetString("NonDefaultTypeMappingInPrecompiledQuery", nameof(typeMappingType)),
+                typeMappingType);
 
         /// <summary>
         ///     'IsNullable' cannot be set on DbFunction '{functionName}' since the function does not represent a scalar function.
@@ -1742,6 +2082,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
         /// </summary>
         public static string NoSetPropertyInvocation
             => GetString("NoSetPropertyInvocation");
+
+        /// <summary>
+        ///     The collection navigation '{entityType}.{navigation}' is configured as optional, so that null and an empty collection are different values (for example, because it is annotated as nullable or with 'IsRequired(false)'), but this is only supported for owned collections that are mapped to JSON. Map the owned collection to JSON using 'ToJson', or configure the navigation as required using 'IsRequired()'.
+        /// </summary>
+        public static string NullableCollectionNavigationNotMappedToJson(object? navigation, object? entityType)
+            => string.Format(
+                GetString("NullableCollectionNavigationNotMappedToJson", nameof(navigation), nameof(entityType)),
+                navigation, entityType);
 
         /// <summary>
         ///     Unable to modify a row in table '{table}' because its key column '{keyColumn}' is 'null'.
@@ -2326,6 +2674,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
         /// </summary>
         public static string TransactionSuppressedMigrationInUserTransaction
             => GetString("TransactionSuppressedMigrationInUserTransaction");
+
+        /// <summary>
+        ///     A separate connection to the same database is required to run a transaction-suppressed migration with a transaction-scoped migration lock. Ensure that the connection string in the context options matches the active connection and configure the provider to create independent connections rather than supplying a DbConnection instance.
+        /// </summary>
+        public static string TransactionSuppressedMigrationLockConnectionUnavailable
+            => GetString("TransactionSuppressedMigrationLockConnectionUnavailable");
 
         /// <summary>
         ///     Trigger '{trigger}' for table '{triggerTable}' is defined on entity type '{entityType}', which is mapped to table '{entityTable}'. See https://aka.ms/efcore-docs-triggers for more information on triggers.
@@ -3389,6 +3743,31 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
             }
 
             return (EventDefinition<string, string>)definition;
+        }
+
+        /// <summary>
+        ///     The optionality of the entity-splitting fragment '{storeObject}' for entity type '{entityType}' changed to '{optionality}' since the last migration. This may be a purely behavioral change with no corresponding schema change; review the generated migration to confirm it reflects the intended change.
+        /// </summary>
+        public static EventDefinition<string, string, string> LogEntitySplittingFragmentOptionalityChangedWarning(IDiagnosticsLogger logger)
+        {
+            var definition = ((RelationalLoggingDefinitions)logger.Definitions).LogEntitySplittingFragmentOptionalityChangedWarning;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((RelationalLoggingDefinitions)logger.Definitions).LogEntitySplittingFragmentOptionalityChangedWarning,
+                    logger,
+                    static logger => new EventDefinition<string, string, string>(
+                        logger.Options,
+                        RelationalEventId.EntitySplittingFragmentOptionalityChangedWarning,
+                        LogLevel.Warning,
+                        "RelationalEventId.EntitySplittingFragmentOptionalityChangedWarning",
+                        level => LoggerMessage.Define<string, string, string>(
+                            level,
+                            RelationalEventId.EntitySplittingFragmentOptionalityChangedWarning,
+                            _resourceManager.GetString("LogEntitySplittingFragmentOptionalityChangedWarning")!)));
+            }
+
+            return (EventDefinition<string, string, string>)definition;
         }
 
         /// <summary>

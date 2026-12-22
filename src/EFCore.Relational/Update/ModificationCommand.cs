@@ -8,6 +8,8 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 using IColumnMapping = Microsoft.EntityFrameworkCore.Metadata.IColumnMapping;
 using ITableMapping = Microsoft.EntityFrameworkCore.Metadata.ITableMapping;
 
@@ -95,6 +97,40 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
     public virtual IColumnBase? RowsAffectedColumn { get; private set; }
 
     /// <summary>
+    ///     Gets a value indicating whether this command targets an optional entity-splitting fragment table, i.e. a table
+    ///     for which a row is only expected to exist when at least one non-key property mapped to it is non-<see langword="null" />.
+    /// </summary>
+    public virtual bool IsOptionalMappingFragment
+        => StoreStoredProcedure is null
+            && _entries.Count > 0
+            && GetTableMapping(_entries[0].EntityType) is { IsMappingFragmentOptional: true };
+
+    /// <summary>
+    ///     Gets a value indicating whether this command targets an optional entity-splitting fragment table whose row is
+    ///     assumed not to exist, because every non-key property mapped to it had a <see langword="null" /> original value
+    ///     when the entity was loaded or last saved.
+    /// </summary>
+    public virtual bool IsOptionalMappingFragmentRowAssumedAbsent
+        => StoreStoredProcedure is null
+            && _entries.Count > 0
+            && GetTableMapping(_entries[0].EntityType) is { IsMappingFragmentOptional: true } tableMapping
+            && tableMapping.ColumnMappings
+                .Where(m => !m.Property.IsPrimaryKey())
+                .All(m => _entries[0].GetOriginalValue(m.Property) is null);
+
+    /// <summary>
+    ///     Gets a value indicating whether this command targets an optional entity-splitting fragment table for which
+    ///     every non-key property mapped to it now has a <see langword="null" /> current value.
+    /// </summary>
+    public virtual bool IsOptionalMappingFragmentPayloadAllNull
+        => StoreStoredProcedure is null
+            && _entries.Count > 0
+            && GetTableMapping(_entries[0].EntityType) is { IsMappingFragmentOptional: true } tableMapping
+            && tableMapping.ColumnMappings
+                .Where(m => !m.Property.IsPrimaryKey())
+                .All(m => _entries[0].GetCurrentValue(m.Property) is null);
+
+    /// <summary>
     ///     The list of <see cref="IColumnModification" /> needed to perform the insert, update, or delete.
     /// </summary>
     public virtual IReadOnlyList<IColumnModification> ColumnModifications
@@ -156,13 +192,22 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
             _mainEntryAdded = true;
             _entries.Insert(0, entry);
 
-            _entityState = entry.SharedIdentityEntry == null
-                ? entry.EntityState
-                : entry.SharedIdentityEntry.EntityType == entry.EntityType
-                || entry.SharedIdentityEntry.EntityType.GetTableMappings()
-                    .Any(m => m.Table.Name == TableName && m.Table.Schema == Schema)
-                    ? EntityState.Modified
-                    : entry.EntityState;
+            _entityState = entry.SharedIdentityEntry == null ? entry.EntityState : entry.SharedIdentityEntry.EntityType == entry.EntityType || entry.SharedIdentityEntry.EntityType.GetTableMappings() .Any(m => m.Table.Name == TableName && m.Table.Schema == Schema) ? EntityState.Modified : entry.EntityState;
+
+            // An optional entity-splitting fragment's row may not exist yet. If every non-key value mapped to it was
+            // null when the entity was loaded, assume the row is absent and insert it rather than updating it.
+            if (_entityState == EntityState.Modified
+                && IsOptionalMappingFragmentRowAssumedAbsent)
+            {
+                _entityState = EntityState.Added;
+            }
+            // Conversely, if the row exists but every non-key value mapped to it is now null, delete it rather than
+            // leaving behind an all-null row that a later save would misdetect as absent and try to re-insert.
+            else if (_entityState == EntityState.Modified
+                && IsOptionalMappingFragmentPayloadAllNull)
+            {
+                _entityState = EntityState.Deleted;
+            }
         }
         else
         {
@@ -235,7 +280,12 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
     protected virtual IColumnModification CreateColumnModification(in ColumnModificationParameters columnModificationParameters)
         => new ColumnModification(columnModificationParameters);
 
-    private record struct JsonPartialUpdatePathEntry(string PropertyName, int? Ordinal, IUpdateEntry ParentEntry, IPropertyBase Property);
+    private record struct JsonPartialUpdatePathEntry(
+        string PropertyName,
+        int? Ordinal,
+        IUpdateEntry ParentEntry,
+        IPropertyBase Property,
+        IUpdateEntry? ElementEntry = null);
 
     private List<IColumnModification> GenerateColumnModifications()
     {
@@ -246,15 +296,17 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
         var columnModifications = new List<IColumnModification>();
         Dictionary<string, ColumnValuePropagator>? sharedTableColumnMap = null;
 
-        // Detect table-splitting and populate shared columns to propagate values back to the sharing entries.
-        if (_entries.Count > 1
-            || (_entries is [var singleEntry]
-                && (singleEntry.SharedIdentityEntry is not null
-                    || singleEntry.EntityType.GetComplexProperties()
-                        .Any(cp => !cp.IsCollection && !cp.ComplexType.IsMappedToJson()))))
-        {
-            Check.DebugAssert(StoreStoredProcedure is null, "Multiple entries/shared identity not supported with stored procedures");
+        Check.DebugAssert(StoreStoredProcedure is null || _entries.Count == 1, "Multiple entries not supported with stored procedures");
 
+        // Detect table-splitting and populate shared columns to propagate values back to the sharing entries.
+        // Stored procedures are always sent all their parameters, so they don't need this, even for a shared identity entry.
+        if (StoreStoredProcedure is null
+            && (_entries.Count > 1
+                || (_entries is [var singleEntry]
+                    && (singleEntry.SharedIdentityEntry is not null
+                        || singleEntry.EntityType.GetComplexProperties()
+                            .Any(cp => !cp.IsCollection && !cp.ComplexType.IsMappedToJson())))))
+        {
             sharedTableColumnMap = [];
 
             if (_comparer != null
@@ -288,11 +340,10 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
             }
         }
 
+        // A replaced dependent's JSON has to be cleared even if no current entry has JSON
         if (!deleting
-            && _entries.Any(e => e.EntityType is { } entityType
-                && (entityType.IsMappedToJson()
-                    || entityType.GetFlattenedComplexProperties().Any(cp => cp.ComplexType.IsMappedToJson())
-                    || entityType.GetNavigations().Any(e => e.IsCollection && e.TargetEntityType.IsMappedToJson()))))
+            && _entries.Any(e => HasJson(e.EntityType)
+                || e.SharedIdentityEntry is { EntityState: EntityState.Deleted } replacedEntry && HasJson(replacedEntry.EntityType)))
         {
             HandleJson(columnModifications);
         }
@@ -318,7 +369,9 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 optionalDependentWithAllNull =
                     entry.EntityState is EntityState.Modified or EntityState.Added
                     && tableMapping.Table.IsOptional(entry.EntityType)
-                    && tableMapping.Table.GetRowInternalForeignKeys(entry.EntityType).Any();
+                    && tableMapping.Table.GetRowInternalForeignKeys(entry.EntityType).Any()
+                    && entry.EntityType.GetComplexProperties()
+                        .All(p => !p.ComplexType.IsMappedToJson() || entry.GetCurrentValue(p) == null);
 
                 HandleNonJson(entry, entry.EntityType, tableMapping, nonMainEntry, ref optionalDependentWithAllNull);
             }
@@ -341,6 +394,11 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
         }
 
         return columnModifications;
+
+        static bool HasJson(IEntityType entityType)
+            => entityType.IsMappedToJson()
+                || entityType.GetFlattenedComplexProperties().Any(cp => cp.ComplexType.IsMappedToJson())
+                || entityType.GetNavigations().Any(e => e.IsCollection && e.TargetEntityType.IsMappedToJson());
 
         void HandleNonJson(
             IUpdateEntry entry,
@@ -614,14 +672,27 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                     currentOwnership.PrincipalEntityType.IsMappedToJson() ? jsonPropertyName : "$",
                     ordinal,
                     currentEntry,
-                    currentOwnership.GetNavigation(pointsToPrincipal: false)!); // TODO: Handle complex properties, Issue #36429
+                    currentOwnership.GetNavigation(pointsToPrincipal: false)!, // TODO: Handle complex properties, Issue #36429
+                    ElementEntry: ordinal == null ? null : previousEntry);
 
                 result.Insert(0, pathEntry);
             }
 
             var modifiedMembers = entry.EntityType.GetFlattenedProperties().Where(entry.IsModified).ToList();
-            if (modifiedMembers.Count == 1)
+
+            // Patch one scalar at a time, except for complex collections, null changes of complex properties
+            // and null changes of nullable collections
+            if (modifiedMembers.Count == 1
+                && !HasModifiedNullableCollection(entry)
+                && !entry.EntityType.GetFlattenedComplexProperties().Any(cp => cp.IsCollection && entry.IsModified(cp))
+                && GetComplexPropertyPath(entry, modifiedMembers[0]) is { } complexPropertyPath)
             {
+                // The containing complex properties are part of the path, so that it's only merged with paths that share them
+                foreach (var complexProperty in complexPropertyPath)
+                {
+                    result.Add(new JsonPartialUpdatePathEntry(complexProperty.GetJsonPropertyName()!, null, entry, complexProperty));
+                }
+
                 result.Add(
                     new JsonPartialUpdatePathEntry(
                         modifiedMembers[0].GetJsonPropertyName()!,
@@ -638,6 +709,53 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
 
             // parent entity got deleted, no need to do any json-specific processing
             return currentEntry?.EntityState == EntityState.Deleted ? null : result;
+
+            // A change between null and a non-null collection can't be expressed as an update of a single property
+            static bool HasModifiedNullableCollection(IUpdateEntry entry)
+            {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                if (entry.EntityType is IRuntimeEntityType { NullableCollectionCount: 0 })
+#pragma warning restore EF1001 // Internal EF Core API usage.
+                {
+                    return false;
+                }
+
+                foreach (var navigation in entry.EntityType.GetNavigations())
+                {
+                    if (!navigation.ForeignKey.IsRequiredDependent
+                        && entry.IsModified(navigation))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            // The complex properties containing the property, outermost first, or null if any of them is or was null
+            static List<IComplexProperty>? GetComplexPropertyPath(IUpdateEntry entry, IProperty property)
+            {
+                var path = new List<IComplexProperty>();
+                var type = property.DeclaringType as IComplexType;
+                while (type != null)
+                {
+                    path.Insert(0, type.ComplexProperty);
+                    type = type.ComplexProperty.DeclaringType as IComplexType;
+                }
+
+                foreach (var complexProperty in path)
+                {
+                    if (complexProperty.IsNullable
+                        && (entry.GetCurrentValue(complexProperty) == null
+                            || !entry.CanHaveOriginalValue(complexProperty)
+                            || entry.GetOriginalValue(complexProperty) == null))
+                    {
+                        return null;
+                    }
+                }
+
+                return path;
+            }
         }
 
         static List<JsonPartialUpdatePathEntry> FindCommonJsonPartialUpdateInfo(
@@ -685,7 +803,9 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                     continue;
                 }
 
-                var jsonColumn = GetTableMapping(entry.EntityType)!.Table.FindColumn(entry.EntityType.GetContainerColumnName()!)!;
+                var table = GetTableMapping(entry.EntityType)!.Table;
+                var jsonColumn = table.FindColumn(
+                    entry.EntityType.GetContainerColumnName(StoreObjectIdentifier.Table(table.Name, table.Schema))!)!;
                 var jsonPartialUpdateInfo = FindJsonPartialUpdateInfo(entry, processedEntries);
                 if (jsonPartialUpdateInfo == null)
                 {
@@ -702,6 +822,8 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 jsonColumnsUpdateMap[jsonColumn] = jsonPartialUpdateInfo;
             }
 
+            // The JSON columns of removed dependents, cleared unless another entry in the row writes them
+            HashSet<IColumn>? jsonColumnsToClear = null;
             foreach (var entry in _entries)
             {
                 if (entry.EntityType.IsMappedToJson())
@@ -712,12 +834,17 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 foreach (var jsonCollectionNavigation in entry.EntityType.GetNavigations()
                              .Where(n => n.IsCollection
                                  && n.TargetEntityType.IsMappedToJson()
-                                 && (entry.GetCurrentValue(n) as IEnumerable)?.Any() == false))
+                                 && entry.GetCurrentValue(n) as IEnumerable is var collection
+                                 && (collection?.Any() == false
+                                     || (!n.ForeignKey.IsRequiredDependent
+                                         // A replacement of an entity with the same key doesn't have its own modified flag.
+                                         && (entry.IsModified(n)
+                                             || (entry.SharedIdentityEntry != null && collection is null))))))
                 {
                     var jsonCollectionEntityType = jsonCollectionNavigation.TargetEntityType;
-                    var jsonCollectionColumn =
-                        GetTableMapping(jsonCollectionEntityType)!.Table.FindColumn(
-                            jsonCollectionEntityType.GetContainerColumnName()!)!;
+                    var table = GetTableMapping(jsonCollectionEntityType)!.Table;
+                    var jsonCollectionColumn = table.FindColumn(
+                        jsonCollectionEntityType.GetContainerColumnName(StoreObjectIdentifier.Table(table.Name, table.Schema))!)!;
 
                     if (!jsonColumnsUpdateMap.ContainsKey(jsonCollectionColumn))
                     {
@@ -729,23 +856,67 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                     }
                 }
 
-                foreach (var complexProperty in entry.EntityType.GetFlattenedComplexProperties())
+                // A dependent replaced by one of another type in the same row is only reachable through the replacement
+                if (entry.SharedIdentityEntry is { EntityState: EntityState.Deleted } replacedEntry
+                    && replacedEntry.EntityType != entry.EntityType)
                 {
-                    var complexType = complexProperty.ComplexType;
-                    if (!complexType.IsMappedToJson()
-                        || complexProperty.DeclaringType.IsMappedToJson()
-                        || (entry.EntityState != EntityState.Added
-                            && !entry.IsModified(complexProperty)))
+                    foreach (var complexProperty in GetJsonComplexProperties(replacedEntry.EntityType))
+                    {
+                        if (FindJsonColumn(replacedEntry, complexProperty.ComplexType) is { } jsonColumn)
+                        {
+                            (jsonColumnsToClear ??= []).Add(jsonColumn);
+                        }
+                    }
+                }
+
+                foreach (var complexProperty in GetJsonComplexProperties(entry.EntityType))
+                {
+                    var jsonColumn = FindJsonColumn(entry, complexProperty.ComplexType);
+                    if (jsonColumn is null
+                        || jsonColumnsUpdateMap.ContainsKey(jsonColumn))
                     {
                         continue;
                     }
 
-                    var jsonColumn = GetTableMapping(entry.EntityType)!.Table.FindColumn(complexType.GetContainerColumnName()!);
-                    if (jsonColumn is not null && !jsonColumnsUpdateMap.ContainsKey(jsonColumn))
+                    if (entry.EntityState == EntityState.Deleted)
+                    {
+                        (jsonColumnsToClear ??= []).Add(jsonColumn);
+                        continue;
+                    }
+
+                    if (entry.EntityState == EntityState.Added
+                        || entry.IsModified(complexProperty))
                     {
                         var jsonPartialUpdateInfo = new List<JsonPartialUpdatePathEntry> { new("$", null, entry, complexProperty) };
                         jsonColumnsUpdateMap[jsonColumn] = jsonPartialUpdateInfo;
                     }
+                }
+            }
+
+            if (jsonColumnsToClear != null)
+            {
+                foreach (var jsonColumn in jsonColumnsToClear)
+                {
+                    if (jsonColumnsUpdateMap.ContainsKey(jsonColumn))
+                    {
+                        continue;
+                    }
+
+                    columnModifications.Add(
+                        CreateColumnModification(
+                            new ColumnModificationParameters(
+                                jsonColumn.Name,
+                                originalValue: null,
+                                value: null,
+                                property: null,
+                                jsonColumn.StoreTypeMapping.StoreType,
+                                jsonColumn.StoreTypeMapping,
+                                read: false,
+                                write: true,
+                                key: false,
+                                condition: false,
+                                _sensitiveLoggingEnabled,
+                                isNullable: true) { GenerateParameterName = _generateParameterName }));
                 }
             }
 
@@ -813,27 +984,21 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 {
                     var stream = new MemoryStream();
                     var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = false });
-                    if (finalUpdatePathElement.Ordinal != null && propertyValue != null)
+                    if (finalUpdatePathElement is { Ordinal: not null, ElementEntry: { } elementEntry })
                     {
-                        var i = 0;
-                        foreach (var navigationValueElement in (IEnumerable)propertyValue)
-                        {
-                            if (i == finalUpdatePathElement.Ordinal)
-                            {
-                                WriteJson(
-                                    writer,
-                                    navigationValueElement,
-                                    (IInternalEntry)finalUpdatePathElement.ParentEntry,
-                                    jsonProperty,
-                                    ordinal: null,
-                                    isCollection: false,
-                                    isTopLevel: true);
-
-                                break;
-                            }
-
-                            i++;
-                        }
+                        // The ordinal identifies the element in the stored JSON array, so write the entry that owns that
+                        // ordinal. The element at the same index in the CLR collection may be a different entity when
+                        // the collection was reordered in memory.
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                        WriteJson(
+                            writer,
+                            ((IInternalEntry)elementEntry).Entity,
+                            (IInternalEntry)finalUpdatePathElement.ParentEntry,
+                            jsonProperty,
+                            ordinal: null,
+                            isCollection: false,
+                            isTopLevel: true);
+#pragma warning restore EF1001 // Internal EF Core API usage.
                     }
                     else
                     {
@@ -870,6 +1035,21 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                             { GenerateParameterName = _generateParameterName }));
                 }
             }
+
+            static IEnumerable<IComplexProperty> GetJsonComplexProperties(IEntityType entityType)
+                => entityType.GetFlattenedComplexProperties()
+                    .Where(p => p.ComplexType.IsMappedToJson() && !p.DeclaringType.IsMappedToJson());
+
+            IColumn? FindJsonColumn(IUpdateEntry entry, IComplexType complexType)
+            {
+                // With TPT, the JSON columns of base and derived types in different tables can have the same name,
+                // and a replaced dependent isn't necessarily mapped to this table
+                var table = GetTableMapping(entry.EntityType)?.Table;
+                return table != null
+                    && complexType.GetContainerColumnName(StoreObjectIdentifier.Table(table.Name, table.Schema)) is { } columnName
+                        ? table.FindColumn(columnName)
+                        : null;
+            }
         }
     }
 
@@ -877,36 +1057,28 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
     ///     Performs processing specifically needed for column modifications that correspond to single-property JSON updates.
     /// </summary>
     /// <remarks>
-    ///     By default, strings, numeric types and bool and sent as a regular relational parameter, since database functions responsible for
-    ///     patching JSON documents support this. Other types get converted to JSON via the normal means and sent as a string parameter.
+    ///     Values are serialized through the property's JSON reader/writer. Scalars are sent as relational values,
+    ///     while objects and arrays are sent as JSON text.
     /// </remarks>
     protected virtual void ProcessSinglePropertyJsonUpdate(ref ColumnModificationParameters parameters)
     {
         var property = parameters.Property!;
-        var mapping = property.GetRelationalTypeMapping();
-        var propertyProviderClrType = (mapping.Converter?.ProviderClrType ?? property.ClrType).UnwrapNullableType();
+        var readerWriter = property.GetRelationalTypeMapping().JsonValueReaderWriter!;
         var value = parameters.Value;
-
-        // On most databases, the function which patches a JSON document (e.g. SQL Server JSON_MODIFY) accepts relational string, numeric
-        // and bool types directly, without serializing it to a JSON string. So by default, for those cases simply return the value as-is,
-        // with the property's type mapping which will take care of sending the parameter with the relational value.
-        // Note that we haven't yet applied a value converter if one is configured, in order to allow for it to get applied later with
-        // the regular parameter flow.
-        if (value == null
-            || propertyProviderClrType == typeof(string)
-            || propertyProviderClrType == typeof(bool)
-            || propertyProviderClrType.IsNumeric())
+        var context = Entries[0].Context;
+        using var document = JsonDocument.Parse(
+            value is null && !readerWriter.HandlesNullWrites ? "null" : readerWriter.ToJsonString(value, context));
+        var element = document.RootElement;
+        value = Query.Internal.RelationalJsonUtilities.ReadJsonScalar(element, value, readerWriter, context);
+        parameters = parameters with
         {
-            parameters = parameters with { Value = value, TypeMapping = mapping };
-        }
-        else
-        {
-            var jsonValueReaderWriter = mapping.JsonValueReaderWriter;
-            value = jsonValueReaderWriter?.ToJsonString(value)[1..^1] // The JSON string contains enclosing quotes, remove these.
-                ?? (mapping.Converter == null ? value : mapping.Converter.ConvertToProvider(value));
-
-            parameters = parameters with { Value = value };
-        }
+            Value = value,
+            TypeMapping = element.ValueKind is JsonValueKind.Object or JsonValueKind.Array
+                ? parameters.TypeMapping
+                // JSON numbers are not limited to a relational column's default precision and scale.
+                : ((IRelationalTypeMappingSource)property.DeclaringType.Model.GetModelDependencies().TypeMappingSource)
+                    .GetMapping(value?.GetType() ?? typeof(string)).WithPrecisionAndScale(null, null)
+        };
     }
 
     private void WriteJson(
@@ -995,11 +1167,11 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
             var propertyValue = entry.GetCurrentValue(property);
             writer.WritePropertyName(jsonPropertyName);
 
-            var jsonValueReaderWriter = property.GetJsonValueReaderWriter() ?? property.GetTypeMapping().JsonValueReaderWriter;
+            var jsonValueReaderWriter = property.GetTypeMapping().JsonValueReaderWriter;
             if (propertyValue is not null || jsonValueReaderWriter?.HandlesNullWrites == true)
             {
                 Check.DebugAssert(jsonValueReaderWriter is not null, "Missing JsonValueReaderWriter on JSON property");
-                jsonValueReaderWriter.ToJson(writer, propertyValue);
+                jsonValueReaderWriter.ToJson(writer, propertyValue, entry.Context);
             }
             else
             {
@@ -1172,7 +1344,8 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 columnModification.Property is not null, "No property when propagating results to a readable column modification");
 
             columnModification.Value =
-                columnModification.Property.GetReaderFieldValue(relationalReader, readerIndex, _detailedErrorsEnabled);
+                columnModification.Property.GetReaderFieldValue(
+                    relationalReader, readerIndex, _detailedErrorsEnabled, columnModification.Entry?.Context);
         }
     }
 
@@ -1217,9 +1390,6 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
 
     private sealed class ColumnValuePropagator
     {
-        private static readonly bool UseOldBehavior39617 =
-            AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue39617", out var enabled) && enabled;
-
         private bool _write;
         private object? _originalValue;
         private object? _currentValue;
@@ -1250,7 +1420,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                     var currentProviderValue = Update.ColumnModification.GetCurrentProviderValue(entry, property);
                     // A deleted entry's null is not a value from a current writer.
                     if (_originalValueInitialized
-                        && (UseOldBehavior39617 || !_currentValueFromDeleted)
+                        && !_currentValueFromDeleted
                         && mapping.Column.ProviderValueComparer.Equals(_originalValue, currentProviderValue))
                     {
                         // This Added entry has the same value as the original (pre-modification) value.
@@ -1331,7 +1501,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 var converter = property.GetTypeMapping().Converter;
                 if (converter != null)
                 {
-                    value = converter.ConvertFromProvider(value);
+                    value = converter.ConvertFromProvider(value, entry.Context);
                 }
 
                 Update.ColumnModification.SetStoreGeneratedValue(entry, property, value);

@@ -46,7 +46,7 @@ public interface ISqlExpressionFactory
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    (SqlExpression, SqlExpression) ApplyTypeMappingsOnItemAndArray(SqlExpression item, SqlExpression array);
+    (SqlExpression Item, SqlExpression Array) ApplyTypeMappingsOnItemAndArray(SqlExpression item, SqlExpression array);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -303,4 +303,26 @@ public interface ISqlExpressionFactory
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     SqlExpression Constant(object? value, Type type, CoreTypeMapping? typeMapping = null);
+
+    /// <summary>
+    ///     Creates a new <see cref="CaseExpression" /> which represent a CASE statement in a SQL tree.
+    /// </summary>
+    /// <param name="operand">An expression to compare with <see cref="CaseWhenClause.Test" /> in <paramref name="whenClauses" />.</param>
+    /// <param name="whenClauses">A list of <see cref="CaseWhenClause" /> to compare or evaluate and get result from.</param>
+    /// <param name="elseResult">A value to return if no <paramref name="whenClauses" /> matches, if any.</param>
+    /// <param name="existingExpression">An optional expression that can be re-used if it matches the new expression.</param>
+    /// <returns>An expression representing a CASE statement in a SQL tree.</returns>
+    SqlExpression Case(
+        SqlExpression? operand,
+        IReadOnlyList<CaseWhenClause> whenClauses,
+        SqlExpression? elseResult,
+        SqlExpression? existingExpression = null);
+
+    /// <summary>
+    ///     Creates a new <see cref="CaseExpression" /> which represent a CASE statement in a SQL tree.
+    /// </summary>
+    /// <param name="whenClauses">A list of <see cref="CaseWhenClause" /> to evaluate condition and get result from.</param>
+    /// <param name="elseResult">A value to return if no <paramref name="whenClauses" /> matches, if any.</param>
+    /// <returns>An expression representing a CASE statement in a SQL tree.</returns>
+    SqlExpression Case(IReadOnlyList<CaseWhenClause> whenClauses, SqlExpression? elseResult);
 }
