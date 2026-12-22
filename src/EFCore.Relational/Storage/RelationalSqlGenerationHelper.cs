@@ -204,16 +204,7 @@ public class RelationalSqlGenerationHelper : ISqlGenerationHelper
 
     /// <inheritdoc />
     public virtual void DelimitJsonPathElement(StringBuilder builder, string pathElement)
-    {
-        if (RequiresJsonPathDelimiting(pathElement))
-        {
-            builder.Append('"').Append(EscapeJsonPathElement(pathElement)).Append('"');
-        }
-        else
-        {
-            builder.Append(pathElement);
-        }
-    }
+        => builder.Append(DelimitJsonPathElement(pathElement));
 
     private bool RequiresJsonPathDelimiting(string pathElement)
     {

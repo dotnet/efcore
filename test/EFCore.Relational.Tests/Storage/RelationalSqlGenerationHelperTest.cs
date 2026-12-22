@@ -60,6 +60,19 @@ public class RelationalSqlGenerationHelperTest
     }
 
     [Fact]
+    public void GenerateJsonPath_to_StringBuilder_uses_string_overload_overrides()
+    {
+        var builder = new StringBuilder("prefix");
+
+        new CustomSqlGenerationHelper(
+                new RelationalSqlGenerationHelperDependencies(
+                    new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions()))
+            .GenerateJsonPath(builder, new StructuredJsonPath([new("name")], []));
+
+        Assert.Equal("prefix'$.<name>'", builder.ToString());
+    }
+
+    [Fact]
     public void GenerateJsonPath_delimits_property_names_and_escapes_SQL_literals()
         => Assert.Equal(
             """'$.a[2]."a''b"."名"'""",
@@ -82,4 +95,11 @@ public class RelationalSqlGenerationHelperTest
 
     private ISqlGenerationHelper CreateSqlGenerationHelper()
         => new RelationalSqlGenerationHelper(new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions()));
+
+    private sealed class CustomSqlGenerationHelper(RelationalSqlGenerationHelperDependencies dependencies)
+        : RelationalSqlGenerationHelper(dependencies)
+    {
+        public override string DelimitJsonPathElement(string pathElement)
+            => $"<{pathElement}>";
+    }
 }

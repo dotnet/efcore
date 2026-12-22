@@ -745,6 +745,9 @@
   <data name="JsonExecuteUpdateNotSupportedWithOwnedEntities" xml:space="preserve">
     <value>ExecuteUpdate over JSON columns is not supported when the column is mapped as an owned entity. Map the column as a complex type instead.</value>
   </data>
+  <data name="JsonReaderCommentHandlingAllowNotSupported" xml:space="preserve">
+    <value>Relational providers do not support JsonReaderOptions.CommentHandling.Allow. Use JsonCommentHandling.Skip or Disallow.</value>
+  </data>
   <data name="JsonNodeMustBeHandledByProviderSpecificVisitor" xml:space="preserve">
     <value>This node should be handled by provider-specific SQL generator.</value>
   </data>

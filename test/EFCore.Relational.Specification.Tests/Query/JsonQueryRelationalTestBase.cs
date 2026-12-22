@@ -1206,6 +1206,18 @@ public abstract class JsonQueryRelationalTestBase<TFixture>(TFixture fixture) : 
             Assert.Throws<InvalidOperationException>(() => contextFactory.CreateDbContext()).Message);
     }
 
+    [Fact]
+    public virtual void Json_reader_comment_handling_allow_is_not_supported()
+    {
+        var contextFactory = CreateContextFactory<Context37009>(
+            onConfiguring: b => b.UseJsonReaderOptions(new JsonReaderOptions { CommentHandling = JsonCommentHandling.Allow }),
+            usePooling: false);
+
+        Assert.Equal(
+            RelationalStrings.JsonReaderCommentHandlingAllowNotSupported,
+            Assert.Throws<InvalidOperationException>(() => contextFactory.CreateDbContext()).Message);
+    }
+
     protected class Context37009(DbContextOptions options) : DbContext(options)
     {
         public DbSet<Entity> Entities

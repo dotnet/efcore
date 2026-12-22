@@ -1648,6 +1648,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("JsonExecuteUpdateNotSupportedWithOwnedEntities");
 
         /// <summary>
+        ///     Relational providers do not support JsonReaderOptions.CommentHandling.Allow. Use JsonCommentHandling.Skip or Disallow.
+        /// </summary>
+        public static string JsonReaderCommentHandlingAllowNotSupported
+            => GetString("JsonReaderCommentHandlingAllowNotSupported");
+
+        /// <summary>
         ///     This node should be handled by provider-specific SQL generator.
         /// </summary>
         public static string JsonNodeMustBeHandledByProviderSpecificVisitor

@@ -16492,6 +16492,9 @@
           "Member": "static string JsonQueryLinqOperatorsNotSupported { get; }"
         },
         {
+          "Member": "static string JsonReaderCommentHandlingAllowNotSupported { get; }"
+        },
+        {
           "Member": "static string JsonWriterIndentationNotSupported { get; }"
         },
         {

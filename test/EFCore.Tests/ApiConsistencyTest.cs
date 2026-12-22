@@ -109,12 +109,8 @@ public class ApiConsistencyTest(ApiConsistencyTest.ApiConsistencyFixture fixture
             typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.FromJsonString), [typeof(string), typeof(object)]),
             typeof(JsonValueReaderWriter).GetMethod(
                 nameof(JsonValueReaderWriter.FromJsonString), [typeof(string), typeof(DbContext), typeof(object)]),
-            typeof(JsonValueReaderWriter).GetMethod(
-                nameof(JsonValueReaderWriter.FromJsonString), [typeof(string), typeof(DbContext), typeof(object), typeof(JsonReaderOptions)]),
             typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.ToJsonString), [typeof(object)]),
-            typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.ToJsonString), [typeof(object), typeof(DbContext)]),
-            typeof(JsonValueReaderWriter).GetMethod(
-                nameof(JsonValueReaderWriter.ToJsonString), [typeof(object), typeof(DbContext), typeof(JsonWriterOptions)]));
+            typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.ToJsonString), [typeof(object), typeof(DbContext)]));
 
         public override HashSet<MethodInfo> NotAnnotatedMethods { get; } = MethodSet(
             typeof(DbContext).GetMethod(nameof(DbContext.OnConfiguring), AnyInstance),
