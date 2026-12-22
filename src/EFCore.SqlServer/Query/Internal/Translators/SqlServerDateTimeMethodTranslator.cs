@@ -55,24 +55,18 @@ public class SqlServerDateTimeMethodTranslator(
                     return null;
                 }
 
-                // DATEADD defaults to interpreting its last argument as datetime, not datetime2.
-                // Our default mapping for DateTime is datetime2, so we force constants to be datetime instead here.
-                // However, the microsecond datepart isn't supported over datetime, smalldatetime or date; in that case, we instead
-                // explicitly convert constants and such columns to the default store type (datetime2 or datetimeoffset).
-                if (datePart is "microsecond")
+                // DATEADD interprets a string literal as datetime, which has a smaller range and less precision than datetime2
+                // and no offset, so constants are explicitly converted to the default store type (datetime2 or datetimeoffset).
+                // The microsecond datepart isn't supported over datetime, smalldatetime or date either, so such columns are
+                // converted as well.
+                var storeType = instance.TypeMapping?.StoreTypeNameBase;
+                if (instance is SqlConstantExpression
+                    || (datePart is "microsecond"
+                        && (string.Equals(storeType, "datetime", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(storeType, "smalldatetime", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(storeType, "date", StringComparison.OrdinalIgnoreCase))))
                 {
-                    var storeType = instance.TypeMapping?.StoreTypeNameBase;
-                    if (instance is SqlConstantExpression
-                        || string.Equals(storeType, "datetime", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(storeType, "smalldatetime", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(storeType, "date", StringComparison.OrdinalIgnoreCase))
-                    {
-                        instance = sqlExpressionFactory.Convert(instance, instance.Type, typeMappingSource.FindMapping(instance.Type));
-                    }
-                }
-                else if (instance is SqlConstantExpression instanceConstant)
-                {
-                    instance = instanceConstant.ApplyTypeMapping(typeMappingSource.FindMapping(typeof(DateTime), "datetime"));
+                    instance = sqlExpressionFactory.Convert(instance, instance.Type, typeMappingSource.FindMapping(instance.Type));
                 }
 
                 return sqlExpressionFactory.Function(

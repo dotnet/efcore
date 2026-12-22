@@ -531,6 +531,20 @@ FROM [BasicTypesEntities] AS [b]
     }
 
     [Fact]
+    public virtual async Task Add_to_constant_preserves_the_offset()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<BasicTypesEntity>()
+                .Select(b => new DateTimeOffset(2020, 1, 1, 12, 30, 45, TimeSpan.FromHours(5)).AddDays(b.Id)));
+
+        AssertSql(
+            """
+SELECT DATEADD(day, CAST(CAST([b].[Id] AS float) AS int), CAST('2020-01-01T12:30:45.0000000+05:00' AS datetimeoffset))
+FROM [BasicTypesEntities] AS [b]
+""");
+    }
+
+    [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
 
