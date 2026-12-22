@@ -1239,7 +1239,7 @@ ORDER BY "seqno"
         using var command1 = connection.CreateCommand();
         command1.CommandText =
             """
-SELECT DISTINCT "id", "table", "on_delete"
+SELECT DISTINCT "id", "table", "on_delete", "on_update"
 FROM pragma_foreign_key_list(@table)
 ORDER BY "id"
 """;
@@ -1255,6 +1255,7 @@ ORDER BY "id"
             var id = reader1.GetInt64(0);
             var principalTableName = reader1.GetString(1);
             var onDelete = reader1.GetString(2);
+            var onUpdate = reader1.GetString(3);
             var principalTable = tables.FirstOrDefault(t => t.Name == principalTableName)
                 ?? tables.FirstOrDefault(t => t.Name.Equals(principalTableName, StringComparison.OrdinalIgnoreCase));
 
@@ -1271,7 +1272,8 @@ ORDER BY "id"
                 Table = table,
                 Name = string.Empty,
                 PrincipalTable = principalTable,
-                OnDelete = ConvertToReferentialAction(onDelete)
+                OnDelete = ConvertToReferentialAction(onDelete),
+                OnUpdate = ConvertToReferentialAction(onUpdate)
             };
 
             using var command2 = connection.CreateCommand();

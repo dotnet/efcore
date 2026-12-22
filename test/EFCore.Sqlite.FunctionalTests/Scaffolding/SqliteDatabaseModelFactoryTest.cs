@@ -1890,7 +1890,7 @@ CREATE TABLE PrincipalTable (
 CREATE TABLE DependentTable (
     Id int PRIMARY KEY,
     ForeignKeyId int,
-    FOREIGN KEY (ForeignKeyId) REFERENCES PrincipalTable(Id) ON DELETE SET NULL
+    FOREIGN KEY (ForeignKeyId) REFERENCES PrincipalTable(Id) ON DELETE SET NULL ON UPDATE CASCADE
 );",
             [],
             [],
@@ -1906,6 +1906,7 @@ CREATE TABLE DependentTable (
                 Assert.Equal(
                     ["Id"], fk.PrincipalColumns.Select(ic => ic.Name).ToList());
                 Assert.Equal(ReferentialAction.SetNull, fk.OnDelete);
+                Assert.Equal(ReferentialAction.Cascade, fk.OnUpdate);
             },
             @"
 DROP TABLE DependentTable;

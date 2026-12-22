@@ -2287,7 +2287,8 @@ public abstract class MigrationsTestBase<TFixture> : IClassFixture<TFixture>
             },
             builder => { },
             builder => builder.Entity("Orders").HasOne("Customers").WithMany()
-                .HasForeignKey("CustomerId").HasConstraintName("FK_Foo"),
+                .HasForeignKey("CustomerId").HasConstraintName("FK_Foo")
+                .OnUpdate(ReferentialAction.Cascade),
             model =>
             {
                 var table = Assert.Single(model.Tables, t => t.Name == "Orders");
@@ -2296,6 +2297,8 @@ public abstract class MigrationsTestBase<TFixture> : IClassFixture<TFixture>
                 {
                     Assert.Equal("FK_Foo", foreignKey.Name);
                 }
+
+                Assert.Equal(ReferentialAction.Cascade, foreignKey.OnUpdate);
             });
 
     [Fact]
@@ -2352,6 +2355,39 @@ public abstract class MigrationsTestBase<TFixture> : IClassFixture<TFixture>
                 var ordersTable = Assert.Single(model.Tables, t => t.Name == "Orders");
                 var foreignKey = Assert.Single(ordersTable.ForeignKeys);
                 Assert.Equal("Customers", foreignKey.PrincipalTable.Name);
+            });
+
+    [Fact]
+    public virtual Task Alter_foreign_key_on_update()
+        => Test(
+            builder =>
+            {
+                builder.Entity(
+                    "Customers", e =>
+                    {
+                        e.Property<int>("Id");
+                        e.HasKey("Id");
+                    });
+                builder.Entity(
+                    "Orders", e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<int?>("CustomerId");
+                    });
+            },
+            builder => builder.Entity("Orders").HasOne("Customers").WithMany()
+                .HasForeignKey("CustomerId")
+                .OnUpdate(ReferentialAction.Cascade),
+            builder => builder.Entity("Orders").HasOne("Customers").WithMany()
+                .HasForeignKey("CustomerId")
+                .OnUpdate(ReferentialAction.SetNull),
+            model =>
+            {
+                var ordersTable = Assert.Single(model.Tables, t => t.Name == "Orders");
+                var foreignKey = Assert.Single(ordersTable.ForeignKeys);
+                Assert.Equal("Customers", foreignKey.PrincipalTable.Name);
+                Assert.Equal(ReferentialAction.NoAction, foreignKey.OnDelete);
+                Assert.Equal(ReferentialAction.SetNull, foreignKey.OnUpdate);
             });
 
     [Fact]

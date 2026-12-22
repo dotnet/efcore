@@ -427,6 +427,12 @@ public class AnnotationCodeGenerator : IAnnotationCodeGenerator
 
         GenerateSimpleFluentApiCall(
             annotations,
+            RelationalAnnotationNames.OnUpdateAction,
+            nameof(RelationalForeignKeyBuilderExtensions.OnUpdate),
+            methodCallCodeFragments);
+
+        GenerateSimpleFluentApiCall(
+            annotations,
             RelationalAnnotationNames.Name,
             nameof(RelationalForeignKeyBuilderExtensions.HasConstraintName),
             methodCallCodeFragments);

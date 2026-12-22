@@ -813,9 +813,14 @@ public class RelationalScaffoldingModelFactoryTest
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Foreign_key(bool constrained)
+    [InlineData(true, null)]
+    [InlineData(false, null)]
+    [InlineData(true, ReferentialAction.NoAction)]
+    [InlineData(true, ReferentialAction.Cascade)]
+    [InlineData(true, ReferentialAction.SetNull)]
+    [InlineData(true, ReferentialAction.SetDefault)]
+    [InlineData(true, ReferentialAction.Restrict)]
+    public void Foreign_key(bool constrained, ReferentialAction? onUpdate)
     {
         var parentTable = new DatabaseTable
         {
@@ -850,6 +855,7 @@ public class RelationalScaffoldingModelFactoryTest
                 PrincipalTable = parentTable,
                 PrincipalColumns = { parentTable.Columns.ElementAt(0) },
                 OnDelete = ReferentialAction.Cascade,
+                OnUpdate = onUpdate,
                 IsConstrained = constrained
             });
 
@@ -866,6 +872,11 @@ public class RelationalScaffoldingModelFactoryTest
         Assert.False(fk.IsUnique);
         Assert.Equal(constrained, fk.IsConstrained);
         Assert.Equal(DeleteBehavior.Cascade, fk.DeleteBehavior);
+        Assert.Equal(onUpdate ?? ReferentialAction.NoAction, fk.GetOnUpdateAction());
+        if (onUpdate is null or ReferentialAction.NoAction)
+        {
+            Assert.Null(fk.FindAnnotation(RelationalAnnotationNames.OnUpdateAction));
+        }
 
         var principalKey = fk.PrincipalKey;
 

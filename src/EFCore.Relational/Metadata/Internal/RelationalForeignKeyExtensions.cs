@@ -161,8 +161,9 @@ public static class RelationalForeignKeyExtensions
 
         var referentialAction = RelationalModel.ToReferentialAction(foreignKey.DeleteBehavior);
         var duplicateReferentialAction = RelationalModel.ToReferentialAction(duplicateForeignKey.DeleteBehavior);
-        return referentialAction != duplicateReferentialAction
-            ? shouldThrow
+        if (referentialAction != duplicateReferentialAction)
+        {
+            return shouldThrow
                 ? throw new InvalidOperationException(
                     RelationalStrings.DuplicateForeignKeyDeleteBehaviorMismatch(
                         foreignKey.Properties.Format(),
@@ -173,31 +174,60 @@ public static class RelationalForeignKeyExtensions
                         foreignKey.GetConstraintName(storeObject, principalTable.Value),
                         referentialAction,
                         duplicateReferentialAction))
-                : false
-            : foreignKey.IsExcludedFromMigrations() != duplicateForeignKey.IsExcludedFromMigrations()
-                ? shouldThrow
-                    ? throw new InvalidOperationException(
-                        RelationalStrings.DuplicateForeignKeyExcludedFromMigrationsMismatch(
-                            foreignKey.Properties.Format(),
-                            foreignKey.DeclaringEntityType.DisplayName(),
-                            duplicateForeignKey.Properties.Format(),
-                            duplicateForeignKey.DeclaringEntityType.DisplayName(),
-                            foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
-                            foreignKey.GetConstraintName(storeObject, principalTable.Value)))
-                    : false
-                : foreignKey.GetDeferrability() == duplicateForeignKey.GetDeferrability()
-                    || (shouldThrow
-                        ? throw new InvalidOperationException(
-                            RelationalStrings.DuplicateForeignKeyDeferrabilityMismatch(
-                                foreignKey.Properties.Format(),
-                                foreignKey.DeclaringEntityType.DisplayName(),
-                                duplicateForeignKey.Properties.Format(),
-                                duplicateForeignKey.DeclaringEntityType.DisplayName(),
-                                foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
-                                foreignKey.GetConstraintName(storeObject, principalTable.Value),
-                                foreignKey.GetDeferrability(),
-                                duplicateForeignKey.GetDeferrability()))
-                        : false);
+                : false;
+        }
+
+        var updateAction = foreignKey.GetOnUpdateAction();
+        var duplicateUpdateAction = duplicateForeignKey.GetOnUpdateAction();
+        if (updateAction != duplicateUpdateAction)
+        {
+            return shouldThrow
+                ? throw new InvalidOperationException(
+                    RelationalStrings.DuplicateForeignKeyUpdateBehaviorMismatch(
+                        foreignKey.Properties.Format(),
+                        foreignKey.DeclaringEntityType.DisplayName(),
+                        duplicateForeignKey.Properties.Format(),
+                        duplicateForeignKey.DeclaringEntityType.DisplayName(),
+                        foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
+                        foreignKey.GetConstraintName(storeObject, principalTable.Value),
+                        updateAction,
+                        duplicateUpdateAction))
+                : false;
+        }
+
+        if (foreignKey.IsExcludedFromMigrations() != duplicateForeignKey.IsExcludedFromMigrations())
+        {
+            return shouldThrow
+                ? throw new InvalidOperationException(
+                    RelationalStrings.DuplicateForeignKeyExcludedFromMigrationsMismatch(
+                        foreignKey.Properties.Format(),
+                        foreignKey.DeclaringEntityType.DisplayName(),
+                        duplicateForeignKey.Properties.Format(),
+                        duplicateForeignKey.DeclaringEntityType.DisplayName(),
+                        foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
+                        foreignKey.GetConstraintName(storeObject, principalTable.Value)))
+                : false;
+        }
+
+        var deferrability = foreignKey.GetDeferrability();
+        var duplicateDeferrability = duplicateForeignKey.GetDeferrability();
+        if (deferrability != duplicateDeferrability)
+        {
+            return shouldThrow
+                ? throw new InvalidOperationException(
+                    RelationalStrings.DuplicateForeignKeyDeferrabilityMismatch(
+                        foreignKey.Properties.Format(),
+                        foreignKey.DeclaringEntityType.DisplayName(),
+                        duplicateForeignKey.Properties.Format(),
+                        duplicateForeignKey.DeclaringEntityType.DisplayName(),
+                        foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
+                        foreignKey.GetConstraintName(storeObject, principalTable.Value),
+                        deferrability,
+                        duplicateDeferrability))
+                : false;
+        }
+
+        return true;
     }
 
     /// <summary>
