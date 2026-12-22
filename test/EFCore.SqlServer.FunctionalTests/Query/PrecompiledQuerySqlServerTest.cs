@@ -769,6 +769,24 @@ WHERE [b0].[row] <= 1
 """);
     }
 
+    public override async Task GroupBy_projected_Count_in_subquery()
+    {
+        await base.GroupBy_projected_Count_in_subquery();
+
+        AssertSql(
+            """
+SELECT [b1].[Name] AS [Key], (
+    SELECT COUNT(*)
+    FROM [Blogs] AS [b0]
+    WHERE [b0].[Id] > [b1].[c]) AS [Count]
+FROM (
+    SELECT [b].[Name], COUNT(*) AS [c]
+    FROM [Blogs] AS [b]
+    GROUP BY [b].[Name]
+) AS [b1]
+""");
+    }
+
     public override async Task GroupBy_aggregate_over_outer_grouping_in_subquery()
     {
         await base.GroupBy_aggregate_over_outer_grouping_in_subquery();

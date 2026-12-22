@@ -2790,12 +2790,15 @@ GROUP BY [o].[CustomerId], [o].[Number]
 
         AssertSql(
             """
-SELECT [t].[Value] AS [A], (
+SELECT [t1].[Value] AS [A], (
     SELECT MAX([t0].[Id])
     FROM [Tables] AS [t0]
-    WHERE [t0].[Value] = MAX([t].[Id]) * 6 OR ([t0].[Value] IS NULL AND MAX([t].[Id]) IS NULL)) AS [B]
-FROM [Tables] AS [t]
-GROUP BY [t].[Value]
+    WHERE [t0].[Value] = [t1].[c] * 6 OR ([t0].[Value] IS NULL AND [t1].[c] IS NULL)) AS [B]
+FROM (
+    SELECT [t].[Value], MAX([t].[Id]) AS [c]
+    FROM [Tables] AS [t]
+    GROUP BY [t].[Value]
+) AS [t1]
 """);
     }
 

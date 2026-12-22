@@ -592,18 +592,21 @@ GROUP BY [c0].[City]
             """
 @ef_filter__TenantPrefix_startswith='B%' (Size = 40)
 
-SELECT [c0].[City], (
+SELECT [s].[City], (
     SELECT COUNT(*)
     FROM [Customers] AS [c1]
-    WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\' AND ([c1].[City] = [c0].[City] OR ([c1].[City] IS NULL AND [c0].[City] IS NULL)) AND ([c1].[CompanyName] <> MAX([c0].[CompanyName]) OR MAX([c0].[CompanyName]) IS NULL)) AS [OtherCustomers]
-FROM [Orders] AS [o]
-LEFT JOIN (
-    SELECT [c].[CustomerID], [c].[City], [c].[CompanyName]
-    FROM [Customers] AS [c]
-    WHERE [c].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
-) AS [c0] ON [o].[CustomerID] = [c0].[CustomerID]
-WHERE [c0].[CustomerID] IS NOT NULL AND [c0].[CompanyName] IS NOT NULL
-GROUP BY [c0].[City]
+    WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\' AND ([c1].[City] = [s].[City] OR ([c1].[City] IS NULL AND [s].[City] IS NULL)) AND ([c1].[CompanyName] <> [s].[c] OR [s].[c] IS NULL)) AS [OtherCustomers]
+FROM (
+    SELECT [c0].[City], MAX([c0].[CompanyName]) AS [c]
+    FROM [Orders] AS [o]
+    LEFT JOIN (
+        SELECT [c].[CustomerID], [c].[City], [c].[CompanyName]
+        FROM [Customers] AS [c]
+        WHERE [c].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
+    ) AS [c0] ON [o].[CustomerID] = [c0].[CustomerID]
+    WHERE [c0].[CustomerID] IS NOT NULL AND [c0].[CompanyName] IS NOT NULL
+    GROUP BY [c0].[City]
+) AS [s]
 """);
     }
 

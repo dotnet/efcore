@@ -1,13 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 namespace Microsoft.EntityFrameworkCore.Query.Internal;
 
 // Replaces every GroupingAggregateFallbackExpression with its folded aggregate where the final SQL tree shows SQL would evaluate that
-// aggregate over the owning query's GROUP BY, and with its subquery fallback everywhere else (#27130).
+// aggregate over the owning query's GROUP BY, and with its subquery fallback everywhere else (#27130). One without a fallback is left
+// for GroupingAggregatePushdownExpressionVisitor.
 //
 // The folded aggregate is used only when it sits in the projection, HAVING or ORDER BY of the query owning the grouping: not inside a
 // nested query, where an aggregate naming none of the owner's columns would be evaluated by the nested query instead; not in a clause
@@ -16,11 +18,14 @@ namespace Microsoft.EntityFrameworkCore.Query.Internal;
 // they are, so a folded aggregate under it stays foldable.
 //
 // Runs once projections have been applied, so that every SelectExpression is immutable and in its final place, and before pruning and
-// alias postprocessing, which the tree must still be in step with the grouping keys for.
+// alias postprocessing, while a table alias still identifies the query owning an aggregate.
 internal sealed class GroupingAggregateFoldingExpressionVisitor : ExpressionVisitor
 {
     // The grouped query that a folded aggregate visited now would be evaluated over, or null where one can't be folded.
     private SelectExpression? _foldTarget;
+
+    // The grouped queries enclosing the expression being visited, outermost first.
+    private readonly List<SelectExpression> _enclosingGroupedQueries = [];
 
     protected override Expression VisitExtension(Expression node)
     {
@@ -30,12 +35,22 @@ internal sealed class GroupingAggregateFoldingExpressionVisitor : ExpressionVisi
                 return shapedQueryExpression.Update(
                     Visit(shapedQueryExpression.QueryExpression), Visit(shapedQueryExpression.ShaperExpression));
 
+            // The query computing the aggregate has since been pushed down, and it's now just a column.
+            case GroupingAggregateFallbackExpression { Fallback: null, FoldedAggregate: ColumnExpression column }:
+                return column;
+
+            case GroupingAggregateFallbackExpression fallback when CanFold(fallback):
+                return VisitBoundary(fallback.FoldedAggregate);
+
+            case GroupingAggregateFallbackExpression { Fallback: { } subquery }:
+                return VisitBoundary(subquery);
+
+            // Without a subquery to fall back to, the aggregate can still be computed by the query owning the grouping and read from
+            // there, which GroupingAggregatePushdownExpressionVisitor arranges.
             case GroupingAggregateFallbackExpression fallback:
-                return CanFold(fallback)
-                    ? VisitBoundary(fallback.FoldedAggregate)
-                    : VisitBoundary(
-                        fallback.Fallback
-                        ?? throw new InvalidOperationException(CoreStrings.TranslationFailed(fallback.AggregateCall.Print())));
+                return _enclosingGroupedQueries.Any(fallback.IsOwnedBy)
+                    ? VisitBoundary(fallback)
+                    : throw new InvalidOperationException(CoreStrings.TranslationFailed(fallback.AggregateCall.Print()));
 
             case SelectExpression { IsMutable: false } select:
             {
@@ -48,10 +63,20 @@ internal sealed class GroupingAggregateFoldingExpressionVisitor : ExpressionVisi
                 var offset = (SqlExpression?)Visit(select.Offset);
                 var limit = (SqlExpression?)Visit(select.Limit);
 
-                _foldTarget = select.GroupBy.Count > 0 ? select : null;
+                if (select.GroupBy.Count > 0)
+                {
+                    _foldTarget = select;
+                    _enclosingGroupedQueries.Add(select);
+                }
+
                 var projections = VisitList(select.Projection);
                 var having = (SqlExpression?)Visit(select.Having);
                 var orderings = VisitList(select.Orderings);
+
+                if (select.GroupBy.Count > 0)
+                {
+                    _enclosingGroupedQueries.RemoveAt(_enclosingGroupedQueries.Count - 1);
+                }
 
                 _foldTarget = parentFoldTarget;
 
@@ -72,25 +97,15 @@ internal sealed class GroupingAggregateFoldingExpressionVisitor : ExpressionVisi
 
     private bool CanFold(GroupingAggregateFallbackExpression fallback)
         => _foldTarget is { } target
-            && target.GroupBy.SequenceEqual(fallback.GroupingKeys)
-            // A GROUP BY made of an outer query's columns - an inner query grouped by g.Key - equals that query's own, so the target
-            // is the owner only if the grouping keys are over its tables.
-            && ReferencesOnlyTablesOf(fallback.GroupingKeys, target, allowNone: false)
+            && fallback.IsOwnedBy(target)
             && fallback.FoldedAggregate.Type == fallback.Type
             && fallback.FoldedAggregate.TypeMapping == fallback.TypeMapping
             // An aggregate naming columns of no table of the target - an outer query's - would be evaluated by that query instead.
-            && ReferencesOnlyTablesOf([fallback.FoldedAggregate], target, allowNone: true);
+            && ReferencesOnlyTablesOf(fallback.FoldedAggregate, target);
 
-    private static bool ReferencesOnlyTablesOf(IReadOnlyList<SqlExpression> expressions, SelectExpression target, bool allowNone)
-    {
-        var aliases = new HashSet<string>();
-        foreach (var expression in expressions)
-        {
-            aliases.UnionWith(RelationalSqlTranslatingExpressionVisitor.ReferencedTableAliasCollector.Collect(expression));
-        }
-
-        return (allowNone || aliases.Count > 0) && aliases.All(alias => target.Tables.Any(t => t.UnwrapJoin().Alias == alias));
-    }
+    private static bool ReferencesOnlyTablesOf(SqlExpression expression, SelectExpression target)
+        => RelationalSqlTranslatingExpressionVisitor.ReferencedTableAliasCollector.Collect(expression)
+            .All(alias => target.Tables.Any(t => t.UnwrapJoin().Alias == alias));
 
     private Expression VisitBoundary(Expression node)
     {
@@ -139,6 +154,37 @@ internal sealed class GroupingAggregateFoldingExpressionVisitor : ExpressionVisi
             // SQLite's max, min and SpatiaLite's GUnion are aggregates with one argument, but scalar with several (Math.Max, Math.Min,
             // Geometry.Union).
             && !(name.ToLower(CultureInfo.InvariantCulture) is "max" or "min" or "gunion" && function.Arguments?.Count > 1);
+    }
+
+    internal static bool IsAggregate(Expression expression)
+        => expression is AggregateFunctionExpression
+            || expression is SqlFunctionExpression { IsBuiltIn: true } function && IsKnownAggregateFunction(function);
+
+    internal static bool ContainsAggregateWithoutColumns(SqlExpression expression)
+    {
+        var finder = new AggregateWithoutColumnsFinder();
+        finder.Visit(expression);
+
+        return finder.Found;
+    }
+
+    private sealed class AggregateWithoutColumnsFinder : ExpressionVisitor
+    {
+        public bool Found { get; private set; }
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+        {
+            if (Found || node is null or SelectExpression)
+            {
+                return node;
+            }
+
+            Found = IsAggregate(node)
+                && RelationalSqlTranslatingExpressionVisitor.ReferencedTableAliasCollector.Collect(node).Count == 0;
+
+            return Found ? node : base.Visit(node);
+        }
     }
 
     private static readonly HashSet<string> KnownAggregateFunctions = new(StringComparer.OrdinalIgnoreCase)

@@ -635,9 +635,24 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 return new StructuralTypeReferenceExpression(shaper);
 
             case ProjectionBindingExpression projectionBindingExpression:
-                return Visit(
-                    ((SelectExpression)projectionBindingExpression.QueryExpression)
-                    .GetProjection(projectionBindingExpression));
+            {
+                var query = (SelectExpression)projectionBindingExpression.QueryExpression;
+                var translation = Visit(query.GetProjection(projectionBindingExpression));
+
+                // An aggregate naming no columns (COUNT(*)) is evaluated in the query it's written in, so a nested query reading one
+                // projected by a grouped query would aggregate its own rows instead. Nothing in the SQL tells the two apart, so keep
+                // track of the query it belongs to. That includes SQL placed into a query that isn't known yet (null): an element of an
+                // inline collection, or the count of a Skip or Take.
+                return translation is SqlExpression { TypeMapping: not null } sqlTranslation
+                    && query.GroupBy.Count > 0
+                    && _translationScopes is [.., var innermostScope]
+                    && innermostScope != query
+                    && _translationScopes.Contains(query)
+                    && GroupingAggregateFoldingExpressionVisitor.ContainsAggregateWithoutColumns(sqlTranslation)
+                        ? new GroupingAggregateFallbackExpression(
+                            fallback: null, sqlTranslation, [.. query.GroupBy], GetOwnerAlias(query), aggregateCall: sqlTranslation)
+                        : translation;
+            }
 
             // This case is for a subquery embedded in a lambda, returning a scalar, e.g. Where(b => b.Posts.Count() > 0).
             // For most cases, generate a scalar subquery (WHERE (SELECT COUNT(*) FROM Posts) > 0).
@@ -1939,7 +1954,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             // The query this was translated for may not be the one the SQL ends up in, so the folded aggregate goes back to the
             // caller, to keep for GroupingAggregateFoldingExpressionVisitor to use if the final SQL tree shows it would be
             // evaluated over the grouping.
-            refusedGroupingAggregate = new RefusedGroupingAggregate(translation, [.. groupingOwner.GroupBy]);
+            refusedGroupingAggregate = new RefusedGroupingAggregate(
+                translation, [.. groupingOwner.GroupBy], GetOwnerAlias(groupingOwner));
             return null;
         }
 
@@ -1996,7 +2012,13 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
 
     // An aggregate TranslateAggregateMethod refused to fold, with the GROUP BY of the query owning its grouping. The caller that owns
     // the aggregate call wraps its subquery fallback in a GroupingAggregateFallbackExpression with it.
-    private readonly record struct RefusedGroupingAggregate(SqlExpression Aggregate, IReadOnlyList<SqlExpression> GroupingKeys);
+    private readonly record struct RefusedGroupingAggregate(
+        SqlExpression Aggregate,
+        IReadOnlyList<SqlExpression> GroupingKeys,
+        string? OwnerAlias);
+
+    private static string? GetOwnerAlias(SelectExpression groupedQuery)
+        => groupedQuery.Tables is [var table, ..] ? table.UnwrapJoin().Alias : null;
 
     // The refused aggregate hasn't had a type mapping applied, and nothing will apply one through the marker, so it is given the
     // fallback's; a fallback without one is left on its own. When the aggregate can't be translated as a subquery at all - a provider
@@ -2005,15 +2027,16 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         Expression fallback,
         RefusedGroupingAggregate? refusedGroupingAggregate,
         MethodCallExpression aggregateCall)
-        => refusedGroupingAggregate is var (aggregate, groupingKeys)
+        => refusedGroupingAggregate is var (aggregate, groupingKeys, ownerAlias)
             ? fallback switch
             {
                 SqlExpression { TypeMapping: { } typeMapping } sqlFallback
                     => new GroupingAggregateFallbackExpression(
-                        sqlFallback, _sqlExpressionFactory.ApplyTypeMapping(aggregate, typeMapping), groupingKeys, aggregateCall),
+                        sqlFallback, _sqlExpressionFactory.ApplyTypeMapping(aggregate, typeMapping), groupingKeys, ownerAlias,
+                        aggregateCall),
                 _ when fallback == QueryCompilationContext.NotTranslatedExpression
                     => new GroupingAggregateFallbackExpression(
-                        fallback: null, _sqlExpressionFactory.ApplyDefaultTypeMapping(aggregate), groupingKeys, aggregateCall),
+                        fallback: null, _sqlExpressionFactory.ApplyDefaultTypeMapping(aggregate), groupingKeys, ownerAlias, aggregateCall),
                 _ => fallback
             }
             : fallback;

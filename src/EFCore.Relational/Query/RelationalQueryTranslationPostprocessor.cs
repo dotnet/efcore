@@ -51,7 +51,9 @@ public class RelationalQueryTranslationPostprocessor : QueryTranslationPostproce
                 ((RelationalQueryCompilationContext)QueryCompilationContext).QuerySplittingBehavior)
             .Visit(afterTypeMappings);
         var afterGroupingAggregateFolding = new GroupingAggregateFoldingExpressionVisitor().Visit(afterProjectionApplication);
-        var afterPruning = Prune(afterGroupingAggregateFolding);
+        var afterGroupingAggregatePushdown =
+            new GroupingAggregatePushdownExpressionVisitor(_sqlAliasManager).Process(afterGroupingAggregateFolding);
+        var afterPruning = Prune(afterGroupingAggregatePushdown);
 
         // TODO: This - and all the verifications below - should happen after all visitors have run, including provider-specific ones.
         var afterAliases = _sqlAliasManager.PostprocessAliases(afterPruning);

@@ -451,6 +451,17 @@ var blogs = await context.Blogs.GroupBy(b => b.Name)
     .ToListAsync();
 """);
 
+    // A projected aggregate read by a nested query is computed in a subquery, which the nested query reads it from.
+    [Fact]
+    public virtual Task GroupBy_projected_Count_in_subquery()
+        => Test(
+            """
+var blogs = await context.Blogs.GroupBy(b => b.Name)
+    .Select(g => new { g.Key, Count = g.Count() })
+    .Select(x => new { x.Key, Count = context.Blogs.Count(b => b.Id > x.Count) })
+    .ToListAsync();
+""");
+
     // An aggregate over a grouping translated for an inline collection is folded back into the grouped query once the
     // collection becomes an IN list (#27130).
     [Fact]
