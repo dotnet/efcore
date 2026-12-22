@@ -602,7 +602,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             // {
             //     action();
             // }
-            // instance = (entry ?? queryContext.StartTracking(entityType, instance, shadowSnapshot)).Entity;
+            // instance = (RootEntity)(entry ?? queryContext.StartTracking(entityType, instance, shadowSnapshot)).Entity;
             shaperExpressions.Add(tryGetEntryAssignment);
             shaperExpressions.Add(ListForEach(trackingActionsVariable, trackingAction => Invoke(trackingAction)));
             var entityProperty = typeof(InternalEntityEntry).GetProperty(nameof(InternalEntityEntry.Entity))!;
@@ -1196,6 +1196,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                         // Change tracker will do reference fixup, but we have to generate tracking actions that have to be executed after the parent entity is fully materialized.
                         // We also need to do non persisted fixup: set any non persisted principal properties on the nested entity to the values from the parent entity
 
+                        // Example for a nullable nested shaper:
                         // var (nestedEntityType, nestedInstance, nestedShadowSnapshot, nestedTrackingActions)
                         //     = MaterializeAssociate(queryContext, jsonReaderData, ordinal);
                         // if (nestedInstance != default)
