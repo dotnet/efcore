@@ -317,11 +317,11 @@ public class ConventionSet
         => VisitAllConventionLists(
             (ReplacedType: replacedType, NewConvention: newConvention),
             newConvention,
-            static (conventions, canContainConvention, state) =>
+            static (conventions, compatible, state) =>
             {
                 var replaced = ReplaceOrRemoveConvention(
-                    conventions, state.ReplacedType, state.NewConvention, canContainConvention);
-                if (canContainConvention && !replaced)
+                    conventions, state.ReplacedType, state.NewConvention, compatible);
+                if (compatible && !replaced)
                 {
                     conventions.Add(state.NewConvention);
                 }
@@ -436,14 +436,14 @@ public class ConventionSet
         IList conventions,
         Type replacedType,
         IConvention? newConvention,
-        bool canContain)
+        bool compatible)
     {
         var changed = false;
         for (var i = 0; i < conventions.Count; i++)
         {
             if (replacedType.IsInstanceOfType(conventions[i]))
             {
-                if (canContain)
+                if (compatible)
                 {
                     conventions[i] = newConvention;
                 }
@@ -468,9 +468,9 @@ public class ConventionSet
         => VisitAllConventionLists(
             convention,
             convention,
-            static (conventions, canContainConvention, convention) =>
+            static (conventions, compatible, convention) =>
             {
-                if (canContainConvention)
+                if (compatible)
                 {
                     conventions.Add(convention);
                 }
