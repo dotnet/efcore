@@ -5,6 +5,7 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Data;
 using System.Linq.Expressions;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -24,13 +25,11 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
     {
         var value = new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.FromHours(2));
         var readerWriter = SqliteJsonDateTimeOffsetReaderWriter.Instance;
-        var json = readerWriter.ToJsonString(
-            value,
-            context: null,
-            new JsonWriterOptions
-            {
-                Encoder = escapeCharacters ? JavaScriptEncoder.Default : JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-            });
+        var options = new JsonWriterOptions
+        {
+            Encoder = escapeCharacters ? JavaScriptEncoder.Default : JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+        var json = Encoding.UTF8.GetString(readerWriter.ToJsonBytes(value, options).Span);
 
         Assert.Equal(escapeCharacters ? "\"2024-01-02 03:04:05\\u002B02:00\"" : "\"2024-01-02 03:04:05+02:00\"", json);
         Assert.Equal(value, readerWriter.FromJsonString(json));
