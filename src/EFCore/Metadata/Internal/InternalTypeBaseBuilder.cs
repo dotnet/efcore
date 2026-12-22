@@ -1340,7 +1340,7 @@ public abstract class InternalTypeBaseBuilder :
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected List<T>? FindConflictingMembers<T>(
+    protected virtual List<T>? FindConflictingMembers<T>(
         TypeBase baseType,
         ConfigurationSource configurationSource,
         IEnumerable<T> derivedMembers,
@@ -1406,7 +1406,7 @@ public abstract class InternalTypeBaseBuilder :
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected bool CanSetBaseTypeForMembers(TypeBase baseType, ConfigurationSource configurationSourceForRemoval)
+    protected virtual bool CanSetBaseTypeForMembers(TypeBase baseType, ConfigurationSource configurationSourceForRemoval)
     {
         foreach (var complexProperty in Metadata.GetDerivedTypesInclusive()
                      .SelectMany(t => t.GetDeclaredComplexProperties()))
