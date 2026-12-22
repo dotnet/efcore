@@ -3,6 +3,7 @@
 
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore.Internal;
+using InternalExpressionExtensions = Microsoft.EntityFrameworkCore.Internal.ExpressionExtensions;
 
 namespace Microsoft.EntityFrameworkCore.Infrastructure;
 
@@ -65,17 +66,14 @@ public static class ExpressionExtensions
         this MemberExpression memberExpression,
         Expression valueExpression)
     {
-        if (memberExpression.Member is FieldInfo { IsInitOnly: true })
-        {
-            return (BinaryExpression)Activator.CreateInstance(
+        return memberExpression.Member is FieldInfo { IsInitOnly: true }
+            ? (BinaryExpression)Activator.CreateInstance(
                 GetAssignBinaryExpressionType(),
                 BindingFlags.NonPublic | BindingFlags.Instance,
                 null,
                 [memberExpression, valueExpression],
-                null)!;
-        }
-
-        return Expression.Assign(memberExpression, valueExpression);
+                null)!
+            : Expression.Assign(memberExpression, valueExpression);
 
         [UnconditionalSuppressMessage(
             "ReflectionAnalysis", "IL2026",
@@ -146,7 +144,7 @@ public static class ExpressionExtensions
     /// <param name="propertyAccessExpression">The expression.</param>
     /// <returns>The <see cref="PropertyInfo" />.</returns>
     public static PropertyInfo GetPropertyAccess(this LambdaExpression propertyAccessExpression)
-        => GetInternalMemberAccess<PropertyInfo>(propertyAccessExpression);
+        => propertyAccessExpression.GetInternalMemberAccess<PropertyInfo>();
 
     /// <summary>
     ///     Gets the <see cref="MemberInfo" /> represented by a simple member-access expression.
@@ -157,7 +155,7 @@ public static class ExpressionExtensions
     /// <param name="memberAccessExpression">The expression.</param>
     /// <returns>The <see cref="MemberInfo" />.</returns>
     public static MemberInfo GetMemberAccess(this LambdaExpression memberAccessExpression)
-        => GetInternalMemberAccess<MemberInfo>(memberAccessExpression);
+        => memberAccessExpression.GetInternalMemberAccess<MemberInfo>();
 
     private static TMemberInfo GetInternalMemberAccess<TMemberInfo>(this LambdaExpression memberAccessExpression)
         where TMemberInfo : MemberInfo
@@ -169,36 +167,11 @@ public static class ExpressionExtensions
         var parameterExpression = memberAccessExpression.Parameters[0];
         var memberInfo = parameterExpression.MatchSimpleMemberAccess<TMemberInfo>(memberAccessExpression.Body);
 
-        if (memberInfo == null)
-        {
-            throw new ArgumentException(
+        return memberInfo == null
+            ? throw new ArgumentException(
                 CoreStrings.InvalidMemberExpression(memberAccessExpression),
-                nameof(memberAccessExpression));
-        }
-
-        var declaringType = memberInfo.DeclaringType;
-        var parameterType = parameterExpression.Type;
-
-        if (declaringType != null
-            && declaringType != parameterType
-            && declaringType.IsInterface
-            && declaringType.IsAssignableFrom(parameterType)
-            && memberInfo is PropertyInfo propertyInfo)
-        {
-            var propertyGetter = propertyInfo.GetMethod;
-            var interfaceMapping = parameterType.GetTypeInfo().GetRuntimeInterfaceMap(declaringType);
-            var index = Array.FindIndex(interfaceMapping.InterfaceMethods, p => p.Equals(propertyGetter));
-            var targetMethod = interfaceMapping.TargetMethods[index];
-            foreach (var runtimeProperty in parameterType.GetRuntimeProperties())
-            {
-                if (targetMethod.Equals(runtimeProperty.GetMethod))
-                {
-                    return (TMemberInfo)(object)runtimeProperty;
-                }
-            }
-        }
-
-        return memberInfo;
+                nameof(memberAccessExpression))
+            : (TMemberInfo)memberInfo.ResolveMemberForType(parameterExpression.Type);
     }
 
     /// <summary>
@@ -228,14 +201,10 @@ public static class ExpressionExtensions
         var propertyPaths = propertyAccessExpression
             .MatchMemberAccessList((p, e) => e.MatchSimpleMemberAccess<PropertyInfo>(p));
 
-        if (propertyPaths == null)
-        {
-            throw new ArgumentException(
+        return propertyPaths
+            ?? throw new ArgumentException(
                 CoreStrings.InvalidMembersExpression(propertyAccessExpression),
                 nameof(propertyAccessExpression));
-        }
-
-        return propertyPaths;
     }
 
     /// <summary>
@@ -258,14 +227,10 @@ public static class ExpressionExtensions
         var memberPaths = memberAccessExpression
             .MatchMemberAccessList((p, e) => e.MatchSimpleMemberAccess<MemberInfo>(p));
 
-        if (memberPaths == null)
-        {
-            throw new ArgumentException(
+        return memberPaths
+            ?? throw new ArgumentException(
                 CoreStrings.InvalidMembersExpression(memberAccessExpression),
                 nameof(memberAccessExpression));
-        }
-
-        return memberPaths;
     }
 
     /// <summary>
@@ -341,11 +306,16 @@ public static class ExpressionExtensions
         IReadOnlyList<IProperty> properties,
         bool makeNullable = false)
         => properties.Count == 1
-            ? target.CreateEFPropertyExpression(properties[0], makeNullable)
+            ? InternalExpressionExtensions.CreateEFPropertyExpression(
+                target, properties[0], makeNullable, useComplexPropertyChain: true)
             : Expression.NewArrayInit(
                 typeof(object),
                 properties
-                    .Select(p => Expression.Convert(target.CreateEFPropertyExpression(p, makeNullable), typeof(object))));
+                    .Select(
+                        p => Expression.Convert(
+                            InternalExpressionExtensions.CreateEFPropertyExpression(
+                                target, p, makeNullable, useComplexPropertyChain: true),
+                            typeof(object))));
 
     /// <summary>
     ///     <para>
@@ -364,7 +334,8 @@ public static class ExpressionExtensions
         this Expression target,
         IPropertyBase property,
         bool makeNullable = true) // No shadow entities in runtime
-        => CreateEFPropertyExpression(target, property.DeclaringType.ClrType, property.ClrType, property.Name, makeNullable);
+        => InternalExpressionExtensions.CreateEFPropertyExpression(
+            target, property, makeNullable, useComplexPropertyChain: false);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

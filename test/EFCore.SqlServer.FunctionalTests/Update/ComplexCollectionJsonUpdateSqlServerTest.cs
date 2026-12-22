@@ -10,6 +10,44 @@ public class ComplexCollectionJsonUpdateSqlServerTest : ComplexCollectionJsonUpd
         : base(fixture)
         => ClearLog();
 
+    public override async Task Save_nested_complex_collection_with_nullable_property(bool async)
+    {
+        await base.Save_nested_complex_collection_with_nullable_property(async);
+
+        AssertSql(
+            """
+@p0='[{"Revisions":[{"PublishedOn":"2001-02-03"}]},{"Revisions":[{"PublishedOn":null}]}]' (Nullable = false) (Size = 83)
+@p1='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [Blog] SET [Posts] = @p0
+OUTPUT 1
+WHERE [Id] = @p1;
+""");
+    }
+
+    public override async Task Prepend_and_evict_json_complex_collection_element_after_detect_changes()
+    {
+        await base.Prepend_and_evict_json_complex_collection_element_after_detect_changes().ConfigureAwait(false);
+
+        AssertSql(
+            """
+@p0='[{"Name":"new","PhoneNumbers":[]},{"Name":"t0","PhoneNumbers":[]},{"Name":"t1","PhoneNumbers":[]},{"Name":"t2","PhoneNumbers":[]}]' (Nullable = false) (Size = 130)
+@p1='1'
+@p2='{"Mid":{"Items":[{"Title":"new","Inner":[],"Others":[]},{"Title":"t0","Inner":[],"Others":[]},{"Title":"t1","Inner":[],"Others":[]},{"Title":"t2","Inner":[],"Others":[]}]}}' (Nullable = false) (Size = 172)
+@p3='1'
+
+SET NOCOUNT ON;
+UPDATE [Companies] SET [Contacts] = @p0
+OUTPUT 1
+WHERE [Id] = @p1;
+UPDATE [Widgets] SET [Deep] = @p2
+OUTPUT 1
+WHERE [Id] = @p3;
+""");
+    }
+
     public override async Task Add_element_to_complex_collection_mapped_to_json()
     {
         await base.Add_element_to_complex_collection_mapped_to_json();
@@ -59,7 +97,6 @@ OUTPUT 1
 WHERE [Id] = @p0;
 """);
     }
-
 
     public override async Task Modify_element_in_complex_collection_mapped_to_json()
     {

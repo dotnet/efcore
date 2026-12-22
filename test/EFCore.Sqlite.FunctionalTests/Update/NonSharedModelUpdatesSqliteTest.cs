@@ -3,10 +3,225 @@
 
 namespace Microsoft.EntityFrameworkCore.Update;
 
-#nullable disable
-
 public class NonSharedModelUpdatesSqliteTest(NonSharedFixture fixture) : NonSharedModelUpdatesTestBase(fixture)
 {
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Tracking_query_preserves_first_owned_reference(bool json)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39595>(
+            onModelCreating: b =>
+            {
+                b.Entity<Context39595.Owner>().OwnsOne(
+                    o => o.Patch, p =>
+                    {
+                        p.Property(e => e.Title).IsRequired();
+                        if (json)
+                        {
+                            p.ToJson();
+                        }
+                    });
+                b.Entity<Context39595.Owner>().Navigation(o => o.Patch).IsRequired(false);
+            });
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            context.Add(new Context39595.Owner());
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<Context39595.Owner>().SingleAsync();
+            Assert.Null(owner.Patch);
+
+            owner.Patch = new Context39595.Patch { Title = "new title", Start = 5 };
+            context.ChangeTracker.DetectChanges();
+            Assert.Equal(EntityState.Added, context.Entry(owner.Patch).State);
+
+            Assert.Same(owner, await context.Set<Context39595.Owner>().SingleAsync());
+
+            Assert.Equal(EntityState.Added, context.Entry(owner.Patch).State);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<Context39595.Owner>().SingleAsync();
+            Assert.Equal("new title", owner.Patch.Title);
+            Assert.Equal(5, owner.Patch.Start);
+        }
+    }
+
+    [Theory, InlineData(false, false), InlineData(true, false), InlineData(false, true)]
+    public async Task Tracking_query_replaces_untracked_owned_reference(bool separateTable, bool json)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39595>(
+            onModelCreating: b => b.Entity<Context39595.Owner>().OwnsOne(
+                o => o.Patch, p =>
+                {
+                    if (separateTable)
+                    {
+                        p.ToTable("Patches");
+                    }
+
+                    if (json)
+                    {
+                        p.ToJson();
+                    }
+                }));
+
+        int ownerId;
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = new Context39595.Owner { Patch = new Context39595.Patch { Title = "old title", Start = 1 } };
+            context.Add(owner);
+            await context.SaveChangesAsync();
+            ownerId = owner.Id;
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = new Context39595.Owner { Id = ownerId };
+            context.Attach(owner);
+            var patch = new Context39595.Patch { Title = "new title" };
+            owner.Patch = patch;
+            context.ChangeTracker.DetectChanges();
+            Assert.Equal(EntityState.Added, context.Entry(patch).State);
+
+            var trackedEvents = new List<EntityTrackedEventArgs>();
+            context.ChangeTracker.Tracked += (_, args) => trackedEvents.Add(args);
+
+            Assert.Same(owner, await context.Set<Context39595.Owner>().SingleAsync());
+            Assert.Same(patch, owner.Patch);
+            Assert.Equal(EntityState.Added, context.Entry(patch).State);
+            var original = Assert.Single(context.ChangeTracker.Entries<Context39595.Patch>(), e => e.State == EntityState.Deleted);
+            Assert.Equal("old title", original.Entity.Title);
+            Assert.Equal(1, original.Entity.Start);
+            Assert.Same(original.GetInfrastructure(), context.Entry(patch).GetInfrastructure().SharedIdentityEntry);
+            Assert.True(Assert.Single(trackedEvents).FromQuery);
+
+            Assert.Same(owner, await context.Set<Context39595.Owner>().SingleAsync());
+            Assert.Equal(2, context.ChangeTracker.Entries<Context39595.Patch>().Count());
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<Context39595.Owner>().SingleAsync();
+            Assert.Equal("new title", owner.Patch.Title);
+            Assert.Null(owner.Patch.Start);
+        }
+    }
+
+    [Fact]
+    public async Task Tracking_query_projection_returns_added_owned_reference()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39595>(
+            onModelCreating: b =>
+            {
+                b.Entity<Context39595.Owner>().OwnsOne(
+                    o => o.Patch, p => p.Property(e => e.Title).IsRequired());
+                b.Entity<Context39595.Owner>().Navigation(o => o.Patch).IsRequired(false);
+            });
+
+        int ownerId;
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = new Context39595.Owner { Patch = new Context39595.Patch { Title = "old title", Start = 1 } };
+            context.Add(owner);
+            await context.SaveChangesAsync();
+            ownerId = owner.Id;
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = new Context39595.Owner { Id = ownerId };
+            context.Attach(owner);
+            var patch = new Context39595.Patch { Title = "new title" };
+            owner.Patch = patch;
+            context.ChangeTracker.DetectChanges();
+
+            var projection = await context.Set<Context39595.Owner>()
+                .Select(o => new { Owner = o, Patch = o.Patch })
+                .SingleAsync();
+
+            Assert.Same(owner, projection.Owner);
+            Assert.Same(patch, projection.Patch);
+            Assert.Same(patch, owner.Patch);
+
+            projection.Patch!.Title = "edited title";
+
+            projection = await context.Set<Context39595.Owner>()
+                .Select(o => new { Owner = o, Patch = o.Patch })
+                .SingleAsync();
+
+            Assert.Same(owner, projection.Owner);
+            Assert.Same(patch, projection.Patch);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<Context39595.Owner>().SingleAsync();
+            Assert.Equal("edited title", owner.Patch.Title);
+            Assert.Null(owner.Patch.Start);
+        }
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Tracking_query_preserves_replaced_owned_reference(bool json)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39595>(
+            onModelCreating: b => b.Entity<Context39595.Owner>().OwnsOne(
+                o => o.Patch, p =>
+                {
+                    if (json)
+                    {
+                        p.ToJson();
+                    }
+                }));
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = new Context39595.Owner { Patch = new Context39595.Patch { Start = 5 } };
+            context.Add(owner);
+            await context.SaveChangesAsync();
+
+            var original = owner.Patch;
+            owner.Patch = new Context39595.Patch { Title = "new title", Start = 5 };
+            Assert.Equal(EntityState.Added, context.Entry(owner).Reference(o => o.Patch).TargetEntry!.State);
+            Assert.Equal(EntityState.Deleted, context.Entry(original).State);
+
+            Assert.Same(owner, await context.Set<Context39595.Owner>().SingleAsync());
+
+            Assert.Equal(EntityState.Added, context.Entry(owner.Patch).State);
+            Assert.Equal(EntityState.Deleted, context.Entry(original).State);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<Context39595.Owner>().SingleAsync();
+            Assert.Equal("new title", owner.Patch.Title);
+            Assert.Equal(5, owner.Patch.Start);
+        }
+    }
+
+    protected class Context39595(DbContextOptions options) : DbContext(options)
+    {
+        public class Owner
+        {
+            public int Id { get; set; }
+            public Patch Patch { get; set; } = null!;
+        }
+
+        public class Patch
+        {
+            public string? Title { get; set; }
+            public int? Start { get; set; }
+        }
+    }
+
     public override async Task Principal_and_dependent_roundtrips_with_cycle_breaking(bool async)
     {
         await base.Principal_and_dependent_roundtrips_with_cycle_breaking(async);
@@ -113,6 +328,6 @@ RETURNING "Id";
     private void AssertSql(params string[] expected)
         => TestSqlLoggerFactory.AssertBaseline(expected);
 
-    protected override ITestStoreFactory TestStoreFactory
+    protected override ITestStoreFactory NonSharedTestStoreFactory
         => SqliteTestStoreFactory.Instance;
 }

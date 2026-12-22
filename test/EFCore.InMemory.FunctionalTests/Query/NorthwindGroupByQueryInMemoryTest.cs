@@ -72,4 +72,80 @@ public class NorthwindGroupByQueryInMemoryTest(NorthwindQueryInMemoryFixture<Noo
         => AssertTranslationFailedWithDetails(
             () => base.Final_GroupBy_TagWith(async),
             InMemoryStrings.NonComposedGroupByNotSupported);
+
+    // The in-memory provider doesn't implement joining on a client-evaluated GroupBy result
+    // (InMemoryQueryExpression.AddJoin throws NotImplementedException); unrelated to the fold under test.
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_ValueTuple_projection_joined_on_tuple_member(bool async)
+        => base.GroupBy_ValueTuple_projection_joined_on_tuple_member(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Anonymous_Type_With_Entire_Entity(bool async)
+        => base.GroupBy_Select_Anonymous_Type_With_Entire_Entity(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Entire_Entity_Order(bool async)
+        => base.GroupBy_Select_Entire_Entity_Order(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Entire_Entity_Where(bool async)
+        => base.GroupBy_Select_Entire_Entity_Where(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Entire_Entity_Select(bool async)
+        => base.GroupBy_Select_Entire_Entity_Select(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Entire_Entity_Where_Select(bool async)
+        => base.GroupBy_Select_Entire_Entity_Where_Select(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Entire_Entity_FirstOrDefault_Where(bool async)
+        => base.GroupBy_Select_Entire_Entity_FirstOrDefault_Where(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_ResultSelector_Entire_Entity_Where(bool async)
+        => base.GroupBy_ResultSelector_Entire_Entity_Where(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Entire_Entity_GroupBy(bool async)
+        => base.GroupBy_Select_Entire_Entity_GroupBy(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Entire_Entity_composite_key_Select(bool async)
+        => base.GroupBy_Select_Entire_Entity_composite_key_Select(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Entire_Entity_OrderBy_navigation(bool async)
+        => base.GroupBy_Select_Entire_Entity_OrderBy_navigation(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Entire_Entity_Select_navigation_member(bool async)
+        => base.GroupBy_Select_Entire_Entity_Select_navigation_member(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Entire_Entity_Where_navigation(bool async)
+        => base.GroupBy_Select_Entire_Entity_Where_navigation(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Entire_Entity_Select_referenced_twice(bool async)
+        => base.GroupBy_Select_Entire_Entity_Select_referenced_twice(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_Entire_Entity_Join(bool async)
+        => base.GroupBy_Select_Entire_Entity_Join(async);
+
+    // The in-memory provider can't translate a navigation on the result of a FirstOrDefault() subquery in a grouping's
+    // projection.
+    public override Task GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(bool async)
+        => AssertUnableToTranslateEFProperty(
+            () => base.GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(async));
+
+    public override Task GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(bool async)
+        => AssertUnableToTranslateEFProperty(
+            () => base.GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(async));
+
+    public override Task GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(bool async)
+        => AssertUnableToTranslateEFProperty(
+            () => base.GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(async));
 }

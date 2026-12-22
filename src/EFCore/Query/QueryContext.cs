@@ -20,6 +20,9 @@ namespace Microsoft.EntityFrameworkCore.Query;
 /// </remarks>
 public abstract class QueryContext
 {
+    internal static readonly bool UseOldBehavior39717 =
+        AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue39717", out var enabled) && enabled;
+
     private IStateManager? _stateManager;
 
     /// <summary>
@@ -44,9 +47,9 @@ public abstract class QueryContext
     public virtual DbContext Context { get; }
 
     /// <summary>
-    ///     The query parameter used in the query query.
+    ///     The query parameter used in the query.
     /// </summary>
-    public virtual Dictionary<string, object?> Parameters { get; } = new();
+    public virtual Dictionary<string, object?> Parameters { get; } = [];
 
     /// <summary>
     ///     Dependencies for this service.
@@ -114,12 +117,32 @@ public abstract class QueryContext
     /// </summary>
     [EntityFrameworkInternal]
     public virtual InternalEntityEntry? TryGetEntry(
-            IKey key,
-            object[] keyValues,
-            bool throwOnNullKey,
-            out bool hasNullKey)
+        IKey key,
+        object[] keyValues,
+        bool throwOnNullKey,
+        out bool hasNullKey)
+    {
         // InitializeStateManager will populate the field before calling here
-        => _stateManager!.TryGetEntry(key, keyValues, throwOnNullKey, out hasNullKey);
+        var entry = _stateManager!.TryGetEntry(key, keyValues, throwOnNullKey, out hasNullKey);
+
+        // An entity returned by a tracking query provably exists in the store, so an entry that is being tracked as
+        // Added (e.g. a new entity whose key matches an existing row, possibly created during an Add graph traversal)
+        // must be corrected to Unchanged unless it replaces a deleted entry. Otherwise it would be re-inserted,
+        // causing a duplicate key. See #35762.
+        if (entry is { EntityState: EntityState.Added, SharedIdentityEntry: not { EntityState: EntityState.Deleted } })
+        {
+            if (!UseOldBehavior39717
+                && entry.EntityType.FindOwnership() is { IsUnique: true })
+            {
+                // A shared row's key does not establish that an optional owned reference exists in the store.
+                return null;
+            }
+
+            entry.SetEntityState(EntityState.Unchanged);
+        }
+
+        return entry;
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -132,6 +155,26 @@ public abstract class QueryContext
             IEntityType entityType,
             object entity,
             in ISnapshot snapshot)
+    {
         // InitializeStateManager will populate the field before calling here
-        => _stateManager!.StartTrackingFromQuery(entityType, entity, snapshot);
+        var entry = _stateManager!.StartTrackingFromQuery(entityType, entity, snapshot);
+
+        return !UseOldBehavior39717
+            && entry.EntityState == EntityState.Deleted
+            && entry.EntityType.FindOwnership() is { IsUnique: true }
+            && entry.SharedIdentityEntry is { EntityState: EntityState.Added } addedEntry
+            ? addedEntry
+            : entry;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual InternalEntityEntry? TryGetEntry(object entity)
+        // InitializeStateManager will populate the field before calling here
+        => _stateManager!.TryGetEntry(entity, throwOnNonUniqueness: false);
 }
