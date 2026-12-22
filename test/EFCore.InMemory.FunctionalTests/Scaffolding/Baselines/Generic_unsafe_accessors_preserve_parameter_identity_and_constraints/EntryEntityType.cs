@@ -65,6 +65,7 @@ public partial class EntryEntityType
         id.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("EntryUnsafeAccessors<int, string>.Id", "TestNamespace") });
 
         var value = runtimeEntityType.AddProperty(
             "Value",
@@ -100,6 +101,7 @@ public partial class EntryEntityType
             storeGenerationIndex: -1);
         value.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        value.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("EntryUnsafeAccessors<int, string>.Value", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });
