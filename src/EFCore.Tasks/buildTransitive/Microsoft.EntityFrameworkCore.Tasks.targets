@@ -41,22 +41,30 @@ For Publish:
 
   <Target Name="_EFGenerateFilesAfterBuild"
           Condition="'$(_EFGenerationStage)'=='' And '$(DesignTimeBuild)' != 'True' And ('$(EFScaffoldModelStage)'=='build' Or '$(EFPrecompileQueriesStage)'=='build')">
+    <PropertyGroup>
+      <_EFGenerateFilesProperties>Configuration=$(Configuration);Platform=$(Platform);_EFGenerationStage=build</_EFGenerateFilesProperties>
+      <_EFGenerateFilesProperties Condition="'$(TargetFramework)' != ''">$(_EFGenerateFilesProperties);TargetFramework=$(TargetFramework)</_EFGenerateFilesProperties>
+    </PropertyGroup>
     <MSBuild Projects="$(MSBuildProjectFullPath)"
              Targets="_EFGenerateFiles"
              BuildInParallel="$(BuildInParallel)"
              ContinueOnError="$(ContinueOnError)"
-             Properties="Configuration=$(Configuration);Platform=$(Platform);_EFGenerationStage=build" />
+             Properties="$(_EFGenerateFilesProperties)" />
   </Target>
 
   <Target Name="_EFGenerateFilesBeforePublish"
           AfterTargets="GetCopyToPublishDirectoryItems"
           BeforeTargets="GeneratePublishDependencyFile"
           Condition="'$(_EFGenerationStage)'=='' And '$(DesignTimeBuild)' != 'True' And ('$(EFScaffoldModelStage)'=='publish' Or '$(EFPrecompileQueriesStage)'=='publish' Or '$(_EFPublishAot)'=='true' Or '$(PublishAot)'=='true')">
+    <PropertyGroup>
+      <_EFGenerateFilesProperties>Configuration=$(Configuration);Platform=$(Platform);_EFGenerationStage=publish</_EFGenerateFilesProperties>
+      <_EFGenerateFilesProperties Condition="'$(TargetFramework)' != ''">$(_EFGenerateFilesProperties);TargetFramework=$(TargetFramework)</_EFGenerateFilesProperties>
+    </PropertyGroup>
     <MSBuild Projects="$(MSBuildProjectFullPath)"
              Targets="_EFGenerateFiles"
              BuildInParallel="$(BuildInParallel)"
              ContinueOnError="$(ContinueOnError)"
-             Properties="Configuration=$(Configuration);Platform=$(Platform);_EFGenerationStage=publish" />
+             Properties="$(_EFGenerateFilesProperties)" />
   </Target>
 
   <!-- Invokes OptimizeDbContext on projects that had changes since the last time they were optimized -->
@@ -64,6 +72,7 @@ For Publish:
     <PropertyGroup>
       <!-- Inner builds disable AOT; for AOT publish they also clear RID/SelfContained to use reflection-friendly output. -->
       <_EFInnerBuildProperties>Configuration=$(Configuration);Platform=$(Platform);PublishAot=false;_EFGenerationStage=$(_EFGenerationStage)</_EFInnerBuildProperties>
+      <_EFInnerBuildProperties Condition="'$(TargetFramework)' != ''">$(_EFInnerBuildProperties);TargetFramework=$(TargetFramework)</_EFInnerBuildProperties>
       <_EFInnerBuildProperties Condition="'$(PublishAot)'=='true' Or '$(_EFPublishAot)'=='true'">$(_EFInnerBuildProperties);RuntimeIdentifier=;SelfContained=false</_EFInnerBuildProperties>
     </PropertyGroup>
 
@@ -107,6 +116,7 @@ For Publish:
                        ProjectAssetsFile="$(ProjectAssetsFile)"
                        DesignAssembly="@(DesignAssembly->'%(FullPath)')"
                        RuntimeFrameworkVersion="$(RuntimeFrameworkVersion)"
+                       TargetFramework="$(TargetFramework)"
                        TargetFrameworkMoniker="$(TargetFrameworkMoniker)"
                        DbContextType="$(DbContextType)"
                        RootNamespace="$(EFRootNamespace)"

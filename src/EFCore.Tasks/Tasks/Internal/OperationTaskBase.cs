@@ -47,6 +47,11 @@ public abstract class OperationTaskBase : ToolTask
     public string TargetFrameworkMoniker { get; set; } = null!;
 
     /// <summary>
+    ///     The target framework.
+    /// </summary>
+    public string? TargetFramework { get; set; }
+
+    /// <summary>
     ///     The target runtime framework version.
     /// </summary>
     public string? RuntimeFrameworkVersion { get; set; }
@@ -260,6 +265,13 @@ public abstract class OperationTaskBase : ToolTask
         {
             args.Add("--language");
             args.Add(language);
+        }
+
+        var targetFramework = MsBuildUtilities.TrimAndGetNullForEmpty(TargetFramework);
+        if (targetFramework != null)
+        {
+            args.Add("--framework");
+            args.Add(targetFramework);
         }
 
         if (Nullable)

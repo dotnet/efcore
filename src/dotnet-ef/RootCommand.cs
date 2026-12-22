@@ -222,7 +222,12 @@ internal class RootCommand : CommandBase
         processArguments.Add("--language");
         processArguments.Add(project.Language!);
         processArguments.Add("--framework");
-        processArguments.Add(startupProject.TargetFramework!);
+        processArguments.Add(project.TargetFramework!);
+        if (startupProject.TargetFramework != project.TargetFramework)
+        {
+            processArguments.Add("--startup-framework");
+            processArguments.Add(startupProject.TargetFramework!);
+        }
 
         var designAssembly = startupProject.DesignAssembly;
         if (!string.IsNullOrEmpty(designAssembly))

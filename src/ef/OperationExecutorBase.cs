@@ -24,6 +24,7 @@ internal abstract class OperationExecutorBase : IOperationExecutor
     protected string RootNamespace { get; }
     protected string? Language { get; }
     protected bool Nullable { get; }
+    protected string? TargetFramework { get; }
     protected string[] RemainingArguments { get; }
 
     protected OperationExecutorBase(
@@ -35,6 +36,7 @@ internal abstract class OperationExecutorBase : IOperationExecutor
         string? rootNamespace,
         string? language,
         bool nullable,
+        string? targetFramework,
         string[] remainingArguments,
         IOperationReportHandler reportHandler)
     {
@@ -52,6 +54,7 @@ internal abstract class OperationExecutorBase : IOperationExecutor
         ProjectDirectory = projectDir ?? Directory.GetCurrentDirectory();
         Language = language;
         Nullable = nullable;
+        TargetFramework = targetFramework;
         RemainingArguments = remainingArguments ?? [];
 
         var reporter = new OperationReporter(reportHandler);
