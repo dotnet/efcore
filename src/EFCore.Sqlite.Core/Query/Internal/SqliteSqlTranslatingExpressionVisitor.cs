@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using Microsoft.EntityFrameworkCore.Sqlite.Internal;
 using Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
 using ExpressionExtensions = Microsoft.EntityFrameworkCore.Query.ExpressionExtensions;
 
@@ -278,6 +279,16 @@ public class SqliteSqlTranslatingExpressionVisitor(
                 && arguments is [_, var json, var paths]:
             {
                 var resultType = method.ReturnType.UnwrapNullableType();
+                if (method.IsGenericMethod
+                    && resultType != typeof(byte[])
+                    && Type.GetTypeCode(resultType) is not (
+                        TypeCode.String or TypeCode.Boolean or TypeCode.Double
+                        or TypeCode.Byte or TypeCode.SByte or TypeCode.Int16 or TypeCode.UInt16
+                        or TypeCode.Int32 or TypeCode.UInt32 or TypeCode.Int64 or TypeCode.UInt64))
+                {
+                    throw new NotSupportedException(SqliteStrings.JsonExtractTypeNotSupported(resultType.ShortDisplayName()));
+                }
+
                 var resultTypeMapping = method.IsGenericMethod
                     ? _typeMappingSource.FindMapping(resultType)
                     : SqliteStringTypeMapping.Default;

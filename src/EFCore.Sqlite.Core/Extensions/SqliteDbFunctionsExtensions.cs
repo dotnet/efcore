@@ -36,10 +36,14 @@ public static class SqliteDbFunctionsExtensions
     /// <remarks>
     ///     SQLite <c>CAST</c> conversion rules apply before the value is read as <typeparamref name="T" />.
     ///     Use a nullable result type to allow a missing path or JSON null.
+    ///     Only SQLite-native scalar result types are supported; other CLR types require conversions that do not preserve SQL comparison semantics.
     ///     See <see href="https://aka.ms/efcore-docs-database-functions">Database functions</see>, and
     ///     <see href="https://aka.ms/efcore-docs-sqlite">Accessing SQLite databases with EF Core</see> for more information and examples.
     /// </remarks>
-    /// <typeparam name="T">The result type, which must be a scalar type mapped by the SQLite provider.</typeparam>
+    /// <typeparam name="T">
+    ///     The result type: <see cref="string" />, <see cref="bool" />, an integer or enum type, <see cref="double" />,
+    ///     <see cref="byte" />[], or a nullable form of a supported value type.
+    /// </typeparam>
     /// <param name="_">The <see cref="DbFunctions" /> instance.</param>
     /// <param name="expression">The JSON value to search.</param>
     /// <param name="path">The JSON path to extract. Paths derived from value-converted properties are not translated.</param>

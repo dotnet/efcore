@@ -90,6 +90,14 @@ namespace Microsoft.EntityFrameworkCore.Sqlite.Internal
                 operation);
 
         /// <summary>
+        ///     SQLite JSON extraction does not support the result type '{type}'. Extract a SQLite-native scalar type instead.
+        /// </summary>
+        public static string JsonExtractTypeNotSupported(object? type)
+            => string.Format(
+                GetString("JsonExtractTypeNotSupported", nameof(type)),
+                type);
+
+        /// <summary>
         ///     SQLite does not support indexes over all elements of a JSON array. Specify a collection index in the index property path.
         /// </summary>
         public static string JsonIndexAllElementsNotSupported

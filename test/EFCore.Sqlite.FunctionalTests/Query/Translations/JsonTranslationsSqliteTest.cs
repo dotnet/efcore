@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore.Sqlite.Internal;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Microsoft.EntityFrameworkCore.Query.Translations;
@@ -139,6 +140,81 @@ WHERE json_valid(@GetJsonDocument) = 1
 SELECT CAST(json_extract("j"."JsonString", @path) AS INTEGER)
 FROM "JsonEntities" AS "j"
 ORDER BY "j"."Id"
+""");
+    }
+
+    [Fact]
+    public void JsonExtract_non_native_result_types_are_not_supported()
+    {
+        using var context = CreateContext();
+        var entities = context.JsonEntities.Where(e => e.Id == 1);
+        var json = """{"id":"00112233-4455-6677-8899-aabbccddeeff","timestamp":"2026-01-02T03:04:05","number":1.1}""";
+        var id = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
+        var timestamp = new DateTime(2026, 1, 2, 3, 4, 5);
+        var number = 1.1f;
+        (Type Type, IQueryable Projection, IQueryable Predicate)[] queries =
+        [
+            (typeof(Guid),
+                entities.Select(e => EF.Functions.JsonExtract<Guid>(json, "$.id")),
+                entities.Where(e => EF.Functions.JsonExtract<Guid>(json, "$.id") == id)),
+            (typeof(Guid),
+                entities.Select(e => EF.Functions.JsonExtract<Guid?>(json, "$.id")),
+                entities.Where(e => EF.Functions.JsonExtract<Guid?>(json, "$.id") == id)),
+            (typeof(DateTime),
+                entities.Select(e => EF.Functions.JsonExtract<DateTime>(json, "$.timestamp")),
+                entities.Where(e => EF.Functions.JsonExtract<DateTime>(json, "$.timestamp") == timestamp)),
+            (typeof(DateTime),
+                entities.Select(e => EF.Functions.JsonExtract<DateTime?>(json, "$.timestamp")),
+                entities.Where(e => EF.Functions.JsonExtract<DateTime?>(json, "$.timestamp") == timestamp)),
+            (typeof(float),
+                entities.Select(e => EF.Functions.JsonExtract<float>(json, "$.number")),
+                entities.Where(e => EF.Functions.JsonExtract<float>(json, "$.number") == number)),
+            (typeof(float),
+                entities.Select(e => EF.Functions.JsonExtract<float?>(json, "$.number")),
+                entities.Where(e => EF.Functions.JsonExtract<float?>(json, "$.number") == number))
+        ];
+
+        foreach (var (type, projection, predicate) in queries)
+        {
+            var message = SqliteStrings.JsonExtractTypeNotSupported(type.ShortDisplayName());
+            Assert.Equal(message, Assert.Throws<NotSupportedException>(() => projection.ToQueryString()).Message);
+            Assert.Equal(message, Assert.Throws<NotSupportedException>(() => predicate.ToQueryString()).Message);
+        }
+
+        AssertSql();
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_native_blob_and_real_match_parameters(bool async)
+    {
+        await using var context = CreateContext();
+        var json = """{"blob":"abc","number":1.1}""";
+        byte[] bytes = [97, 98, 99];
+        var number = 1.1;
+        var query = context.JsonEntities
+            .Where(e => e.Id == 1
+                && EF.Functions.JsonExtract<byte[]>(json, "$.blob").SequenceEqual(bytes)
+                && EF.Functions.JsonExtract<double>(json, "$.number") == number)
+            .Select(e => new
+            {
+                Bytes = EF.Functions.JsonExtract<byte[]>(json, "$.blob"),
+                Number = EF.Functions.JsonExtract<double>(json, "$.number")
+            });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal(bytes, result.Bytes);
+        Assert.Equal(number, result.Number);
+        AssertSql(
+            """
+@json='{"blob":"abc","number":1.1}' (Size = 27)
+@bytes='0x616263' (Size = 3)
+@number='1.1'
+
+SELECT CAST(json_extract(@json, '$.blob') AS BLOB) AS "Bytes", CAST(json_extract(@json, '$.number') AS REAL) AS "Number"
+FROM "JsonEntities" AS "j"
+WHERE "j"."Id" = 1 AND CAST(json_extract(@json, '$.blob') AS BLOB) = @bytes AND CAST(json_extract(@json, '$.number') AS REAL) = @number
+LIMIT 2
 """);
     }
 
@@ -526,10 +602,10 @@ WHERE "j"."Id" = 1 AND CAST(json_extract(@json, '$.text') AS INTEGER) = 8 AND CA
     {
         using var context = CreateContext();
 
-        Assert.Throws<InvalidOperationException>(
+        Assert.Throws<NotSupportedException>(
             () => context.JsonEntities.Where(e => EF.Functions.JsonExtract<object>(e.JsonString, "$.RequiredInt") != null)
                 .ToQueryString());
-        Assert.Throws<InvalidOperationException>(
+        Assert.Throws<NotSupportedException>(
             () => context.JsonEntities.Where(e => EF.Functions.JsonExtract<List<int>>(e.JsonString, "$.RequiredInt") != null)
                 .ToQueryString());
     }
