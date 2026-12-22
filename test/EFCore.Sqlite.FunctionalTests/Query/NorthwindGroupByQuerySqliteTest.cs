@@ -234,6 +234,209 @@ GROUP BY "o"."CustomerID"
 """);
     }
 
+    public override async Task GroupBy_aggregate_in_nested_Any_and_All_predicate(bool async)
+    {
+        await base.GroupBy_aggregate_in_nested_Any_and_All_predicate(async);
+
+        AssertSql(
+            """
+SELECT "o"."CustomerID" AS "Key", ((
+    SELECT COUNT(*)
+    FROM "Employees" AS "e"
+    WHERE "e"."EmployeeID" > MAX("o"."EmployeeID")) > 0) AS "Any", ((
+    SELECT COUNT(*)
+    FROM "Employees" AS "e0"
+    WHERE CASE
+        WHEN "e0"."EmployeeID" <= MAX("o"."EmployeeID") THEN 0
+        ELSE 1
+    END) = 0) AS "All", ((
+    SELECT COUNT(*)
+    FROM "Employees" AS "e1"
+    WHERE "e1"."City" = 'Nowhere' AND "e1"."EmployeeID" > MAX("o"."EmployeeID")) > 0) AS "AnyOverEmpty", ((
+    SELECT COUNT(*)
+    FROM "Employees" AS "e2"
+    WHERE "e2"."City" = 'Nowhere' AND CASE
+        WHEN "e2"."EmployeeID" <= MAX("o"."EmployeeID") THEN 0
+        ELSE 1
+    END) = 0) AS "AllOverEmpty"
+FROM "Orders" AS "o"
+GROUP BY "o"."CustomerID"
+""");
+    }
+
+    public override async Task GroupBy_projected_aggregate_in_nested_Any_in_Where(bool async)
+    {
+        await base.GroupBy_projected_aggregate_in_nested_Any_in_Where(async);
+
+        AssertSql(
+            """
+SELECT "o"."CustomerID" AS "Key", MAX("o"."EmployeeID") AS "Max"
+FROM "Orders" AS "o"
+GROUP BY "o"."CustomerID"
+HAVING ((
+    SELECT COUNT(*)
+    FROM "Employees" AS "e"
+    WHERE "e"."EmployeeID" > MAX("o"."EmployeeID")) > 0)
+""");
+    }
+
+    public override async Task GroupBy_projected_aggregate_in_nested_Any_over_Join_and_in_doubly_nested_Any(bool async)
+    {
+        await base.GroupBy_projected_aggregate_in_nested_Any_over_Join_and_in_doubly_nested_Any(async);
+
+        AssertSql(
+            """
+SELECT "o"."CustomerID" AS "Key", ((
+    SELECT COUNT(*)
+    FROM "Employees" AS "e"
+    INNER JOIN "Employees" AS "e0" ON "e"."EmployeeID" = "e0"."EmployeeID" + MAX("o"."EmployeeID")) > 0) AS "Join", EXISTS (
+    SELECT 1
+    FROM "Employees" AS "e1"
+    WHERE ((
+        SELECT COUNT(*)
+        FROM "Employees" AS "e2"
+        WHERE "e2"."ReportsTo" = "e1"."EmployeeID" AND "e2"."EmployeeID" > MAX("o"."EmployeeID")) > 0)) AS "Nested"
+FROM "Orders" AS "o"
+GROUP BY "o"."CustomerID"
+""");
+    }
+
+    public override async Task GroupBy_nullable_aggregate_as_item_of_nested_Contains(bool async)
+    {
+        await base.GroupBy_nullable_aggregate_as_item_of_nested_Contains(async);
+
+        AssertSql(
+            """
+SELECT "o"."CustomerID" AS "Key", ((
+    SELECT COUNT(*)
+    FROM "Employees" AS "e"
+    WHERE "e"."ReportsTo" = MIN(CASE
+        WHEN "o"."EmployeeID" < 5 THEN NULL
+        ELSE "o"."EmployeeID"
+    END) OR ("e"."ReportsTo" IS NULL AND MIN(CASE
+        WHEN "o"."EmployeeID" < 5 THEN NULL
+        ELSE "o"."EmployeeID"
+    END) IS NULL)) > 0) AS "Contains", ((
+    SELECT COUNT(*)
+    FROM "Employees" AS "e0"
+    WHERE "e0"."ReportsTo" = MIN(CASE
+        WHEN "o"."EmployeeID" < 5 THEN NULL
+        ELSE "o"."EmployeeID"
+    END) OR ("e0"."ReportsTo" IS NULL AND MIN(CASE
+        WHEN "o"."EmployeeID" < 5 THEN NULL
+        ELSE "o"."EmployeeID"
+    END) IS NULL)) = 0) AS "NotContains"
+FROM "Orders" AS "o"
+GROUP BY "o"."CustomerID"
+""");
+    }
+
+    // SQLite aggregates decimals with its own ef_max, and has a separate expression for an ordered group_concat.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_count_decimal_and_string_aggregates_in_nested_Any_predicate(bool async)
+    {
+        await AssertQuery(
+            async,
+            ss => ss.Set<OrderDetail>().Where(od => od.OrderID < 10300).GroupBy(od => od.OrderID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Count = ss.Set<Product>().Any(p => p.ProductID < g.Count(od => od.Quantity > 10)),
+                    Decimal = ss.Set<Product>().Any(p => p.UnitPrice > g.Max<OrderDetail, decimal>(od => od.UnitPrice) * 5m),
+                    String = ss.Set<Product>().Any(
+                        p => p.ProductID.ToString() == string.Join("|", g.Select(od => od.ProductID.ToString()))),
+                    OrderedString = ss.Set<Product>().Any(
+                        p => p.ProductID.ToString() + "|72"
+                            == string.Join("|", g.OrderBy(od => od.ProductID).Select(od => od.ProductID.ToString())))
+                }),
+            elementSorter: e => e.Key);
+
+        AssertSql(
+            """
+SELECT "o"."OrderID" AS "Key", ((
+    SELECT COUNT(*)
+    FROM "Products" AS "p"
+    WHERE "p"."ProductID" < COUNT(CASE
+        WHEN "o"."Quantity" > 10 THEN 1
+    END)) > 0) AS "Count", ((
+    SELECT COUNT(*)
+    FROM "Products" AS "p0"
+    WHERE ef_compare("p0"."UnitPrice", ef_multiply(ef_max("o"."UnitPrice"), '5.0')) > 0) > 0) AS "Decimal", ((
+    SELECT COUNT(*)
+    FROM "Products" AS "p1"
+    WHERE CAST("p1"."ProductID" AS TEXT) = COALESCE(group_concat(CAST("o"."ProductID" AS TEXT), '|'), '')) > 0) AS "String", ((
+    SELECT COUNT(*)
+    FROM "Products" AS "p2"
+    WHERE CAST("p2"."ProductID" AS TEXT) || '|72' = COALESCE(group_concat(CAST("o"."ProductID" AS TEXT), '|' ORDER BY "o"."ProductID"), '')) > 0) AS "OrderedString"
+FROM "Order Details" AS "o"
+WHERE "o"."OrderID" < 10300
+GROUP BY "o"."OrderID"
+""");
+    }
+
+    // EXISTS is only given up where SQLite requires it: not for scalar functions, nor for aggregates in the HAVING of the subquery, in a
+    // query nested in it (COUNT(*) falls back to one) or in the rows of an inline collection, which is a query of its own.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_nested_Any_without_aggregate_in_WHERE_or_ON(bool async)
+    {
+        await AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 10320).GroupBy(o => o.OrderID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Max = g.Max<Order, uint?>(o => o.EmployeeID),
+                    Count = ss.Set<Employee>().Any(e => e.EmployeeID + g.Key > g.Count() + 10300)
+                })
+                .Select(x => new
+                {
+                    x.Key,
+                    x.Count,
+                    KeyAny = ss.Set<Employee>().Any(e => e.EmployeeID + 10300 > x.Key),
+                    KeyAll = ss.Set<Employee>().All(e => e.EmployeeID + 10300 > x.Key),
+                    ScalarMax = ss.Set<Employee>().Any(e => e.EmployeeID + 10300 > Math.Max(x.Key, 10250)),
+                    Having = ss.Set<Employee>().GroupBy(e => e.City).Any(g2 => g2.Max<Employee, uint>(e => e.EmployeeID) > x.Max),
+                    InlineCollection = new[] { x.Max, 0u }.Any(v => v > 3),
+                    InlineCollectionJoin = ss.Set<Employee>()
+                        .Join(new[] { x.Max, 0u }, e => (uint?)e.EmployeeID + 3, v => v, (e, v) => e.EmployeeID)
+                        .Any()
+                }),
+            elementSorter: e => e.Key);
+
+        AssertSql(
+            """
+SELECT "o"."OrderID" AS "Key", EXISTS (
+    SELECT 1
+    FROM "Employees" AS "e"
+    WHERE "e"."EmployeeID" + "o"."OrderID" > (
+        SELECT COUNT(*)
+        FROM "Orders" AS "o0"
+        WHERE "o0"."OrderID" < 10320 AND "o"."OrderID" = "o0"."OrderID") + 10300) AS "Count", EXISTS (
+    SELECT 1
+    FROM "Employees" AS "e0"
+    WHERE "e0"."EmployeeID" + 10300 > "o"."OrderID") AS "KeyAny", NOT EXISTS (
+    SELECT 1
+    FROM "Employees" AS "e1"
+    WHERE "e1"."EmployeeID" + 10300 <= "o"."OrderID") AS "KeyAll", EXISTS (
+    SELECT 1
+    FROM "Employees" AS "e2"
+    WHERE "e2"."EmployeeID" + 10300 > max("o"."OrderID", 10250)) AS "ScalarMax", EXISTS (
+    SELECT 1
+    FROM "Employees" AS "e3"
+    GROUP BY "e3"."City"
+    HAVING MAX("e3"."EmployeeID") > MAX("o"."EmployeeID")) AS "Having", EXISTS (
+    SELECT 1
+    FROM (SELECT MAX("o"."EmployeeID") AS "Value" UNION ALL VALUES (0)) AS "v"
+    WHERE "v"."Value" > 3) AS "InlineCollection", EXISTS (
+    SELECT 1
+    FROM "Employees" AS "e4"
+    INNER JOIN (SELECT MAX("o"."EmployeeID") AS "Value" UNION ALL VALUES (0)) AS "v0" ON "e4"."EmployeeID" + 3 = "v0"."Value") AS "InlineCollectionJoin"
+FROM "Orders" AS "o"
+WHERE "o"."OrderID" < 10320
+GROUP BY "o"."OrderID"
+""");
+    }
+
     public override Task Select_uncorrelated_collection_with_groupby_multiple_collections_work(bool async)
         => AssertApplyNotSupported(() => base.Select_uncorrelated_collection_with_groupby_multiple_collections_work(async));
 

@@ -489,6 +489,15 @@ Assert.Equal(2, group.Key);
 Assert.Equal(4, group.Count);
 """);
 
+    // SQLite replaces the EXISTS with a COUNT(*) during SQL generation (#40030).
+    [Fact]
+    public virtual Task GroupBy_aggregate_in_nested_Any()
+        => Test(
+            """
+var names = await context.Blogs.GroupBy(b => b.Name).Where(g => context.Blogs.Any(b => b.Id > g.Max(b2 => b2.Id))).Select(g => g.Key).ToListAsync();
+Assert.Equal("Blog1", Assert.Single(names));
+""");
+
     #endregion Regular operators
 
     #region Terminating operators

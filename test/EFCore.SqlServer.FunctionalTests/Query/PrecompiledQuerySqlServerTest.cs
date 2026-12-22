@@ -836,6 +836,22 @@ HAVING COUNT(*) + @offset > @threshold
 """);
     }
 
+    public override async Task GroupBy_aggregate_in_nested_Any()
+    {
+        await base.GroupBy_aggregate_in_nested_Any();
+
+        AssertSql(
+            """
+SELECT [b].[Name]
+FROM [Blogs] AS [b]
+GROUP BY [b].[Name]
+HAVING EXISTS (
+    SELECT 1
+    FROM [Blogs] AS [b0]
+    WHERE [b0].[Id] > MAX([b].[Id]))
+""");
+    }
+
     #endregion Regular operators
 
     #region Terminating operators
