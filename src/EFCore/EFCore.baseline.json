@@ -2535,7 +2535,7 @@
           "Member": "virtual void Replace<TImplementation>(TImplementation newConvention) where TImplementation : Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention;"
         },
         {
-          "Member": "static bool Replace<TConvention, TImplementation>(System.Collections.Generic.List<TConvention> conventionsList, TImplementation newConvention) where TImplementation : TConvention;"
+          "Member": "static bool Replace<TConvention, TImplementation>(System.Collections.Generic.List<TConvention> conventionsList, TImplementation newConvention) where TConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention where TImplementation : TConvention;"
         }
       ],
       "Properties": [
@@ -20141,7 +20141,7 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Conventions.ConventionSet CreateConventionSet();"
         },
         {
-          "Member": "virtual bool ReplaceConvention<TConvention, TImplementation>(System.Collections.Generic.List<TConvention> conventionsList, TImplementation newConvention) where TImplementation : TConvention;"
+          "Member": "virtual bool ReplaceConvention<TConvention, TImplementation>(System.Collections.Generic.List<TConvention> conventionsList, TImplementation newConvention) where TConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention where TImplementation : TConvention;"
         }
       ],
       "Properties": [

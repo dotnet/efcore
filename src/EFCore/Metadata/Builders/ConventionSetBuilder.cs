@@ -36,9 +36,7 @@ public class ConventionSetBuilder
     }
 
     /// <summary>
-    ///     Replaces registrations of the first convention type derived from <typeparamref name="TImplementation" />,
-    ///     or of that type and its base types if no derived type is registered.
-    ///     Removes registrations for events the new convention does not handle and adds registrations for new events.
+    ///     Replaces registrations of the given type and its derived types.
     /// </summary>
     /// <typeparam name="TImplementation">The type of the old convention.</typeparam>
     /// <param name="conventionFactory">The factory that creates the new convention.</param>
@@ -60,16 +58,14 @@ public class ConventionSetBuilder
     }
 
     /// <summary>
-    ///     Removes registrations of the first convention type derived from the given type,
-    ///     or of the given type and its base types if no derived type is registered.
+    ///     Removes registrations of the given type and its derived types.
     /// </summary>
     /// <param name="conventionType">The convention type to remove.</param>
     public virtual void Remove(Type conventionType)
         => _conventionSet.Remove(conventionType);
 
     /// <summary>
-    ///     Removes registrations of the first convention type derived from <typeparamref name="TImplementation" />,
-    ///     or of that type and its base types if no derived type is registered.
+    ///     Removes registrations of the given type and its derived types.
     /// </summary>
     /// <typeparam name="TImplementation">The type of convention to remove</typeparam>
     public virtual void Remove<TImplementation>()
