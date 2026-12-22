@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
@@ -3557,11 +3558,20 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         return ExpandSharedTypeEntities((SelectExpression)shapedQueryExpression.QueryExpression, lambdaBody);
     }
 
-    // Mutates selectExpression. When expanding over a grouped SelectExpression, such as an aggregate lambda remapped onto a
-    // grouping element, allowOwnerJoin should be false so that a dependent in its own table is left unexpanded rather than
-    // appending an owner join and the dependent's key as an identifier.
-    // Also called by RelationalSqlTranslatingExpressionVisitor, which remaps aggregate lambdas onto the grouping element itself.
-    internal Expression ExpandSharedTypeEntities(
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Mutates selectExpression. When expanding over a grouped SelectExpression, such as an aggregate lambda remapped onto a
+    ///     grouping element, allowOwnerJoin should be false so that a dependent in its own table is left unexpanded rather than
+    ///     appending an owner join and the dependent's key as an identifier.
+    ///     Also called by RelationalSqlTranslatingExpressionVisitor, which remaps aggregate lambdas onto the grouping element itself.
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public virtual Expression ExpandSharedTypeEntities(
         SelectExpression selectExpression,
         Expression lambdaBody,
         bool allowOwnerJoin = true)

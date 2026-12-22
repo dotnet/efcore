@@ -5,14 +5,28 @@ using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 namespace Microsoft.EntityFrameworkCore.Query.Internal;
 
-// An aggregate over a grouping that the SQL translator refused to fold into the query owning the grouping, because it couldn't tell
-// that SQL would evaluate it there - typically because the query it was translated for isn't the one it ends up in, as with an element
-// of an inline collection that Contains later lifts into an IN (#27130). Carries the folded aggregate and, when there is one, the
-// correlated subquery fallback, so that GroupingAggregateFoldingExpressionVisitor can pick the folded one once the final SQL tree shows
-// it is safe. A provider aggregate such as STDEVP or STRING_AGG has no subquery fallback; if it can't be folded either, it fails to
-// translate then. Never survives query translation postprocessing.
-internal sealed class GroupingAggregateFallbackExpression : SqlExpression
+/// <summary>
+///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+///     any release. You should only use it directly in your code with extreme caution and knowing that
+///     doing so can result in application failures when updating to a new Entity Framework Core release.
+/// </summary>
+/// <remarks>
+///     An aggregate over a grouping that the SQL translator refused to fold into the query owning the grouping, because it couldn't tell
+///     that SQL would evaluate it there - typically because the query it was translated for isn't the one it ends up in, as with an element
+///     of an inline collection that Contains later lifts into an IN (#27130). Carries the folded aggregate and, when there is one, the
+///     correlated subquery fallback, so that GroupingAggregateFoldingExpressionVisitor can pick the folded one once the final SQL tree shows
+///     it is safe. A provider aggregate such as STDEVP or STRING_AGG has no subquery fallback; if it can't be folded either, it fails to
+///     translate then. Never survives query translation postprocessing.
+/// </remarks>
+public sealed class GroupingAggregateFallbackExpression : SqlExpression
 {
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public GroupingAggregateFallbackExpression(
         SqlExpression? fallback,
         SqlExpression foldedAggregate,
@@ -26,20 +40,58 @@ internal sealed class GroupingAggregateFallbackExpression : SqlExpression
         AggregateCall = aggregateCall;
     }
 
-    // The translation to use unless the folded aggregate is shown safe: a correlated subquery over the grouping element, or null when
-    // the aggregate can't be translated as one.
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     The translation to use unless the folded aggregate is shown safe: a correlated subquery over the grouping element, or null when
+    ///     the aggregate can't be translated as one.
+    /// </remarks>
     public SqlExpression? Fallback { get; }
 
-    // The aggregate over the owning query's GROUP BY.
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     The aggregate over the owning query's GROUP BY.
+    /// </remarks>
     public SqlExpression FoldedAggregate { get; }
 
-    // The owning query's GROUP BY, which identifies it: visited along with the rest, so that it stays in step with the columns of
-    // the folded aggregate when a query is cloned with new table aliases.
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     The owning query's GROUP BY, which identifies it: visited along with the rest, so that it stays in step with the columns of
+    ///     the folded aggregate when a query is cloned with new table aliases.
+    /// </remarks>
     public IReadOnlyList<SqlExpression> GroupingKeys { get; }
 
-    // The LINQ aggregate call, for the translation failure reported when there's no fallback and the aggregate can't be folded.
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     The LINQ aggregate call, for the translation failure reported when there's no fallback and the aggregate can't be folded.
+    /// </remarks>
     public Expression AggregateCall { get; }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override Expression VisitChildren(ExpressionVisitor visitor)
     {
         var fallback = (SqlExpression?)visitor.Visit(Fallback);
@@ -62,10 +114,22 @@ internal sealed class GroupingAggregateFallbackExpression : SqlExpression
             : this;
     }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public override Expression Quote()
         => throw new UnreachableException(
             $"{nameof(GroupingAggregateFallbackExpression)} should have been removed by query translation postprocessing.");
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override void Print(ExpressionPrinter expressionPrinter)
     {
         expressionPrinter.Append("GROUPING_AGGREGATE_FALLBACK(");
@@ -79,6 +143,12 @@ internal sealed class GroupingAggregateFallbackExpression : SqlExpression
         expressionPrinter.Append(")");
     }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public override bool Equals(object? obj)
         => obj != null
             && (ReferenceEquals(this, obj)
@@ -91,6 +161,12 @@ internal sealed class GroupingAggregateFallbackExpression : SqlExpression
             && FoldedAggregate.Equals(groupingAggregateFallbackExpression.FoldedAggregate)
             && GroupingKeys.SequenceEqual(groupingAggregateFallbackExpression.GroupingKeys);
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public override int GetHashCode()
         => HashCode.Combine(base.GetHashCode(), Fallback, FoldedAggregate);
 }

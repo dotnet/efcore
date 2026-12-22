@@ -89,7 +89,13 @@ public class SqlBinaryExpression : SqlExpression
             ? new SqlBinaryExpression(OperatorType, left, right, Type, TypeMapping)
             : this;
 
-    internal static bool IsValidOperator(ExpressionType operatorType)
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static bool IsValidOperator(ExpressionType operatorType)
         => operatorType switch
         {
             ExpressionType.Add or ExpressionType.Subtract or ExpressionType.Multiply or ExpressionType.Divide or ExpressionType.Modulo
