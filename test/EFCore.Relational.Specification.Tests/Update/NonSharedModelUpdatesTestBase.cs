@@ -139,7 +139,7 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
         var entity = await context.Set<JsonEscapingEntity>().FromSqlRaw(
                 $"SELECT 1 AS {helper.DelimitIdentifier("Id")}, "
                 + $"{{0}} AS {helper.DelimitIdentifier("Document")}, {{1}} AS {helper.DelimitIdentifier("Tags")}",
-                """{"Text":"value","Character":"X","Strings":["nested", /* comment */],}""",
+                """{"Text": /* comment before scalar */ "value","Character":"X","Strings":["nested", /* comment */],}""",
                 """["root", /* comment */]""")
             .SingleAsync();
 
