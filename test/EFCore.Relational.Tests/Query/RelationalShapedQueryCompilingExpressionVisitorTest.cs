@@ -80,6 +80,66 @@ public class RelationalShapedQueryCompilingExpressionVisitorTest
     public void Native_collection_mapping_default_provider_value_is_empty_collection()
         => Assert.Empty(Assert.IsType<int[]>(NativeCollectionTypeMapping.Default.GetDefaultProviderValue()));
 
+    [Fact]
+    public void Optional_dependent_sharing_table_with_non_auto_loaded_required_property()
+    {
+        var connection = new FakeDbConnection(
+            "Database=Fake",
+            new FakeCommandExecutor(
+                executeReader: (_, _) => new FakeDbDataReader(
+                    ["Id", "Id", "Marker"],
+                    [
+                        [1, 1, "Present"],
+                        [2, 2, DBNull.Value]
+                    ])));
+
+        using var context = new OptionalDependentContext(
+            new DbContextOptionsBuilder<OptionalDependentContext>()
+                .UseFakeRelational(connection)
+                .Options);
+
+        var orders = context.Orders.Include(o => o.Billing).OrderBy(o => o.Id).ToList();
+
+        Assert.Equal(2, orders.Count);
+        Assert.NotNull(orders[0].Billing);
+        Assert.Equal("Present", orders[0].Billing!.Marker);
+        Assert.Null(orders[0].Billing!.Payload);
+        Assert.Null(orders[1].Billing);
+    }
+
+    private sealed class OptionalDependentContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<OrderWithOptionalDependent> Orders
+            => Set<OrderWithOptionalDependent>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<OrderWithOptionalDependent>(b =>
+            {
+                b.Property(o => o.Id).ValueGeneratedNever();
+                b.HasOne(o => o.Billing).WithOne().HasForeignKey<OptionalBilling>(x => x.Id);
+            });
+            modelBuilder.Entity<OptionalBilling>(b =>
+            {
+                b.ToTable("Orders");
+                b.Property(x => x.Payload).IsRequired().Metadata.IsAutoLoaded = false;
+            });
+        }
+    }
+
+    private sealed class OrderWithOptionalDependent
+    {
+        public int Id { get; set; }
+        public OptionalBilling? Billing { get; set; }
+    }
+
+    private sealed class OptionalBilling
+    {
+        public int Id { get; set; }
+        public string Marker { get; set; } = null!;
+        public string? Payload { get; set; }
+    }
+
     private static NativeCollectionContext CreateContext(string[] columnNames, object[] row)
     {
         var connection = new FakeDbConnection(
