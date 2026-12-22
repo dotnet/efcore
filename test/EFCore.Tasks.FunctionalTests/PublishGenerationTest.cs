@@ -21,7 +21,7 @@ public class PublishGenerationTest(ToolingTestAssemblyFixture fixture)
         Assert.Contains(
             project.GeneratedFiles(modelOnBuild ? "Build" : "Publish"),
             file => file.EndsWith("BlogContextModel.g.cs", StringComparison.Ordinal));
-        var application = await project.RunDotNetAsync([Path.Combine(project.PublishDirectory, "Startup.dll")]);
+        var application = await project.RunPublishedApplicationAsync();
         application.EnsureSuccess();
         Assert.Contains("MODEL:TestApp.BlogContextModel", application.StandardOutput);
         project.MarkSuccessful();
@@ -35,7 +35,7 @@ public class PublishGenerationTest(ToolingTestAssemblyFixture fixture)
         await project.RestoreAsync();
         (await project.PublishAsync()).EnsureSuccess();
         Assert.NotEmpty(project.GeneratedFiles("Publish"));
-        var application = await project.RunDotNetAsync([Path.Combine(project.PublishDirectory, "App.dll")]);
+        var application = await project.RunPublishedApplicationAsync();
         application.EnsureSuccess();
         Assert.Contains("MODEL:TestApp.BlogContextModel", application.StandardOutput);
         Assert.Contains("QUERY_COMPILATIONS:0", application.StandardOutput);

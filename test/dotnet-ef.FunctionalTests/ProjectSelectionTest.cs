@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Microsoft.EntityFrameworkCore.Tools;
 
 [Trait("Suite", "CLI")]
@@ -46,11 +48,12 @@ public class ProjectSelectionTest(ToolingTestAssemblyFixture fixture)
     {
         await using var project = fixture.CreateProject(
             nameof(Honors_configuration_and_runtime_selection), ToolingProjectLayout.SeparateData);
-        var runtime = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+        var runtime = RuntimeInformation.RuntimeIdentifier;
         foreach (var ownedProject in project.Projects)
         {
             project.SetProperty(ownedProject, "RuntimeIdentifier", runtime);
         }
+
         await project.RestoreAsync();
         using var data = CommandData.ReadJson(
             await project.EfAsync(["dbcontext", "info", "--json", "--runtime", runtime], configuration: "ToolingTest"));

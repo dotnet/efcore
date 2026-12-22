@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Microsoft.Data.Sqlite;
-
 namespace Microsoft.EntityFrameworkCore.Tools;
 
 [Trait("Suite", "CLI")]
@@ -39,7 +37,7 @@ public class MigrationsCommandTest(ToolingTestAssemblyFixture fixture)
             ["migrations", "script", "--no-build", "--output", script], project.MigrationsProject, startup)).EnsureSuccess();
         Assert.Contains("CREATE TABLE \"Blogs\"", File.ReadAllText(script));
         (await project.EfAsync(["database", "update", "--no-build"], project.MigrationsProject, startup)).EnsureSuccess();
-        Assert.Equal(1L, Scalar(project.DatabasePath, """SELECT COUNT(*) FROM "__EFMigrationsHistory";"""));
+        Assert.Equal(1L, project.ExecuteScalar("""SELECT COUNT(*) FROM "__EFMigrationsHistory";"""));
         var application = await project.RunApplicationAsync("migrate");
         application.EnsureSuccess();
         Assert.Contains("MIGRATED", application.StandardOutput);
@@ -48,16 +46,7 @@ public class MigrationsCommandTest(ToolingTestAssemblyFixture fixture)
             ["migrations", "remove", "--force", "--no-build"], project.MigrationsProject, startup)).EnsureSuccess();
         Assert.Empty(Directory.GetFiles(migrationDirectory, "*_Initial.cs"));
         Assert.Empty(Directory.GetFiles(migrationDirectory, "*ModelSnapshot.cs"));
-        Assert.Equal(0L, Scalar(project.DatabasePath, """SELECT COUNT(*) FROM "__EFMigrationsHistory";"""));
+        Assert.Equal(0L, project.ExecuteScalar("""SELECT COUNT(*) FROM "__EFMigrationsHistory";"""));
         project.MarkSuccessful();
-    }
-
-    private static object? Scalar(string database, string sql)
-    {
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString());
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        return command.ExecuteScalar();
     }
 }

@@ -10,9 +10,7 @@ public class IncrementalGenerationTest(ToolingTestAssemblyFixture fixture)
     public async Task Regenerates_changed_model_and_cleans_only_owned_files()
     {
         await using var project = await CreateExistingOutputProjectAsync(nameof(Regenerates_changed_model_and_cleans_only_owned_files));
-        project.WriteSource(
-            project.ContextProject, "Model.cs",
-            fixture.Source("Model.cs.template").Replace("{{MigrationsAssembly}}", "App").Replace("HasMaxLength(64)", "HasMaxLength(128)"));
+        project.WriteSource(project.ContextProject, "Model.cs", project.ModelSource().Replace("HasMaxLength(64)", "HasMaxLength(128)"));
         (await project.BuildAsync()).EnsureSuccess();
         var application = await project.RunApplicationAsync();
         application.EnsureSuccess();
@@ -49,10 +47,7 @@ public class IncrementalGenerationTest(ToolingTestAssemblyFixture fixture)
     {
         var project = fixture.CreateProject(name);
         project.EnableTasks("none", "none");
-        await project.RestoreAsync();
-        (await project.BuildAsync()).EnsureSuccess();
-        project.SetProperty(project.ContextProject, "EFScaffoldModelStage", "build");
-        (await project.BuildAsync()).EnsureSuccess();
+        await project.GenerateModelFromExistingOutputAsync();
         return project;
     }
 }

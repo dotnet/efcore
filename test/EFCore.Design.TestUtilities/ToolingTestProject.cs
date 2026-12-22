@@ -102,9 +102,7 @@ public sealed class ToolingTestProject : IAsyncDisposable
             AddProjectReference(StartupProject, ContextProject);
             AddProjectReference(StartupProject, MigrationsProject);
             AddProjectReference(StartupProject, QueryProject);
-            WriteSource(
-                ContextProject, "Model.cs",
-                fixture.Source("Model.cs.template").Replace("{{MigrationsAssembly}}", ProjectName(MigrationsProject)));
+            WriteSource(ContextProject, "Model.cs", ModelSource());
             WriteSource(QueryProject, "Queries.cs", fixture.Source("Queries.cs.template"));
 
             foreach (var project in _projects.Where(project => project != ContextProject))
@@ -126,11 +124,10 @@ public sealed class ToolingTestProject : IAsyncDisposable
             AddPackage(StartupProject, "Microsoft.Testing.Extensions.TrxReport", fixture.Property("TestingPlatformVersion"));
             SetProperty(StartupProject, "UseMicrosoftTestingPlatformRunner", "true");
             SetProperty(StartupProject, "IsTestProject", "true");
-            var document = XDocument.Load(StartupProject);
-            document.Root!.Add(
-                new XElement("PropertyGroup", new XAttribute("Condition", "'$(PublishAot)' == 'true'"),
-                    new XElement("DefineConstants", "$(DefineConstants);NATIVE_AOT")));
-            document.Save(StartupProject);
+            UpdateXml(
+                StartupProject, root => root.Add(
+                    new XElement("PropertyGroup", new XAttribute("Condition", "'$(PublishAot)' == 'true'"),
+                        new XElement("DefineConstants", "$(DefineConstants);NATIVE_AOT"))));
         }
 
         if (kind is ToolingProjectKind.Application or ToolingProjectKind.AotTests)
@@ -157,29 +154,36 @@ public sealed class ToolingTestProject : IAsyncDisposable
     {
         foreach (var project in new[] { ContextProject, QueryProject, StartupProject }.Distinct())
         {
-            var document = XDocument.Load(project);
-            var props = new XElement("Import",
-                new XAttribute("Project", Path.Combine(_fixture.AssetsDirectory, "buildTransitive", "Microsoft.EntityFrameworkCore.Tasks.props")));
-            var targets = new XElement("Import",
-                new XAttribute("Project", Path.Combine(_fixture.AssetsDirectory, "buildTransitive", "Microsoft.EntityFrameworkCore.Tasks.targets")));
-            document.Root!.Elements("Import").Last().AddBeforeSelf(props);
-            document.Root.Add(targets);
-            document.Save(project);
+            UpdateXml(
+                project, root =>
+                {
+                    root.Elements("Import").Last().AddBeforeSelf(TasksImport("props"));
+                    root.Add(TasksImport("targets"));
+                });
             SetProperty(project, "EFScaffoldModelStage", project == ContextProject ? modelStage : "none");
             SetProperty(project, "EFPrecompileQueriesStage", project == QueryProject ? queryStage : "none");
         }
     }
 
     public void SetProperty(string project, string name, string value)
-    {
-        var document = XDocument.Load(project);
-        var properties = document.Root!.Element("PropertyGroup")!;
-        properties.SetElementValue(name, value);
-        document.Save(project);
-    }
+        => UpdateXml(project, root => root.Element("PropertyGroup")!.SetElementValue(name, value));
 
     public void WriteSource(string project, string name, string source)
         => File.WriteAllText(Path.Combine(Path.GetDirectoryName(project)!, name), source);
+
+    public string ModelSource()
+        => _fixture.Source("Model.cs.template").Replace("{{MigrationsAssembly}}", ProjectName(MigrationsProject));
+
+    public string OutputPath(string fileName)
+        => Path.Combine(Path.GetDirectoryName(StartupProject)!, "bin", _fixture.Configuration, _fixture.TargetFramework, fileName);
+
+    public object? ExecuteScalar(string sql)
+    {
+        using var connection = OpenDatabase();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar();
+    }
 
     public void ConfigureDeployment(bool native)
     {
@@ -205,6 +209,14 @@ public sealed class ToolingTestProject : IAsyncDisposable
     public Task<ToolingProcessResult> PublishAsync(IEnumerable<string>? arguments = null)
         => RunBuildCommandAsync("publish", StartupProject, ["--output", PublishDirectory, .. arguments ?? []]);
 
+    public async Task GenerateModelFromExistingOutputAsync()
+    {
+        await RestoreAsync().ConfigureAwait(false);
+        (await BuildAsync().ConfigureAwait(false)).EnsureSuccess();
+        SetProperty(ContextProject, "EFScaffoldModelStage", "build");
+        (await BuildAsync().ConfigureAwait(false)).EnsureSuccess();
+    }
+
     public async Task CleanAsync()
     {
         foreach (var project in _projects.AsEnumerable().Reverse())
@@ -216,9 +228,10 @@ public sealed class ToolingTestProject : IAsyncDisposable
     }
 
     public Task<ToolingProcessResult> RunApplicationAsync(params string[] arguments)
-        => RunDotNetAsync(
-            [Path.Combine(Path.GetDirectoryName(StartupProject)!, "bin", _fixture.Configuration, _fixture.TargetFramework,
-                ProjectName(StartupProject) + ".dll"), .. arguments]);
+        => RunDotNetAsync([OutputPath(ProjectName(StartupProject) + ".dll"), .. arguments]);
+
+    public Task<ToolingProcessResult> RunPublishedApplicationAsync()
+        => RunDotNetAsync([Path.Combine(PublishDirectory, ProjectName(StartupProject) + ".dll")]);
 
     public Task<int> RunPublishedTestsAsync()
         => RunPublishedTestsAsync(PublishDirectory, ChildResultsDirectory);
@@ -369,17 +382,15 @@ public sealed class ToolingTestProject : IAsyncDisposable
     }
 
     private void AddProductReference(string project, string path)
-    {
-        var document = XDocument.Load(project);
-        document.Root!.Add(
-            new XElement("ItemGroup",
-                new XElement("ProjectReference",
-                    new XAttribute("Include", path),
-                    new XAttribute("Targets", "GetTargetPath"),
-                    new XAttribute("AdditionalProperties",
-                        "Configuration=" + _fixture.Configuration + ";RuntimeIdentifier=;SelfContained=false;PublishAot=false;PublishTrimmed=false"))));
-        document.Save(project);
-    }
+        => UpdateXml(
+            project, root => root.Add(
+                new XElement("ItemGroup",
+                    new XElement("ProjectReference",
+                        new XAttribute("Include", path),
+                        new XAttribute("Targets", "GetTargetPath"),
+                        new XAttribute("AdditionalProperties",
+                            "Configuration=" + _fixture.Configuration
+                            + ";RuntimeIdentifier=;SelfContained=false;PublishAot=false;PublishTrimmed=false")))));
 
     private static void AddProjectReference(string project, string reference)
     {
@@ -388,42 +399,54 @@ public sealed class ToolingTestProject : IAsyncDisposable
             return;
         }
 
-        var document = XDocument.Load(project);
         var path = Path.GetRelativePath(Path.GetDirectoryName(project)!, reference);
-        if (!document.Descendants("ProjectReference").Any(element => (string?)element.Attribute("Include") == path))
-        {
-            document.Root!.Add(new XElement("ItemGroup", new XElement("ProjectReference", new XAttribute("Include", path))));
-            document.Save(project);
-        }
+        UpdateXml(
+            project, root =>
+            {
+                if (!root.Descendants("ProjectReference").Any(element => (string?)element.Attribute("Include") == path))
+                {
+                    root.Add(new XElement("ItemGroup", new XElement("ProjectReference", new XAttribute("Include", path))));
+                }
+            });
     }
 
     private static void AddPackage(string project, string name, string version)
-    {
-        var document = XDocument.Load(project);
-        document.Root!.Add(new XElement("ItemGroup",
-            new XElement("PackageReference", new XAttribute("Include", name), new XAttribute("Version", version))));
-        document.Save(project);
-    }
+        => UpdateXml(
+            project, root => root.Add(
+                new XElement("ItemGroup",
+                    new XElement("PackageReference", new XAttribute("Include", name), new XAttribute("Version", version)))));
 
     private void ConfigureXunitFeed()
-    {
-        var path = Path.Combine(DirectoryPath, "NuGet.config");
-        var document = XDocument.Load(path);
-        var sources = document.Root!.Element("packageSources")!;
-        var mapping = document.Root.Element("packageSourceMapping");
-        if (mapping == null)
-        {
-            mapping = new XElement("packageSourceMapping",
-                sources.Elements("add").Select(source =>
-                    new XElement("packageSource", new XAttribute("key", source.Attribute("key")!.Value),
-                        new XElement("package", new XAttribute("pattern", "*")))));
-            document.Root.Add(mapping);
-        }
+        => UpdateXml(
+            Path.Combine(DirectoryPath, "NuGet.config"), root =>
+            {
+                var sources = root.Element("packageSources")!;
+                var mapping = root.Element("packageSourceMapping");
+                if (mapping == null)
+                {
+                    mapping = new XElement("packageSourceMapping",
+                        sources.Elements("add").Select(source =>
+                            new XElement("packageSource", new XAttribute("key", source.Attribute("key")!.Value),
+                                new XElement("package", new XAttribute("pattern", "*")))));
+                    root.Add(mapping);
+                }
 
-        sources.Add(new XElement("add",
-            new XAttribute("key", "tooling-xunit"), new XAttribute("value", "https://api.nuget.org/v3/index.json")));
-        mapping.Add(new XElement("packageSource", new XAttribute("key", "tooling-xunit"),
-            new XElement("package", new XAttribute("pattern", "xunit.*"))));
+                sources.Add(new XElement("add",
+                    new XAttribute("key", "tooling-xunit"), new XAttribute("value", "https://api.nuget.org/v3/index.json")));
+                mapping.Add(new XElement("packageSource", new XAttribute("key", "tooling-xunit"),
+                    new XElement("package", new XAttribute("pattern", "xunit.*"))));
+            });
+
+    private XElement TasksImport(string extension)
+        => new("Import",
+            new XAttribute(
+                "Project",
+                Path.Combine(_fixture.AssetsDirectory, "buildTransitive", "Microsoft.EntityFrameworkCore.Tasks." + extension)));
+
+    private static void UpdateXml(string path, Action<XElement> update)
+    {
+        var document = XDocument.Load(path);
+        update(document.Root!);
         document.Save(path);
     }
 
@@ -434,10 +457,17 @@ public sealed class ToolingTestProject : IAsyncDisposable
                 .. arguments ?? []],
             TimeSpan.FromMinutes(10));
 
+    private SqliteConnection OpenDatabase()
+    {
+        var connection = new SqliteConnection(
+            new SqliteConnectionStringBuilder { DataSource = DatabasePath, Pooling = false }.ToString());
+        connection.Open();
+        return connection;
+    }
+
     private void CreateDatabase()
     {
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = DatabasePath, Pooling = false }.ToString());
-        connection.Open();
+        using var connection = OpenDatabase();
         using var command = connection.CreateCommand();
         command.CommandText = """
             CREATE TABLE Blogs (Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, Name TEXT NOT NULL);

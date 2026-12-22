@@ -57,10 +57,7 @@ public class BuildGenerationTest(ToolingTestAssemblyFixture fixture)
     {
         await using var project = fixture.CreateProject(nameof(Generates_compiled_model_from_existing_output));
         project.EnableTasks("none", "none");
-        await project.RestoreAsync();
-        (await project.BuildAsync()).EnsureSuccess();
-        project.SetProperty(project.ContextProject, "EFScaffoldModelStage", "build");
-        (await project.BuildAsync()).EnsureSuccess();
+        await project.GenerateModelFromExistingOutputAsync();
         Assert.NotEmpty(project.GeneratedFiles("Build"));
         var application = await project.RunApplicationAsync();
         application.EnsureSuccess();

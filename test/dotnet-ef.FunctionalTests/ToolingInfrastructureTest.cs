@@ -35,9 +35,7 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
         await project.RestoreAsync();
         (await project.BuildAsync()).EnsureSuccess();
         using var runtimeConfig = JsonDocument.Parse(
-            File.ReadAllText(Path.Combine(
-                Path.GetDirectoryName(project.StartupProject)!, "bin", fixture.Configuration, fixture.TargetFramework,
-                Path.GetFileNameWithoutExtension(project.StartupProject) + ".runtimeconfig.json")));
+            File.ReadAllText(project.OutputPath(Path.GetFileNameWithoutExtension(project.StartupProject) + ".runtimeconfig.json")));
         Assert.Equal(fixture.TargetFramework, runtimeConfig.RootElement.GetProperty("runtimeOptions").GetProperty("tfm").GetString());
         var result = await project.RunApplicationAsync();
         result.EnsureSuccess();
@@ -96,7 +94,7 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
         (await project.BuildAsync()).EnsureSuccess();
         await Assert.ThrowsAsync<TimeoutException>(
             () => project.RunDotNetAsync(
-                [ProbeAssembly(project), "tree"], TimeSpan.FromSeconds(5)));
+                [project.OutputPath("Probe.dll"), "tree"], TimeSpan.FromSeconds(5)));
         var output = File.ReadAllText(Directory.GetFiles(project.LogDirectory, "*.stdout.log").Order().Last());
         foreach (var prefix in new[] { "parent:", "child:" })
         {
@@ -116,7 +114,7 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
         (await project.BuildAsync()).EnsureSuccess();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(1));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => project.RunDotNetAsync([ProbeAssembly(project), "wait"], cancellationToken: cancellation.Token));
+            () => project.RunDotNetAsync([project.OutputPath("Probe.dll"), "wait"], cancellationToken: cancellation.Token));
         project.MarkSuccessful();
     }
 
@@ -131,10 +129,6 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
         Assert.False(Directory.Exists(project.DirectoryPath));
         Assert.True(File.Exists(result.LogPath + ".stdout.log"));
     }
-
-    private string ProbeAssembly(ToolingTestProject project)
-        => Path.Combine(
-            Path.GetDirectoryName(project.StartupProject)!, "bin", fixture.Configuration, fixture.TargetFramework, "Probe.dll");
 
     private static bool HasExited(int processId)
     {

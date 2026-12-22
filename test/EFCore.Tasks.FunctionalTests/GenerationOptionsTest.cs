@@ -37,14 +37,10 @@ public class GenerationOptionsTest(ToolingTestAssemblyFixture fixture)
         project.SetProperty(project.ContextProject, "Nullable", nullable ? "enable" : "disable");
         project.WriteSource(
             project.ContextProject, "OtherModel.cs",
-            fixture.Source("Model.cs.template")
-                .Replace("{{MigrationsAssembly}}", "App")
+            project.ModelSource()
                 .Replace("Blog", "OtherBlog")
                 .Replace("QueryProbe", "OtherQueryProbe"));
-        await project.RestoreAsync();
-        (await project.BuildAsync()).EnsureSuccess();
-        project.SetProperty(project.ContextProject, "EFScaffoldModelStage", "build");
-        (await project.BuildAsync()).EnsureSuccess();
+        await project.GenerateModelFromExistingOutputAsync();
         var files = project.GeneratedFiles("Build").ToList();
         Assert.NotEmpty(files);
         Assert.All(files, file => Assert.StartsWith(output, file));

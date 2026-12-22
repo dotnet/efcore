@@ -63,6 +63,7 @@ public static class ToolingProcess
             }
             catch (InvalidOperationException) when (process.HasExited)
             {
+                // The process exited between checking HasExited and killing it.
             }
 
             await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
