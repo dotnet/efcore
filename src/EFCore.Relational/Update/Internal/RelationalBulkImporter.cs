@@ -68,6 +68,7 @@ public class RelationalBulkImporter : IBulkImporter
             return;
         }
 
+        _logger.BulkImportFallback(entityType.DisplayName());
         ExecuteBatchInsert(entityType, entities, options);
     }
 
@@ -89,6 +90,7 @@ public class RelationalBulkImporter : IBulkImporter
             return;
         }
 
+        _logger.BulkImportFallback(entityType.DisplayName());
         await ExecuteBatchInsertAsync(entityType, AsAsyncEnumerable(entities), options, cancellationToken).ConfigureAwait(false);
     }
 
@@ -110,6 +112,7 @@ public class RelationalBulkImporter : IBulkImporter
             return;
         }
 
+        _logger.BulkImportFallback(entityType.DisplayName());
         await ExecuteBatchInsertAsync(entityType, entities, options, cancellationToken).ConfigureAwait(false);
     }
 

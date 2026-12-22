@@ -125,6 +125,7 @@ public class SqlServerBulkImportTest : IAsyncLifetime
         await context.Products.ImportFromAsync(products);
 
         Assert.Contains(loggerFactory.SqlStatements, s => s.Contains("INSERT INTO", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(loggerFactory.Log, l => l.Id == RelationalEventId.BulkImportFallback);
 
         var count = await context.Products.CountAsync(p => p.Name.StartsWith("FallbackProduct "));
         Assert.Equal(10, count);

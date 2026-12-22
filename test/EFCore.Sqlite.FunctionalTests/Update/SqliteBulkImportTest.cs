@@ -101,6 +101,24 @@ public class SqliteBulkImportTest : IDisposable
             .BuildServiceProvider(validateScopes: true);
 
     [Fact]
+    public async Task BulkImport_fallback_logs_diagnostic_event()
+    {
+        var loggerFactory = new TestSqlLoggerFactory();
+        var sp = new ServiceCollection()
+            .AddEntityFrameworkSqlite()
+            .AddSingleton<ILoggerFactory>(loggerFactory)
+            .BuildServiceProvider(validateScopes: true);
+
+        await using var context = new BulkImportContext(sp, _connection);
+        await context.Database.EnsureCreatedAsync();
+
+        loggerFactory.Clear();
+        await context.Items.ImportFromAsync([new Item { Name = "Fallback", Status = ItemStatus.Draft }]);
+
+        Assert.Contains(loggerFactory.Log, l => l.Id == RelationalEventId.BulkImportFallback);
+    }
+
+    [Fact]
     public async Task Can_bulk_import_entities_via_relational_fallback()
     {
         var sp = CreateServiceProvider();

@@ -30,16 +30,6 @@ public record BulkImportOptions
     public bool KeepIdentity { get; init; }
 
     /// <summary>
-    ///     Whether to obtain a table lock for the duration of the bulk copy operation.
-    /// </summary>
-    public bool TableLock { get; init; }
-
-    /// <summary>
-    ///     Whether insert triggers should be executed for the imported entities.
-    /// </summary>
-    public bool FireTriggers { get; init; }
-
-    /// <summary>
     ///     An optional destination table name override (e.g., when importing into a staging or temporary table).
     /// </summary>
     public string? DestinationTableName { get; init; }

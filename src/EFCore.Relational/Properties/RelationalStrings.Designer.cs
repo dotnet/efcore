@@ -2691,6 +2691,31 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
         }
 
         /// <summary>
+        ///     Bulk import for entity type '{entityType}' is falling back to batched INSERT statements.
+        /// </summary>
+        public static EventDefinition<string> LogBulkImportFallback(IDiagnosticsLogger logger)
+        {
+            var definition = ((RelationalLoggingDefinitions)logger.Definitions).LogBulkImportFallback;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((RelationalLoggingDefinitions)logger.Definitions).LogBulkImportFallback,
+                    logger,
+                    static logger => new EventDefinition<string>(
+                        logger.Options,
+                        RelationalEventId.BulkImportFallback,
+                        LogLevel.Debug,
+                        "RelationalEventId.BulkImportFallback",
+                        level => LoggerMessage.Define<string>(
+                            level,
+                            RelationalEventId.BulkImportFallback,
+                            _resourceManager.GetString("LogBulkImportFallback")!)));
+            }
+
+            return (EventDefinition<string>)definition;
+        }
+
+        /// <summary>
         ///     An error occurred while rolling back the transaction to a savepoint, after an exception occurred during `SaveChanges`.
         /// </summary>
         public static EventDefinition LogBatchExecutorFailedToRollbackToSavepoint(IDiagnosticsLogger logger)

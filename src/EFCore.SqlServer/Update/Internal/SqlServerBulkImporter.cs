@@ -129,13 +129,16 @@ public class SqlServerBulkImporter : RelationalBulkImporter
         {
             bulkOptions |= SqlBulkCopyOptions.KeepIdentity;
         }
-        if (options?.TableLock == true)
+        if (options is SqlServerBulkImportOptions sqlServerOptions)
         {
-            bulkOptions |= SqlBulkCopyOptions.TableLock;
-        }
-        if (options?.FireTriggers == true)
-        {
-            bulkOptions |= SqlBulkCopyOptions.FireTriggers;
+            if (sqlServerOptions.TableLock)
+            {
+                bulkOptions |= SqlBulkCopyOptions.TableLock;
+            }
+            if (sqlServerOptions.FireTriggers)
+            {
+                bulkOptions |= SqlBulkCopyOptions.FireTriggers;
+            }
         }
 
         var bulkCopy = new SqlBulkCopy(sqlConnection, bulkOptions, transaction)
