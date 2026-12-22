@@ -719,11 +719,17 @@ public sealed partial class SelectExpression
                     // In the end SQL, as this is a simple set operation, all select expressions get elided - but this still isn't ideal.
                     var unionExpression = new UnionExpression(tpcTablesExpression.Alias, source1, source2, distinct: false);
                     var projections = new List<ProjectionExpression>();
-                    foreach (var projection in result.Projection)
+                    for (var k = 0; k < result.Projection.Count; k++)
                     {
+                        var projection = result.Projection[k];
+                        var column = CreateColumnExpression(projection, tpcTablesExpression.Alias);
+                        if (IsNullableProjection(source2.Projection[k]))
+                        {
+                            column = column.MakeNullable();
+                        }
+
                         projections.Add(
-                            new ProjectionExpression(
-                                CreateColumnExpression(projection, tpcTablesExpression.Alias), projection.Alias));
+                            new ProjectionExpression(column, projection.Alias));
                     }
 
                     result = CreateImmutable(alias: null!, tables: [unionExpression], projections, sqlAliasManager);
