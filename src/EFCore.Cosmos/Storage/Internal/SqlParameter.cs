@@ -4,7 +4,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
 
@@ -50,7 +49,7 @@ public abstract class SqlParameter(string name)
 ///     any release. You should only use it directly in your code with extreme caution and knowing that
 ///     doing so can result in application failures when updating to a new Entity Framework Core release.
 /// </summary>
-public class SqlValueParameter(string name, object? value, JsonWriterOptions? writerOptions = null) : SqlParameter(name)
+public class SqlValueParameter(string name, object? value, JsonWriterOptions writerOptions) : SqlParameter(name)
 {
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -78,9 +77,7 @@ public class SqlValueParameter(string name, object? value, JsonWriterOptions? wr
     public override string ToJsonString()
     {
         using var stream = new MemoryStream();
-#pragma warning disable EF1001 // Internal EF Core API usage.
-        using (var writer = new Utf8JsonWriter(stream, writerOptions ?? JsonValueReaderWriter.DefaultWriterOptions))
-#pragma warning restore EF1001
+        using (var writer = new Utf8JsonWriter(stream, writerOptions))
         {
             JsonSerializer.Serialize(writer, Value);
         }

@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 namespace Microsoft.EntityFrameworkCore.Storage;
@@ -45,6 +45,20 @@ public class RelationalSqlGenerationHelperTest
     public void DelimitJsonPathElement_escapes_property_names(string name, string expected)
         => Assert.Equal(expected, CreateSqlGenerationHelper().DelimitJsonPathElement(name));
 
+    [Theory]
+    [InlineData("\u540D\u79F0", "\"\u540D\u79F0\"")]
+    [InlineData("a'b", "\"a'b\"")]
+    [InlineData("a\"b", "\"a\\\"b\"")]
+    [InlineData("a\\b", "\"a\\\\b\"")]
+    public void DelimitJsonPathElement_to_StringBuilder_appends_property_names(string name, string expected)
+    {
+        var builder = new StringBuilder("prefix");
+
+        CreateSqlGenerationHelper().DelimitJsonPathElement(builder, name);
+
+        Assert.Equal("prefix" + expected, builder.ToString());
+    }
+
     [Fact]
     public void GenerateJsonPath_delimits_property_names_and_escapes_SQL_literals()
         => Assert.Equal(
@@ -54,6 +68,18 @@ public class RelationalSqlGenerationHelperTest
                     [new("a"), StructuredJsonPathSegment.Array, new("a'b"), new("名")],
                     [2])));
 
+    [Fact]
+    public void GenerateJsonPath_to_StringBuilder_appends_SQL_literal()
+    {
+        var builder = new StringBuilder("prefix");
+
+        CreateSqlGenerationHelper().GenerateJsonPath(
+            builder,
+            new StructuredJsonPath([new("a'b")], []));
+
+        Assert.Equal("prefix'$.\"a''b\"'", builder.ToString());
+    }
+
     private ISqlGenerationHelper CreateSqlGenerationHelper()
-        => new RelationalSqlGenerationHelper(new RelationalSqlGenerationHelperDependencies());
+        => new RelationalSqlGenerationHelper(new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions()));
 }

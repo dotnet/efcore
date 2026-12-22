@@ -146,7 +146,7 @@ public class SqlServerConnectionTest
             new RelationalTransactionFactory(
                 new RelationalTransactionFactoryDependencies(
                     new RelationalSqlGenerationHelper(
-                        new RelationalSqlGenerationHelperDependencies()))),
+                        new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions())))),
             new CurrentDbContext(new FakeDbContext()),
             new RelationalCommandBuilderFactory(
                 new RelationalCommandBuilderDependencies(

@@ -22,15 +22,11 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
     protected override string NonSharedStoreName
         => "NonSharedModelUpdatesTestBase";
 
-    [Theory, InlineData(false, false), InlineData(true, false), InlineData(false, true)]
-    public virtual async Task Json_serialization_uses_configured_options_consistently(bool escapeCharacters, bool indented)
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual async Task Json_serialization_uses_configured_options_consistently(bool escapeCharacters)
     {
         const string jsonPropertyName = "\u540D'\"\u79F0\\";
-        var writerOptions = new JsonWriterOptions
-        {
-            Encoder = escapeCharacters ? JavaScriptEncoder.Default : JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            Indented = indented
-        };
+        var encoder = escapeCharacters ? JavaScriptEncoder.Default : JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
         var contextFactory = await InitializeNonSharedTest<DbContext>(
             onModelCreating: b => b.Entity<JsonEscapingEntity>(e =>
             {
@@ -49,9 +45,9 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
             }),
             onConfiguring: b =>
             {
-                if (escapeCharacters || indented)
+                if (escapeCharacters)
                 {
-                    b.UseJsonWriterOptions(writerOptions);
+                    b.UseJsonWriterOptions(new JsonWriterOptions { Encoder = encoder });
                 }
             });
 
@@ -107,13 +103,18 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
             Assert.Equal(text, document.RootElement.GetProperty(jsonPropertyName).GetString());
             Assert.Equal("\u540D", document.RootElement.GetProperty("Character").GetString());
             Assert.Equal("\u503C", document.RootElement.GetProperty("Strings")[0].GetString());
-            if (verifySerialization)
+            // Native JSON storage need not preserve the original JSON text.
+            if (verifySerialization
+                && !string.Equals(
+                    context.Model.GetRelationalModel().FindTable("JsonEscaping", schema: null)!.FindColumn("Document")!.StoreType,
+                    "json",
+                    StringComparison.OrdinalIgnoreCase))
             {
-                var encodedName = JsonEncodedText.Encode(jsonPropertyName, writerOptions.Encoder).Value;
-                var encodedText = JsonEncodedText.Encode(text, writerOptions.Encoder).Value;
+                var encodedName = JsonEncodedText.Encode(jsonPropertyName, encoder).Value;
+                var encodedText = JsonEncodedText.Encode(text, encoder).Value;
                 Assert.Contains($"\"{encodedName}\":", json);
                 Assert.Contains($"\"{encodedText}\"", json);
-                Assert.Equal(indented, json.Contains('\n'));
+                Assert.DoesNotContain('\n', json);
             }
 
             Assert.Equal(text, await context.Set<JsonEscapingEntity>().Select(e => e.Value.Text).SingleAsync());

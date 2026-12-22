@@ -417,21 +417,6 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                     // both sides. Otherwise, we flow down to the column-by-column flow.
                     if (TryProcessJson(left, out var leftScalar) && TryProcessJson(right, out var rightScalar))
                     {
-                        // Extracted JSON fragments and standalone JSON values need not have the same indentation.
-                        if ((IsNestedJsonFragment(leftScalar) || IsNestedJsonFragment(rightScalar))
-                            && leftScalar is not SqlConstantExpression { Value: null }
-                            && rightScalar is not SqlConstantExpression { Value: null }
-                            && _queryCompilationContext.ContextOptions.FindExtension<CoreOptionsExtension>()?.JsonWriterOptions.Indented == true)
-                        {
-                            throw new InvalidOperationException(RelationalStrings.JsonNestedStructuralComparisonWithIndentation);
-                        }
-
-                        static bool IsNestedJsonFragment(SqlExpression expression)
-                            => expression is JsonScalarExpression { } jsonScalar
-                                && (jsonScalar.Path.Count > 0
-                                    || jsonScalar.Json is ColumnExpression jsonColumn
-                                    && jsonColumn.Column?.Name != jsonColumn.Name);
-
                         var comparison = _sqlExpressionFactory.MakeBinary(nodeType, leftScalar, rightScalar, boolTypeMapping)!;
 
                         // A single JSON-mapped complex type requires only a single comparison for the JSON value/column on each side;

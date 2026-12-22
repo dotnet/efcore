@@ -496,31 +496,6 @@ WHERE EXISTS (
         }
     }
 
-    [Fact]
-    public async Task Contains_with_nested_and_composed_operators_with_indentation_throws()
-    {
-        var contextFactory = await InitializeNonSharedTest<DbContext>(
-            onModelCreating: mb => mb.Entity<RootEntity>(b =>
-            {
-                b.Ignore(e => e.RootReferencingEntity);
-                b.ComplexProperty(e => e.RequiredAssociate, rb => rb.ToJson());
-                b.ComplexProperty(e => e.OptionalAssociate, rb => rb.ToJson());
-                b.ComplexCollection(e => e.AssociateCollection, rb => rb.ToJson());
-            }),
-            onConfiguring: b => b.UseSqlServerCompatibilityLevel(160)
-                .UseJsonWriterOptions(new JsonWriterOptions { Indented = true }));
-        await using var context = contextFactory.CreateDbContext();
-
-        var collection = Fixture.Data.RootEntities.Single(e => e.Name == "Root3_With_different_values").AssociateCollection;
-
-        Assert.Equal(
-            RelationalStrings.JsonNestedStructuralComparisonWithIndentation,
-            Assert.Throws<InvalidOperationException>(
-                () => context.Set<RootEntity>()
-                    .Where(e => e.AssociateCollection.Where(r => r.Id > collection[0].Id).Contains(collection[1]))
-                    .ToQueryString()).Message);
-    }
-
     #endregion Contains
 
     #region Value types

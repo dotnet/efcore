@@ -198,10 +198,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                             return false;
                         }
 
-                        var currentData = _enumerator.Current;
 #pragma warning disable EF1001 // Internal EF Core API usage.
                         _data = ShaperProcessingExpressionVisitor.ExtractDocuments(
-                            currentData, JsonValueReaderWriter.GetReaderOptions(_cosmosQueryContext.Context));
+                            _enumerator.Current,  JsonValueReaderWriter.GetReaderOptions(_cosmosQueryContext.Context));
 #pragma warning restore EF1001
                     }
 

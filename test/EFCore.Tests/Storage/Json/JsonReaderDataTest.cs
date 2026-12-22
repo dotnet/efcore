@@ -34,7 +34,7 @@ public class JsonReaderDataTest
     public void BytesConsumed_is_updated_when_state_is_captured_for_buffer()
     {
         var json = Encoding.UTF8.GetBytes("""{"Id":77,"Name":"A"}""");
-        var data = new JsonReaderData(json);
+        var data = new JsonReaderData(json, default);
         var manager = new Utf8JsonReaderManager(data, queryLogger: null);
 
         manager.MoveNext();
@@ -84,7 +84,7 @@ public class JsonReaderDataTest
     [Fact]
     public void CaptureState_resets_reader_to_captured_position()
     {
-        var data = new JsonReaderData("""{"Collection":[],"Value":1}"""u8.ToArray());
+        var data = new JsonReaderData("""{"Collection":[],"Value":1}"""u8.ToArray(), default);
         var manager = new Utf8JsonReaderManager(data, queryLogger: null);
 
         Assert.Equal(JsonTokenType.StartObject, manager.MoveNext());

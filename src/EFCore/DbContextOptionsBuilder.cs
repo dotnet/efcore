@@ -112,9 +112,6 @@ public class DbContextOptionsBuilder : IDbContextOptionsBuilderInfrastructure
     ///         SQL Server JSON paths encode property names using this encoder. If stored property names use different escaping,
     ///         configure the encoder that was used to write them.
     ///     </para>
-    ///     <para>
-    ///         Relational queries cannot compare nested JSON objects or collections when <see cref="JsonWriterOptions.Indented" /> is enabled.
-    ///     </para>
     /// </remarks>
     /// <param name="options">The JSON writer options.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>

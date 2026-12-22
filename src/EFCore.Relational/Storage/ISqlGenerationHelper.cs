@@ -126,20 +126,32 @@ public interface ISqlGenerationHelper
     public string DelimitJsonPathElement(string pathElement);
 
     /// <summary>
+    ///     Writes the delimited SQL representation of an element in a JSON path to the given
+    ///     <see cref="StringBuilder" />.
+    /// </summary>
+    /// <param name="builder">The <see cref="StringBuilder" /> to write the delimited element to.</param>
+    /// <param name="pathElement">The JSON path element to delimit.</param>
+    public void DelimitJsonPathElement(StringBuilder builder, string pathElement);
+
+    /// <summary>
     ///     Generates a SQL string literal for the given JSON path.
     /// </summary>
     /// <param name="path">The JSON path.</param>
     /// <returns>The generated SQL string literal.</returns>
     string GenerateJsonPath(StructuredJsonPath path)
     {
-        var builder = new StringBuilder("'");
-        path.AppendTo(
-            builder,
-            wildcardForNullIndex: null,
-            propertyNameFormatter: name => DelimitJsonPathElement(name).Replace("'", "''"));
-
-        return builder.Append('\'').ToString();
+        var builder = new StringBuilder();
+        GenerateJsonPath(builder, path);
+        return builder.ToString();
     }
+
+    /// <summary>
+    ///     Generates a SQL string literal for the given JSON path and appends it to the given
+    ///     <see cref="StringBuilder" />.
+    /// </summary>
+    /// <param name="builder">The <see cref="StringBuilder" /> to append the SQL string literal to.</param>
+    /// <param name="path">The JSON path.</param>
+    public void GenerateJsonPath(StringBuilder builder, StructuredJsonPath path);
 
     /// <summary>
     ///     Generates a SQL comment.

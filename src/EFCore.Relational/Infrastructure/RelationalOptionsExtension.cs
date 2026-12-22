@@ -471,6 +471,10 @@ public abstract class RelationalOptionsExtension : IDbContextOptionsExtension
     /// <param name="options">The options being validated.</param>
     public virtual void Validate(IDbContextOptions options)
     {
+        if (options.FindExtension<CoreOptionsExtension>()?.JsonWriterOptions.Indented == true)
+        {
+            throw new InvalidOperationException(RelationalStrings.JsonWriterIndentationNotSupported);
+        }
     }
 
     /// <summary>

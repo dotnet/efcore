@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
@@ -3834,7 +3834,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         DbContext? context = null)
     {
         var buffer = Encoding.UTF8.GetBytes(value);
-        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(buffer), null);
+        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(buffer, default), null);
         readerManager.MoveNext();
         readerManager.MoveNext();
         readerManager.MoveNext();

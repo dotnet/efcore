@@ -745,9 +745,6 @@
   <data name="JsonExecuteUpdateNotSupportedWithOwnedEntities" xml:space="preserve">
     <value>ExecuteUpdate over JSON columns is not supported when the column is mapped as an owned entity. Map the column as a complex type instead.</value>
   </data>
-  <data name="JsonNestedStructuralComparisonWithIndentation" xml:space="preserve">
-    <value>Comparing nested JSON objects or collections is not supported when JSON writer indentation is enabled. Compare individual scalar properties instead, or disable indentation.</value>
-  </data>
   <data name="JsonNodeMustBeHandledByProviderSpecificVisitor" xml:space="preserve">
     <value>This node should be handled by provider-specific SQL generator.</value>
   </data>
@@ -795,6 +792,9 @@
   </data>
   <data name="JsonValueReadWriterMissingOnTypeMapping" xml:space="preserve">
     <value>Type mapping type '{typeMapping}', which is being used on property '{property}' on entity type '{entityType}' in a JSON document, has not defined a JsonValueReaderWriter.</value>
+  </data>
+  <data name="JsonWriterIndentationNotSupported" xml:space="preserve">
+    <value>Relational providers do not support JSON writer indentation. Set JsonWriterOptions.Indented to false.</value>
   </data>
   <data name="KeylessMappingStrategy" xml:space="preserve">
     <value>The mapping strategy '{mappingStrategy}' used for '{entityType}' is not supported for keyless entity types.  See https://go.microsoft.com/fwlink/?linkid=2130430 for more information.</value>

@@ -379,11 +379,11 @@ public class CosmosTypeMappingSourceTest
         Assert.Equal(
             "[1,2,3]",
             System.Text.Encoding.UTF8.GetString(
-                Assert.IsType<SqlRawJsonParameter>(mapping.CreateParameter("p", new float[] { 1, 2, 3 })).ValueJson.Span));
+                Assert.IsType<SqlRawJsonParameter>(mapping.CreateParameter("p", new float[] { 1, 2, 3 }, context: null)).ValueJson.Span));
         Assert.Equal(
             "[1,2,3]",
             System.Text.Encoding.UTF8.GetString(
-                Assert.IsType<SqlRawJsonParameter>(mapping.CreateParameter("p", new ReadOnlyMemory<float>([1, 2, 3]))).ValueJson.Span));
+                Assert.IsType<SqlRawJsonParameter>(mapping.CreateParameter("p", new ReadOnlyMemory<float>([1, 2, 3]), context: null)).ValueJson.Span));
     }
 
     [Fact]
@@ -414,7 +414,7 @@ public class CosmosTypeMappingSourceTest
         Assert.Equal(
             "[0,255]",
             System.Text.Encoding.UTF8.GetString(
-                Assert.IsType<SqlRawJsonParameter>(vectorMapping.CreateParameter("p", new byte[] { 0, 255 })).ValueJson.Span));
+                Assert.IsType<SqlRawJsonParameter>(vectorMapping.CreateParameter("p", new byte[] { 0, 255 }, context: null)).ValueJson.Span));
     }
 
     public sealed class JsonFloatArrayReaderWriter : JsonValueReaderWriter<float[]>
@@ -715,8 +715,8 @@ public class CosmosTypeMappingSourceTest
 
         var value = new Dictionary<string, string[]> { { "1", ["1"] }, { "2", null! } };
 
-        var json = readerWriter.ToJsonString(
-            value, context: null, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        var json = Encoding.UTF8.GetString(
+            readerWriter.ToJsonBytes(value, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Span);
         var result = Assert.IsType<Dictionary<string, string[]>>(readerWriter.FromJsonString(json));
 
         Assert.Equal(["1"], result["1"]);
@@ -739,10 +739,11 @@ public class CosmosTypeMappingSourceTest
         Assert.IsType<TReader>(mapping.JsonValueReaderWriter);
         Assert.Equal(
             jsonValue,
-            mapping.JsonValueReaderWriter.ToJsonString(
-                value!, context: null, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            Encoding.UTF8.GetString(
+                mapping.JsonValueReaderWriter.ToJsonBytes(
+                    value!, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Span));
 
-        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(jsonValue)), null);
+        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(jsonValue), default), null);
         readerManager.MoveNext();
         Assert.Equal(value, (T)mapping.JsonValueReaderWriter.FromJson(ref readerManager));
     }
@@ -763,10 +764,11 @@ public class CosmosTypeMappingSourceTest
         Assert.IsType<JsonConvertedValueReaderWriter<byte[], string>>(mapping.JsonValueReaderWriter);
         Assert.Equal(
             "\"AQIDBAU=\"",
-            mapping.JsonValueReaderWriter.ToJsonString(
-                value!, context: null, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            Encoding.UTF8.GetString(
+                mapping.JsonValueReaderWriter.ToJsonBytes(
+                    value!, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Span));
 
-        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes("\"AQIDBAU=\"")), null);
+        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes("\"AQIDBAU=\""), default), null);
         readerManager.MoveNext();
         Assert.Equal(value, ((JsonValueReaderWriter<byte[]>)mapping.JsonValueReaderWriter).FromJsonTyped(ref readerManager));
     }
@@ -878,9 +880,10 @@ public class CosmosTypeMappingSourceTest
         Assert.IsType<TReader>(mapping.JsonValueReaderWriter);
         Assert.Equal(
             jsonValue,
-            mapping.JsonValueReaderWriter.ToJsonString(
-                value!, context: null, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
-        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(jsonValue)), null);
+            Encoding.UTF8.GetString(
+                mapping.JsonValueReaderWriter.ToJsonBytes(
+                    value!, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Span));
+        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(jsonValue), default), null);
         readerManager.MoveNext();
         Assert.Equal(
             (IEnumerable<TElement>)value!,
@@ -906,11 +909,12 @@ public class CosmosTypeMappingSourceTest
 
         Assert.Equal(
             "\"39e5debb-8826-4996-b68d-f9c05e687a86\"",
-            mapping.JsonValueReaderWriter.ToJsonString(
-                value!, context: null, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            Encoding.UTF8.GetString(
+                mapping.JsonValueReaderWriter.ToJsonBytes(
+                    value!, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Span));
 
         var readerManager = new Utf8JsonReaderManager(
-            new JsonReaderData(Encoding.UTF8.GetBytes("\"39e5debb-8826-4996-b68d-f9c05e687a86\"")), null);
+            new JsonReaderData(Encoding.UTF8.GetBytes("\"39e5debb-8826-4996-b68d-f9c05e687a86\""), default), null);
         readerManager.MoveNext();
         Assert.Equal(value, ((JsonValueReaderWriter<Guid>)mapping.JsonValueReaderWriter).FromJsonTyped(ref readerManager));
     }

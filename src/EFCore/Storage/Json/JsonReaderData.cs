@@ -22,6 +22,7 @@ public class JsonReaderData
     ///     Creates a new <see cref="JsonReaderData" /> object to read JSON from the given buffer.
     /// </summary>
     /// <param name="buffer">The buffer containing UTF8 JSON bytes.</param>
+    [Obsolete("Use the overload that accepts a JsonReaderOptions parameter instead.")]
     public JsonReaderData(ReadOnlyMemory<byte> buffer)
         : this(buffer, default)
     {

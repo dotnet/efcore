@@ -58,7 +58,7 @@ public class JsonCollectionReaderWriterTest
     public void Reading_nullable_structs_does_not_allocate_per_element()
     {
         var readerWriter = new JsonCollectionOfNullableStructsReaderWriter<List<int?>, int>(JsonInt32ReaderWriter.Instance);
-        var data = new JsonReaderData("[1,2,null,3,4,5,6,7,8,9,10]"u8.ToArray());
+        var data = new JsonReaderData("[1,2,null,3,4,5,6,7,8,9,10]"u8.ToArray(), default);
         var values = new List<int?>(11);
         Read();
 
@@ -99,7 +99,7 @@ public class JsonCollectionReaderWriterTest
     public void Legacy_typed_methods_forward_to_context_aware_implementations()
     {
         var readerWriter = new ContextAwareIntReaderWriter();
-        var manager = new Utf8JsonReaderManager(new JsonReaderData("123"u8.ToArray()), null);
+        var manager = new Utf8JsonReaderManager(new JsonReaderData("123"u8.ToArray(), default), null);
         manager.MoveNext();
 
 #pragma warning disable CS0618 // Verify compatibility with callers of the original API.

@@ -45,7 +45,6 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
                     .GetTypeMapping().Converter!;
                 var json = (string)converter.ConvertToProvider(new[] { "\u503C" }, context)!;
                 Assert.Contains("\"\\u503C\"", json);
-                Assert.Contains("\r\n", json);
                 Assert.Equal(new[] { "value" }, (string[])converter.ConvertFromProvider("""["value", /* comment */]""", context)!);
 
                 return UseBigModel(context, jsonColumns: true);
@@ -54,9 +53,7 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
                 .UseJsonReaderOptions(new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip })
                 .UseJsonWriterOptions(new JsonWriterOptions
                 {
-                    Encoder = JavaScriptEncoder.Default,
-                    Indented = true,
-                    NewLine = "\r\n"
+                    Encoder = JavaScriptEncoder.Default
                 }),
             options: new CompiledModelCodeGenerationOptions { UseNullableReferenceTypes = true, ForNativeAot = true });
 

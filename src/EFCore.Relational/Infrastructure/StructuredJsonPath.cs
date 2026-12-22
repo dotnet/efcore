@@ -74,12 +74,30 @@ public class StructuredJsonPath
     /// </param>
     /// <returns>The same <see cref="StringBuilder" /> for chaining.</returns>
     public virtual StringBuilder AppendTo(StringBuilder builder, char? wildcardForNullIndex = null)
-        => AppendTo(builder, wildcardForNullIndex, propertyNameFormatter: null);
+        => AppendToCore(builder, wildcardForNullIndex, appendPropertyName: null);
 
-    internal StringBuilder AppendTo(
+    /// <summary>
+    ///     Appends the JSON path string representation to the given <see cref="StringBuilder" />, formatting
+    ///     property names with the supplied callback.
+    /// </summary>
+    /// <param name="builder">The string builder.</param>
+    /// <param name="wildcardForNullIndex">
+    ///     The wildcard character used for unspecified array indices. Use <see langword="null" />
+    ///     to render as <c>[]</c>; use <c>'*'</c> to render as <c>[*]</c>; or provide any other character to
+    ///     render as, for example, <c>[?]</c>.
+    /// </param>
+    /// <param name="appendPropertyName">A callback that appends a property name to the string builder.</param>
+    /// <returns>The same <see cref="StringBuilder" /> for chaining.</returns>
+    public StringBuilder AppendTo(
         StringBuilder builder,
         char? wildcardForNullIndex,
-        Func<string, string>? propertyNameFormatter)
+        Action<StringBuilder, string> appendPropertyName)
+        => AppendToCore(builder, wildcardForNullIndex, appendPropertyName);
+
+    private StringBuilder AppendToCore(
+        StringBuilder builder,
+        char? wildcardForNullIndex,
+        Action<StringBuilder, string>? appendPropertyName)
     {
         builder.Append('$');
 
@@ -109,7 +127,14 @@ public class StructuredJsonPath
             else
             {
                 builder.Append('.');
-                builder.Append(propertyNameFormatter?.Invoke(segment.PropertyName!) ?? segment.PropertyName);
+                if (appendPropertyName is null)
+                {
+                    builder.Append(segment.PropertyName);
+                }
+                else
+                {
+                    appendPropertyName(builder, segment.PropertyName!);
+                }
             }
         }
 

@@ -41,7 +41,7 @@ public class CosmosClientWrapperTest
         var serializer = context.GetService<ICosmosStructuralTypeSerializerProvider>().Get(context.Model.FindEntityType(typeof(Root))!);
         var expected = escapeCharacters ? "\"\\u503C\"" : "\"\u503C\"";
 
-        Assert.Contains(expected, Encoding.UTF8.GetString(serializer.Serialize(root).Span));
+        Assert.Contains(expected, Encoding.UTF8.GetString(serializer.Serialize(root, context: context).Span));
         Assert.Contains(expected, Encoding.UTF8.GetString(serializer.Serialize(context.Entry(root).GetInfrastructure()).Span));
         Assert.Contains(expected, context.Set<Root>().Where(r => r.Name == "\u503C").ToQueryString());
         var value = "\u503C";
@@ -62,7 +62,7 @@ public class CosmosClientWrapperTest
             .Get(otherContext.Model.FindEntityType(typeof(Root))!);
         Assert.Contains(
             escapeCharacters ? "\"\u503C\"" : "\"\\u503C\"",
-            Encoding.UTF8.GetString(otherSerializer.Serialize(root).Span));
+            Encoding.UTF8.GetString(otherSerializer.Serialize(root, context: otherContext).Span));
     }
 
     [Fact]

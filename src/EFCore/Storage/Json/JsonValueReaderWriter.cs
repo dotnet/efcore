@@ -174,24 +174,14 @@ public abstract class JsonValueReaderWriter
     /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
     /// <returns>The read value.</returns>
     public object FromJsonString(string json, DbContext? context = null, object? existingObject = null)
-        => FromJsonString(json, context, existingObject, GetReaderOptions(context));
-
-    /// <summary>
-    ///     Reads the value from JSON in a string using the given reader options.
-    /// </summary>
-    /// <param name="json">The JSON to parse.</param>
-    /// <param name="context">The current context, or <see langword="null" />.</param>
-    /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
-    /// <param name="options">The JSON reader options.</param>
-    /// <returns>The read value.</returns>
-    public object FromJsonString(string json, DbContext? context, object? existingObject, JsonReaderOptions options)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
             throw new InvalidOperationException(CoreStrings.EmptyJsonString);
         }
 
-        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(json), options), null);
+        var readerManager = new Utf8JsonReaderManager(
+            new JsonReaderData(Encoding.UTF8.GetBytes(json), GetReaderOptions(context)), null);
         readerManager.MoveNext();
         return FromJson(ref readerManager, context, existingObject);
     }
@@ -215,17 +205,7 @@ public abstract class JsonValueReaderWriter
     /// <param name="context">The current context, or <see langword="null" />.</param>
     /// <returns>The JSON representation of the given value.</returns>
     public string ToJsonString(object? value, DbContext? context = null)
-        => ToJsonString(value, context, GetWriterOptions(context));
-
-    /// <summary>
-    ///     Writes the value to a JSON string using the given writer options.
-    /// </summary>
-    /// <param name="value">The value to write.</param>
-    /// <param name="context">The current context, or <see langword="null" />.</param>
-    /// <param name="options">The JSON writer options.</param>
-    /// <returns>The JSON representation of the given value.</returns>
-    public string ToJsonString(object? value, DbContext? context, JsonWriterOptions options)
-        => Encoding.UTF8.GetString(ToJsonBytes(value, options, context).Span);
+        => Encoding.UTF8.GetString(ToJsonBytes(value, GetWriterOptions(context), context).Span);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -263,22 +243,11 @@ public abstract class JsonValueReaderWriter
     /// <param name="context">The current context, or <see langword="null" />.</param>
     /// <returns>The JSON representation of a JSON object with the specified property and value.</returns>
     public virtual string ToJsonObjectString(string propertyName, object? value, DbContext? context = null)
-        => ToJsonObjectString(propertyName, value, context, GetWriterOptions(context));
-
-    /// <summary>
-    ///     Writes a JSON object with the specified property and value using the given writer options.
-    /// </summary>
-    /// <param name="propertyName">The property name.</param>
-    /// <param name="value">The value to write.</param>
-    /// <param name="context">The current context, or <see langword="null" />.</param>
-    /// <param name="options">The JSON writer options.</param>
-    /// <returns>The JSON representation of the object.</returns>
-    public virtual string ToJsonObjectString(string propertyName, object? value, DbContext? context, JsonWriterOptions options)
     {
         Check.NotNull(propertyName);
 
         using var stream = new MemoryStream();
-        using var writer = new Utf8JsonWriter(stream, options);
+        using var writer = new Utf8JsonWriter(stream, GetWriterOptions(context));
 
         writer.WriteStartObject();
         writer.WritePropertyName(propertyName);
