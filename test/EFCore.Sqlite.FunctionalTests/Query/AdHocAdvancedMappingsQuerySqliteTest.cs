@@ -272,12 +272,19 @@ END;
 
         // ef_ticks() would read the stored ticks as days, so these must not be translated.
         var result = await context.Set<ContextTimeSpanTicks.Entity>()
-            .Select(e => new { e.Duration.Ticks, Duration = e.Duration.Duration(), Negated = e.Duration.Negate() })
+            .Select(e => new
+            {
+                e.Duration.Ticks,
+                Duration = e.Duration.Duration(),
+                Negated = e.Duration.Negate(),
+                Added = new TimeOnly(1, 0).Add(e.Duration)
+            })
             .SingleAsync();
 
         Assert.Equal(-3, result.Ticks);
         Assert.Equal(TimeSpan.FromTicks(3), result.Duration);
         Assert.Equal(TimeSpan.FromTicks(3), result.Negated);
+        Assert.Equal(new TimeOnly(1, 0).Add(TimeSpan.FromTicks(-3)), result.Added);
     }
 
     protected class ContextTimeSpanTicks(DbContextOptions options) : DbContext(options)
@@ -318,6 +325,8 @@ END;
                 e.Time.Millisecond,
                 e.Time.Microsecond,
                 Added = e.Time.AddHours(1),
+                AddedTimeSpan = e.Time.Add(TimeSpan.FromHours(1)),
+                TimeSpan = e.Time.ToTimeSpan(),
                 FromDateTime = TimeOnly.FromDateTime(e.DateTime),
                 ToDateTime = e.Date.ToDateTime(new TimeOnly(1, 2))
             })
@@ -326,6 +335,8 @@ END;
         Assert.Equal(123, result.Millisecond);
         Assert.Equal(456, result.Microsecond);
         Assert.Equal(new TimeOnly(11, 0, 0, 123, 456), result.Added);
+        Assert.Equal(new TimeOnly(11, 0, 0, 123, 456), result.AddedTimeSpan);
+        Assert.Equal(new TimeSpan(0, 10, 0, 0, 123, 456), result.TimeSpan);
         Assert.Equal(new TimeOnly(10, 0, 0, 123), result.FromDateTime);
         Assert.Equal(new DateTime(2020, 1, 2, 1, 2, 0), result.ToDateTime);
     }
@@ -371,13 +382,23 @@ END;
         // The built-in string converter writes the default text format, so these are translated.
         var result = await context.Set<ContextTemporalStrings.Entity>()
             .Where(e => e.Time.Hour == 10 && e.Time.Minute == 20 && e.Time.Second == 30 && e.Time.Microsecond == 456)
-            .Select(e => new { Added = e.Time.AddHours(1), e.CustomTime.Hour, CustomAdded = e.CustomTime.AddMinutes(1) })
+            .Where(e => e.Time.ToTimeSpan() == new TimeSpan(0, 10, 20, 30, 123, 456))
+            .Select(e => new
+            {
+                Added = e.Time.AddHours(1),
+                AddedTimeSpan = e.Time.Add(TimeSpan.FromHours(1)),
+                e.CustomTime.Hour,
+                CustomAdded = e.CustomTime.AddMinutes(1),
+                CustomTimeSpan = e.CustomTime.ToTimeSpan()
+            })
             .SingleAsync();
 
         // A custom string format can't be read by the SQL functions, so those are evaluated on the client.
         Assert.Equal(new TimeOnly(11, 20, 30, 123, 456), result.Added);
+        Assert.Equal(new TimeOnly(11, 20, 30, 123, 456), result.AddedTimeSpan);
         Assert.Equal(10, result.Hour);
         Assert.Equal(new TimeOnly(10, 21, 30), result.CustomAdded);
+        Assert.Equal(new TimeSpan(10, 20, 30), result.CustomTimeSpan);
     }
 
     protected class ContextTemporalStrings(DbContextOptions options) : DbContext(options)

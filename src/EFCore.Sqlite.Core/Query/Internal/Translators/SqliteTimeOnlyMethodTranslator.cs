@@ -51,9 +51,16 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
 
             (not null, nameof(TimeOnly.AddHours), [var hours]) => AddTicks(instance, hours, TimeSpan.TicksPerHour),
             (not null, nameof(TimeOnly.AddMinutes), [var minutes]) => AddTicks(instance, minutes, TimeSpan.TicksPerMinute),
+            (not null, nameof(TimeOnly.Add), [var timeSpan]) => Add(instance, sqlExpressionFactory.ApplyDefaultTypeMapping(timeSpan)),
+
+            // Both are stored as the same text for times of day, so only the type changes.
+            (not null, nameof(TimeOnly.ToTimeSpan), []) => ToTimeSpan(sqlExpressionFactory.Convert(instance, typeof(TimeSpan))),
 
             // strftime() only keeps milliseconds, so the conversion is done in .NET to preserve the full precision.
             (null, nameof(TimeOnly.FromDateTime), [var dateTime]) => FromDateTime(sqlExpressionFactory.ApplyDefaultTypeMapping(dateTime)),
+
+            // Done in .NET so that a TimeSpan outside of a day fails like TimeOnly.FromTimeSpan, instead of producing invalid text.
+            (null, nameof(TimeOnly.FromTimeSpan), [var timeSpan]) => FromTimeSpan(sqlExpressionFactory.ApplyDefaultTypeMapping(timeSpan)),
 
             _ => null
         };
@@ -68,6 +75,32 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
                     typeof(TimeOnly),
                     // The function returns text, whatever the default TimeOnly mapping is.
                     SqliteTimeOnlyTypeMapping.Default)
+                : null;
+
+        SqlExpression? FromTimeSpan(SqlExpression timeSpan)
+            => SqliteSqlExpressionFactory.IsStoredAsTimeSpan(timeSpan)
+                ? sqlExpressionFactory.Function(
+                    "ef_time_from_timespan",
+                    [timeSpan],
+                    nullable: true,
+                    argumentsPropagateNullability: Statics.TrueArrays[1],
+                    typeof(TimeOnly),
+                    SqliteTimeOnlyTypeMapping.Default)
+                : null;
+
+        SqlExpression? ToTimeSpan(SqlExpression timeSpan)
+            => SqliteSqlExpressionFactory.IsStoredAsTimeSpan(timeSpan) ? timeSpan : null;
+
+        // ef_time_add wraps around midnight like TimeOnly.Add, for negative spans and spans longer than a day too.
+        SqlExpression? Add(SqlExpression time, SqlExpression timeSpan)
+            => SqliteSqlExpressionFactory.IsStoredAsTimeSpan(timeSpan)
+                ? sqlExpressionFactory.Function(
+                    "ef_time_add",
+                    [time, sqlExpressionFactory.EfTicks(timeSpan)],
+                    nullable: true,
+                    argumentsPropagateNullability: Statics.TrueArrays[2],
+                    time.Type,
+                    time.TypeMapping)
                 : null;
 
         SqlExpression AddTicks(SqlExpression time, SqlExpression value, long ticksPerUnit)
