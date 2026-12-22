@@ -54,7 +54,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
     [return: NotNullIfNotNull(nameof(node))]
     public override Expression? Visit(Expression? node)
         => RelationalJsonUtilities.ApplyJsonResultTypeMapping(
-            node, base.Visit(node), _sqlExpressionFactory, _typeMappingSource, IsJsonFunction);
+            base.Visit(node), _sqlExpressionFactory, _typeMappingSource, IsJsonFunction);
 #pragma warning restore EF1001
 
     private static readonly IReadOnlyDictionary<ExpressionType, IReadOnlyCollection<Type>> RestrictedBinaryExpressions
@@ -335,9 +335,9 @@ public class SqliteSqlTranslatingExpressionVisitor(
                     nullable: true,
                     argumentsPropagateNullability: new bool[functionArguments.Count],
                     resultType,
-                    functionArguments.Count == 2 ? resultTypeMapping : jsonTypeMapping);
+                    jsonTypeMapping);
                 var extraction = functionArguments.Count == 2
-                    ? _sqlExpressionFactory.Convert(function, resultType, jsonTypeMapping)
+                    ? _sqlExpressionFactory.Convert(function, resultType, resultTypeMapping)
                     : function;
                 if (resultType == typeof(bool))
                 {

@@ -607,7 +607,7 @@ ORDER BY "j"."Id"
             """
 SELECT CASE
     WHEN "j"."Id" = 1 THEN CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER)
-    ELSE CAST("j"."Id" AS INTEGER)
+    ELSE "j"."Id"
 END
 FROM "JsonEntities" AS "j"
 ORDER BY "j"."Id"
@@ -657,12 +657,12 @@ ORDER BY "j"."Id"
             """
 SELECT CASE
     WHEN "j"."Id" = 1 THEN COALESCE(CAST(json_extract("j"."JsonString", '$.missing') AS INTEGER), 8)
-    ELSE CAST("j"."Id" AS INTEGER)
+    ELSE "j"."Id"
 END AS "Coalesce", CASE
     WHEN "j"."Id" = 1 THEN CASE
         WHEN "j"."Id" = 1 THEN CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER)
     END
-    ELSE CAST("j"."Id" AS INTEGER)
+    ELSE "j"."Id"
 END AS "Nested"
 FROM "JsonEntities" AS "j"
 ORDER BY "j"."Id"
@@ -706,7 +706,7 @@ LIMIT 2
             """
 SELECT COALESCE(CASE
     WHEN "j"."Id" = 1 THEN NULL
-    ELSE CAST("j"."Id" AS INTEGER)
+    ELSE "j"."Id"
 END, CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER))
 FROM "JsonEntities" AS "j"
 ORDER BY "j"."Id"
@@ -795,7 +795,7 @@ WHERE CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER) = 8
             """
 @json='{"integer":8,"real":8.0,"text":"8","null":null}' (Size = 47)
 
-SELECT 8 = CAST(json_extract(@json, '$.integer') AS INTEGER) AND json_extract(@json, '$.integer') IS NOT NULL AS "Integer", CAST(json_extract(@json, '$.real') AS REAL) = 8 AND json_extract(@json, '$.real') IS NOT NULL AS "Real", CAST(json_extract(@json, '$.text') AS TEXT) = '8' AND json_extract(@json, '$.text') IS NOT NULL AS "Text", CAST(json_extract(@json, '$.null') AS INTEGER) = 8 AND json_extract(@json, '$.null') IS NOT NULL AS "Null", (CAST(json_extract(@json, '$.null') AS INTEGER) = CAST(json_extract(@json, '$.missing') AS INTEGER) AND json_extract(@json, '$.null') IS NOT NULL AND json_extract(@json, '$.missing') IS NOT NULL) OR (json_extract(@json, '$.null') IS NULL AND json_extract(@json, '$.missing') IS NULL) AS "EqualNulls"
+SELECT 8 = CAST(json_extract(@json, '$.integer') AS INTEGER) AND json_extract(@json, '$.integer') IS NOT NULL AS "Integer", CAST(json_extract(@json, '$.real') AS REAL) = 8.0 AND json_extract(@json, '$.real') IS NOT NULL AS "Real", CAST(json_extract(@json, '$.text') AS TEXT) = '8' AND json_extract(@json, '$.text') IS NOT NULL AS "Text", CAST(json_extract(@json, '$.null') AS INTEGER) = 8 AND json_extract(@json, '$.null') IS NOT NULL AS "Null", (CAST(json_extract(@json, '$.null') AS INTEGER) = CAST(json_extract(@json, '$.missing') AS INTEGER) AND json_extract(@json, '$.null') IS NOT NULL AND json_extract(@json, '$.missing') IS NOT NULL) OR (json_extract(@json, '$.null') IS NULL AND json_extract(@json, '$.missing') IS NULL) AS "EqualNulls"
 FROM "JsonEntities" AS "j"
 WHERE "j"."Id" = 1
 LIMIT 2

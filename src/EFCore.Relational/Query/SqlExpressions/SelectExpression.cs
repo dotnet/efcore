@@ -2479,7 +2479,8 @@ public sealed partial class SelectExpression : TableExpressionBase
 
             var innerColumn1 = (SqlExpression)expression1;
             var innerColumn2 = (SqlExpression)expression2;
-            var jsonResult = innerColumn1.TypeMapping?.IsJson == true || innerColumn2.TypeMapping?.IsJson == true;
+            var jsonResult = RelationalJsonUtilities.ContainsJsonResult(innerColumn1)
+                || RelationalJsonUtilities.ContainsJsonResult(innerColumn2);
 
             if (innerColumn1.TypeMapping?.Converter?.ConvertsNulls != true
                 && innerColumn2.TypeMapping?.Converter?.ConvertsNulls != true)
@@ -2515,15 +2516,12 @@ public sealed partial class SelectExpression : TableExpressionBase
             // The first source may not have a type mapping yet, e.g. an inline or parameter collection (VALUES, OPENJSON...), whose
             // type mapping gets inferred from the other source later. Take the type mapping from the other source in that case.
             var resultTypeMapping = innerColumn1.TypeMapping ?? innerColumn2.TypeMapping;
-            if (jsonResult && resultTypeMapping is { IsJson: false })
-            {
-                resultTypeMapping = resultTypeMapping.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true));
-            }
-
             if (resultTypeMapping != outerProjection.TypeMapping)
             {
                 outerProjection = (ColumnExpression)outerProjection.ApplyTypeMapping(resultTypeMapping);
             }
+
+            outerProjection = outerProjection.WithJsonResult(jsonResult);
 
             if (IsNullableProjection(innerProjection1)
                 || IsNullableProjection(innerProjection2))
@@ -5023,7 +5021,7 @@ public sealed partial class SelectExpression : TableExpressionBase
         ProjectionExpression subqueryProjection,
         string tableAlias,
         IColumnBase? column = null)
-        => new(
+        => new ColumnExpression(
             subqueryProjection.Alias,
             tableAlias,
             // The referenced model column is the projected column's own model column, if any. JSON container columns are an
@@ -5038,7 +5036,7 @@ public sealed partial class SelectExpression : TableExpressionBase
                 SqlConstantExpression c => c.Value is null,
                 JsonScalarExpression j => j.IsNullable,
                 _ => true
-            });
+            }).WithJsonResult(RelationalJsonUtilities.ContainsJsonResult(subqueryProjection.Expression));
 
     private ColumnExpression GenerateOuterColumn(
         string tableAlias,

@@ -615,7 +615,8 @@ public sealed partial class SelectExpression
 
                 case ColumnExpression column when _tableAliasMap.TryGetValue(column.TableAlias, out var newTableAlias):
                     return new ColumnExpression(
-                        column.Name, newTableAlias, column.Column, column.Type, column.TypeMapping, column.IsNullable);
+                        column.Name, newTableAlias, column.Column, column.Type, column.TypeMapping, column.IsNullable)
+                        .WithJsonResult(column.HasJsonResult);
 
                 default:
                     return base.Visit(node);

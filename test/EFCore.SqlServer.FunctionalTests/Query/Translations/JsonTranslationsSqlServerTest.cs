@@ -137,6 +137,42 @@ WHERE ISJSON(@GetJsonDocument) = 1
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonValue_decimal_conversion_preserves_native_parameter_binding(bool async)
+    {
+        await using var context = CreateContext();
+        var amount = 1234567890123456.78m;
+        var values = context.Set<JsonConvertedEntity>()
+            .Select(e => Convert.ToDecimal(EF.Functions.JsonValue(e.JsonString, "$.number")));
+
+        foreach (var source in new[] { values, values.Distinct() })
+        {
+            var query = source.Select(value => new { Forward = value + amount, Reverse = amount + value });
+            var result = async ? await query.SingleAsync() : query.Single();
+
+            Assert.Equal(1234567890123464.78m, result.Forward);
+            Assert.Equal(1234567890123464.78m, result.Reverse);
+        }
+
+        AssertSql(
+            """
+@amount='1234567890123456.78' (Precision = 18) (Scale = 2)
+
+SELECT TOP(2) CONVERT(decimal(18, 2), JSON_VALUE([j].[JsonString], N'$.number')) + @amount AS [Forward], @amount + CONVERT(decimal(18, 2), JSON_VALUE([j].[JsonString], N'$.number')) AS [Reverse]
+FROM [JsonConvertedEntity] AS [j]
+""",
+            //
+            """
+@amount='1234567890123456.78' (Precision = 18) (Scale = 2)
+
+SELECT TOP(2) [j0].[c] + @amount AS [Forward], @amount + [j0].[c] AS [Reverse]
+FROM (
+    SELECT DISTINCT CONVERT(decimal(18, 2), JSON_VALUE([j].[JsonString], N'$.number')) AS [c]
+    FROM [JsonConvertedEntity] AS [j]
+) AS [j0]
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public async Task JsonValue_scalar_and_parameterized_path(bool async)
     {
         await using var context = CreateContext();
@@ -616,6 +652,13 @@ FROM [JsonConvertedEntity] AS [j0]
                 .ToQueryString());
         Assert.Throws<InvalidOperationException>(
             () => entities.Where(e => e.ConvertedNumber.Equals(Convert.ToInt64(EF.Functions.JsonValue(e.JsonString, "$.number"))))
+                .ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Select(e => new
+                {
+                    Number = Convert.ToInt64(EF.Functions.JsonValue(e.JsonString, "$.number")), e.ConvertedNumber
+                }).Distinct()
+                .Where(e => e.Number == e.ConvertedNumber)
                 .ToQueryString());
     }
 

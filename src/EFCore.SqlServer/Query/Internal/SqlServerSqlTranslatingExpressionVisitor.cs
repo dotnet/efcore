@@ -67,7 +67,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     [return: NotNullIfNotNull(nameof(node))]
     public override Expression? Visit(Expression? node)
         => RelationalJsonUtilities.ApplyJsonResultTypeMapping(
-            node, base.Visit(node), _sqlExpressionFactory, _typeMappingSource, IsJsonFunction);
+            base.Visit(node), _sqlExpressionFactory, _typeMappingSource, IsJsonFunction);
 #pragma warning restore EF1001
 
     /// <summary>

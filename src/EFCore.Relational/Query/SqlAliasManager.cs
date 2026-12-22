@@ -193,7 +193,8 @@ public class SqlAliasManager
                     => base.VisitExtension(table.WithAlias(newAlias)),
 
                 ColumnExpression column when aliasRewritingMap.TryGetValue(column.TableAlias, out var newTableAlias)
-                    => new ColumnExpression(column.Name, newTableAlias, column.Type, column.TypeMapping, column.IsNullable),
+                    => new ColumnExpression(column.Name, newTableAlias, column.Type, column.TypeMapping, column.IsNullable)
+                        .WithJsonResult(column.HasJsonResult),
 
                 _ => base.VisitExtension(node)
             };

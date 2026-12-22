@@ -72,6 +72,14 @@ var result = context.JsonEntities.Select(e => new
 }).Single();
 Assert.Equal("value", result.Text);
 Assert.Equal("[42]", result.Array);
+
+var amount = 1234567890123456.78m;
+var total = await context.JsonEntities
+    .Select(e => Convert.ToDecimal(EF.Functions.JsonValue(e.IntList, "$[0]")))
+    .Distinct()
+    .Select(value => value + amount)
+    .SingleAsync();
+Assert.Equal(1234567890123498.78m, total);
 """,
             typeof(JsonContext),
             contextFactory.GetOptions());

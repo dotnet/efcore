@@ -43,7 +43,6 @@ public static class RelationalJsonUtilities
     /// </summary>
     [return: NotNullIfNotNull(nameof(translation))]
     public static Expression? ApplyJsonResultTypeMapping(
-        Expression? source,
         Expression? translation,
         ISqlExpressionFactory sqlExpressionFactory,
         IRelationalTypeMappingSource typeMappingSource,
@@ -55,18 +54,6 @@ public static class RelationalJsonUtilities
             return translation;
         }
 
-        // Binary operands have already been validated; don't rescan unchanged non-JSON subtrees.
-        if (source is BinaryExpression binary
-            && expression is SqlBinaryExpression sqlBinary
-            && sqlBinary.OperatorType == binary.NodeType
-            && sqlBinary.Left.Type == binary.Left.Type.UnwrapNullableType()
-            && sqlBinary.Right.Type == binary.Right.Type.UnwrapNullableType()
-            && sqlBinary.Left.TypeMapping?.IsJson != true
-            && sqlBinary.Right.TypeMapping?.IsJson != true)
-        {
-            return expression;
-        }
-
         var visitor = new JsonValueConverterFindingExpressionVisitor(expression, jsonFunction);
         visitor.Visit(expression);
         if (visitor.HasJsonResult && visitor.HasValueConverter)
@@ -74,18 +61,22 @@ public static class RelationalJsonUtilities
             return QueryCompilationContext.NotTranslatedExpression;
         }
 
-        if (!visitor.HasJsonResult)
-        {
-            return expression;
-        }
+        return visitor.HasJsonResult
+            ? sqlExpressionFactory.ApplyTypeMapping(expression, typeMappingSource.FindMapping(expression.Type))
+            : expression;
+    }
 
-        var result = sqlExpressionFactory.ApplyTypeMapping(
-            expression, typeMappingSource.FindMapping(expression.Type)
-                ?.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true)));
-        return result.TypeMapping is { IsJson: false } mapping && result.Type != typeof(bool)
-            ? new ClrTypeChangeExpression(
-                result, result.Type, mapping.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true)))
-            : result;
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static bool ContainsJsonResult(SqlExpression expression)
+    {
+        var visitor = new JsonValueConverterFindingExpressionVisitor(expression, static _ => false);
+        visitor.Visit(expression);
+        return visitor.HasJsonResult;
     }
 
     /// <summary>
@@ -136,10 +127,11 @@ public static class RelationalJsonUtilities
                 return node;
             }
 
-            HasJsonResult |= node is SqlExpression
-            {
-                TypeMapping: { IsJson: true, ElementTypeMapping: null } mapping
-            } && mapping is not StructuralJsonTypeMapping && !HasCustomConverter(mapping);
+            HasJsonResult |= node is ColumnExpression { HasJsonResult: true }
+                || node is SqlExpression
+                {
+                    TypeMapping: { IsJson: true, ElementTypeMapping: null } mapping
+                } && mapping is not StructuralJsonTypeMapping && !HasCustomConverter(mapping);
 
             if (IsNormalizedBoolean(node))
             {
