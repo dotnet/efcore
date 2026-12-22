@@ -113,6 +113,7 @@ public static class SqliteServiceCollectionExtensions
             .TryAdd<IRelationalSqlTranslatingExpressionVisitorFactory, SqliteSqlTranslatingExpressionVisitorFactory>()
             .TryAdd<IQueryTranslationPostprocessorFactory, SqliteQueryTranslationPostprocessorFactory>()
             .TryAdd<IUpdateSqlGenerator, SqliteUpdateSqlGenerator>()
+            .TryAdd<IEvaluatableExpressionFilter, SqliteEvaluatableExpressionFilter>()
             .TryAdd<ISqlExpressionFactory, SqliteSqlExpressionFactory>()
             .TryAdd<IRelationalParameterBasedSqlProcessorFactory, SqliteParameterBasedSqlProcessorFactory>()
             .TryAddProviderSpecificServices(b => b.TryAddScoped<ISqliteRelationalConnection, SqliteRelationalConnection>())

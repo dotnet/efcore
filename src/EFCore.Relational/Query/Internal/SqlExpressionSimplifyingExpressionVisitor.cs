@@ -61,12 +61,14 @@ public class SqlExpressionSimplifyingExpressionVisitor(
             // (e.g. CAST(100 AS int)), which is important for some queries.
             // If the CLR type or type mapping changes though (e.g. an enum column with a string converter becoming a string),
             // retain them on a wrapper that doesn't affect the generated SQL.
+            // Conversions between JSON-bound and native values must retain their SQL conversion.
             case SqlUnaryExpression
             {
                 OperatorType: ExpressionType.Convert,
                 Operand: not SqlConstantExpression and { TypeMapping.StoreType: var operandStoreType } operand,
                 TypeMapping.StoreType: var convertStoreType
-            } convertExpression when convertStoreType == operandStoreType:
+            } convertExpression when convertStoreType == operandStoreType
+                && operand.TypeMapping.IsJson == convertExpression.TypeMapping.IsJson:
             {
                 var visitedOperand = (SqlExpression)Visit(operand);
 

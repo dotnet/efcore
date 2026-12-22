@@ -20,24 +20,25 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 
 public class SqlServerTypeMappingTest : RelationalTypeMappingTest
 {
-    [Theory, InlineData(false), InlineData(true)]
-    public void Model_aware_lookup_preserves_explicit_string_facets(bool json)
+    [Theory, InlineData(false, false), InlineData(true, false), InlineData(false, true), InlineData(true, true)]
+    public void Model_aware_lookup_preserves_explicit_string_facets(bool json, bool unicode)
     {
         var model = SqlServerTestHelpers.Instance.CreateConventionBuilder(
             configureConventions: c =>
                 c.DefaultTypeMapping<string>().HasColumnType("nvarchar(128)").HasMaxLength(128).IsUnicode().IsFixedLength(false))
             .FinalizeModel();
         IRelationalTypeMappingSource source = GetTypeMappingSource();
+        var storeType = unicode ? "nvarchar(32)" : "char(32)";
         var requestedMapping = source.FindMapping(
-            typeof(string), model, null, "char(32)", unicode: false, size: 32, fixedLength: true)!
+            typeof(string), model, null, storeType, unicode: unicode, size: 32, fixedLength: !unicode)!
             .WithTypeMappingInfo(new RelationalTypeMappingInfo(json: json));
         var mapping = source.FindMapping(requestedMapping, model)!;
 
         Assert.Equal(json, mapping.IsJson);
-        Assert.Equal("char(32)", mapping.StoreType);
+        Assert.Equal(storeType, mapping.StoreType);
         Assert.Equal(32, mapping.Size);
-        Assert.False(mapping.IsUnicode);
-        Assert.True(mapping.IsFixedLength);
+        Assert.Equal(unicode, mapping.IsUnicode);
+        Assert.Equal(!unicode, mapping.IsFixedLength);
         Assert.Same(mapping, ((ITypeMappingSource)source).FindMapping((CoreTypeMapping)requestedMapping, model));
 
         var defaultMapping = source.FindMapping(typeof(string), model, elementMapping: null, storeTypeName: null)!;

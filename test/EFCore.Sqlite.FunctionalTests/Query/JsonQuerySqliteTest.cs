@@ -17,6 +17,50 @@ public class JsonQuerySqliteTest : JsonQueryRelationalTestBase<JsonQuerySqliteFi
         Fixture.TestSqlLoggerFactory.SetTestOutputHelper(testOutputHelper);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_on_nested_owned_json(bool async)
+    {
+        await using var context = Fixture.CreateContext();
+        var query = context.JsonEntitiesBasic.Where(e => e.Id == 1)
+            .Select(e => EF.Functions.JsonExtract<string>(
+                e.OwnedReferenceRoot.OwnedReferenceBranch!.OwnedReferenceLeaf, "$.SomethingSomething"));
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("e1_r_r_r", result);
+        AssertSql(
+            """
+SELECT CAST(json_extract("j"."OwnedReferenceRoot" ->> '$.OwnedReferenceBranch.OwnedReferenceLeaf', '$.SomethingSomething') AS TEXT)
+FROM "JsonEntitiesBasic" AS "j"
+WHERE "j"."Id" = 1
+LIMIT 2
+""");
+    }
+
+    public override async Task JsonPathExists_on_nested_owned_json(bool async)
+    {
+        await base.JsonPathExists_on_nested_owned_json(async);
+
+        AssertSql(
+            """
+SELECT json_type("j"."OwnedReferenceRoot" ->> '$.OwnedReferenceBranch.OwnedReferenceLeaf', '$.SomethingSomething') IS NOT NULL AS "Exists", json_type("j"."OwnedReferenceRoot" ->> '$.OwnedReferenceBranch.OwnedReferenceLeaf', '$.OwnedReferenceBranch') IS NOT NULL AS "Missing"
+FROM "JsonEntitiesBasic" AS "j"
+ORDER BY "j"."Id"
+""");
+    }
+
+    public override async Task IsJson_on_nested_owned_json(bool async)
+    {
+        await base.IsJson_on_nested_owned_json(async);
+
+        AssertSql(
+            """
+SELECT json_valid("j"."OwnedReferenceRoot" ->> '$.OwnedReferenceBranch.OwnedReferenceLeaf') = 1 AND "j"."OwnedReferenceRoot" ->> '$.OwnedReferenceBranch.OwnedReferenceLeaf' IS NOT NULL
+FROM "JsonEntitiesBasic" AS "j"
+ORDER BY "j"."Id"
+""");
+    }
+
     public override async Task Json_collection_of_primitives_in_json_collection_contains(bool async)
     {
         await base.Json_collection_of_primitives_in_json_collection_contains(async);

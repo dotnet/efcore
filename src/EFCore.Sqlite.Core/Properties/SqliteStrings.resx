@@ -144,6 +144,9 @@
   <data name="InvalidMigrationOperation" xml:space="preserve">
     <value>SQLite does not support this migration operation ('{operation}'). See https://go.microsoft.com/fwlink/?LinkId=723262 for more information and examples.</value>
   </data>
+  <data name="JsonExtractTypeNotSupported" xml:space="preserve">
+    <value>SQLite JSON extraction does not support the result type '{type}'. Extract a SQLite-native scalar type instead.</value>
+  </data>
   <data name="JsonIndexAllElementsNotSupported" xml:space="preserve">
     <value>SQLite does not support indexes over all elements of a JSON array. Specify a collection index in the index property path.</value>
   </data>

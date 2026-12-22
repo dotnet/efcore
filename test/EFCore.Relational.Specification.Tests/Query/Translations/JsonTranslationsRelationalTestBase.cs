@@ -4,6 +4,7 @@
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Microsoft.EntityFrameworkCore.Query.Translations;
 
@@ -71,6 +72,56 @@ public abstract class JsonTranslationsRelationalTestBase<TFixture>(TFixture fixt
             // EF always writes valid JSON out to an owned JSON column, so every row is expected back.
             ss => ss.Set<JsonTranslationsEntity>());
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task IsJson_document_from_client_extension_helper(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<JsonTranslationsEntity>()
+                .Where(e => EF.Functions.IsJson(EF.Functions.GetJsonDocument()))
+                .Select(e => e.Id),
+            ss => ss.Set<JsonTranslationsEntity>().Select(e => e.Id));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Set_operations_with_converted_projection_and_null(bool async)
+    {
+        await using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+        var convertedValues = entities.Select(e => e.ConvertedText);
+        var nullValues = entities.Select(e => (string?)null);
+
+        foreach (var query in new[]
+                 {
+                     convertedValues.Concat(nullValues), nullValues.Concat(convertedValues),
+                     convertedValues.Union(nullValues), nullValues.Union(convertedValues)
+                 })
+        {
+            var results = async ? await query.ToListAsync() : query.ToList();
+
+            Assert.Equal(new string?[] { null, "fallback" }, results.Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
+    public virtual void Set_operations_with_incompatible_null_converters_are_not_translated()
+    {
+        using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+        var preserving = entities.Select(e => e.NullPreservingText);
+        var converting = entities.Select(e => e.NullConvertingText);
+        var nullValues = entities.Select(e => (string?)null);
+
+        foreach (var query in new[]
+                 {
+                     preserving.Concat(converting), converting.Concat(preserving),
+                     nullValues.Concat(converting), converting.Concat(nullValues)
+                 })
+        {
+            Assert.Equal(
+                RelationalStrings.SetOperationsWithDifferentValueConverters,
+                Assert.Throws<InvalidOperationException>(() => query.ToQueryString()).Message);
+        }
+    }
+
     // Deliberately stricter than RFC 8259: SQL Server's single-argument ISJSON() only considers objects and arrays to be valid JSON,
     // while SQLite's json_valid() also accepts bare scalars such as 8. The seeded data contains no bare scalars, so this check matches
     // both providers.
@@ -119,16 +170,47 @@ public abstract class JsonTranslationsRelationalTestBase<TFixture>(TFixture fixt
         public int? OptionalInt { get; set; }
     }
 
+    public readonly record struct JsonDocumentValue(string Value);
+
+    public class JsonConvertedEntity
+    {
+        [DatabaseGenerated(DatabaseGeneratedOption.None)]
+        public int Id { get; set; }
+        public JsonDocumentValue Json { get; set; }
+        public string JsonString { get; set; } = null!;
+        public long ConvertedNumber { get; set; }
+        public string ConvertedText { get; set; } = null!;
+        public string? NullPreservingText { get; set; }
+        public string? NullConvertingText { get; set; }
+    }
+
     public class JsonTranslationsQueryContext(DbContextOptions options) : PoolableDbContext(options)
     {
         public DbSet<JsonTranslationsEntity> JsonEntities { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<JsonTranslationsEntity>(b =>
+        {
+            modelBuilder.Entity<JsonTranslationsEntity>(b =>
             {
                 b.ComplexProperty(j => j.JsonComplexType, j => j.ToJson());
                 b.OwnsOne(j => j.JsonOwnedType, j => j.ToJson());
             });
+            modelBuilder.Entity<JsonConvertedEntity>(b =>
+            {
+                b.Property(e => e.Json)
+                    .HasConversion(v => v.Value, v => new JsonDocumentValue(v));
+                b.Property(e => e.ConvertedNumber)
+                    .HasConversion(v => v + 1, v => v - 1);
+                b.Property(e => e.ConvertedText)
+                    .HasConversion(v => "x" + v, v => v.Substring(1));
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                b.Property(e => e.NullPreservingText)
+                    .HasConversion(new ValueConverter<string?, string?>(v => v, v => v ?? "converted-null", convertsNulls: false));
+                b.Property(e => e.NullConvertingText)
+                    .HasConversion(new ValueConverter<string?, string?>(v => v, v => v ?? "converted-null", convertsNulls: true));
+#pragma warning restore EF1001
+            });
+        }
     }
 
     // The translation tests usually use BasicTypesQueryFixtureBase, which manages a single database with all the data needed for the tests.
@@ -145,6 +227,15 @@ public abstract class JsonTranslationsRelationalTestBase<TFixture>(TFixture fixt
         {
             var data = new JsonTranslationsData();
             context.AddRange(data.JsonTranslationsEntities);
+            context.Add(
+                new JsonConvertedEntity
+                {
+                    Id = 1,
+                    Json = new JsonDocumentValue("""{"value":"converted","number":8}"""),
+                    JsonString = """{"value":"converted","number":8}""",
+                    ConvertedNumber = 8,
+                    ConvertedText = "fallback"
+                });
             await context.SaveChangesAsync();
 
             var entityType = context.Model.FindEntityType(typeof(JsonTranslationsEntity))!;
@@ -277,4 +368,10 @@ public abstract class JsonTranslationsRelationalTestBase<TFixture>(TFixture fixt
 
     protected JsonTranslationsQueryContext CreateContext()
         => Fixture.CreateContext();
+}
+
+public static class JsonTranslationsDbFunctionsExtensions
+{
+    public static string GetJsonDocument(this DbFunctions _)
+        => """{"value":8}""";
 }

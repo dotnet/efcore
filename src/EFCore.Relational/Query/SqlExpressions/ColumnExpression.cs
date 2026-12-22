@@ -16,6 +16,7 @@ namespace Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 public class ColumnExpression : SqlExpression
 {
     private static ConstructorInfo? _quotingConstructor;
+    private static MethodInfo? _withJsonResultMethod;
 
     /// <summary>
     ///     Creates a new instance of the <see cref="ColumnExpression" /> class.
@@ -51,12 +52,25 @@ public class ColumnExpression : SqlExpression
         Type type,
         RelationalTypeMapping? typeMapping,
         bool nullable)
+        : this(name, tableAlias, column, type, typeMapping, nullable, jsonResult: false)
+    {
+    }
+
+    private ColumnExpression(
+        string name,
+        string tableAlias,
+        IColumnBase? column,
+        Type type,
+        RelationalTypeMapping? typeMapping,
+        bool nullable,
+        bool jsonResult)
         : base(type, typeMapping)
     {
         Name = name;
         TableAlias = tableAlias;
         Column = column;
         IsNullable = nullable;
+        HasJsonResult = jsonResult;
     }
 
     /// <summary>
@@ -79,6 +93,27 @@ public class ColumnExpression : SqlExpression
     /// </summary>
     public virtual IColumnBase? Column { get; }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual bool HasJsonResult { get; }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual ColumnExpression WithJsonResult(bool jsonResult)
+        => jsonResult == HasJsonResult
+            ? this
+            : new ColumnExpression(Name, TableAlias, Column, Type, TypeMapping, IsNullable, jsonResult);
+
     /// <inheritdoc />
     protected override Expression VisitChildren(ExpressionVisitor visitor)
         => this;
@@ -88,7 +123,7 @@ public class ColumnExpression : SqlExpression
     /// </summary>
     /// <returns>A new expression which has <see cref="IsNullable" /> property set to true.</returns>
     public virtual ColumnExpression MakeNullable()
-        => IsNullable ? this : new ColumnExpression(Name, TableAlias, Column, Type, TypeMapping, true);
+        => IsNullable ? this : new ColumnExpression(Name, TableAlias, Column, Type, TypeMapping, true, HasJsonResult);
 
     /// <summary>
     ///     Applies supplied type mapping to this expression.
@@ -96,11 +131,12 @@ public class ColumnExpression : SqlExpression
     /// <param name="typeMapping">A relational type mapping to apply.</param>
     /// <returns>A new expression which has supplied type mapping.</returns>
     public virtual SqlExpression ApplyTypeMapping(RelationalTypeMapping? typeMapping)
-        => new ColumnExpression(Name, TableAlias, Column, Type, typeMapping, IsNullable);
+        => new ColumnExpression(Name, TableAlias, Column, Type, typeMapping, IsNullable, HasJsonResult);
 
     /// <inheritdoc />
     public override Expression Quote()
-        => New(
+    {
+        var column = New(
             _quotingConstructor ??= typeof(ColumnExpression).GetConstructor(
                 [typeof(string), typeof(string), typeof(Type), typeof(RelationalTypeMapping), typeof(bool)])!,
             Constant(Name),
@@ -108,6 +144,14 @@ public class ColumnExpression : SqlExpression
             Constant(Type),
             RelationalExpressionQuotingUtilities.QuoteTypeMapping(TypeMapping),
             Constant(IsNullable));
+
+        return HasJsonResult
+            ? Call(
+                column,
+                _withJsonResultMethod ??= typeof(ColumnExpression).GetMethod(nameof(WithJsonResult), [typeof(bool)])!,
+                Constant(true))
+            : column;
+    }
 
     /// <inheritdoc />
     protected override void Print(ExpressionPrinter expressionPrinter)
@@ -128,9 +172,10 @@ public class ColumnExpression : SqlExpression
         => base.Equals(columnExpression)
             && Name == columnExpression.Name
             && TableAlias == columnExpression.TableAlias
-            && IsNullable == columnExpression.IsNullable;
+            && IsNullable == columnExpression.IsNullable
+            && HasJsonResult == columnExpression.HasJsonResult;
 
     /// <inheritdoc />
     public override int GetHashCode()
-        => HashCode.Combine(base.GetHashCode(), Name, TableAlias, IsNullable);
+        => HashCode.Combine(base.GetHashCode(), Name, TableAlias, IsNullable, HasJsonResult);
 }

@@ -2,11 +2,14 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Microsoft.EntityFrameworkCore.Query.Internal;
 
@@ -18,6 +21,192 @@ namespace Microsoft.EntityFrameworkCore.Query.Internal;
 /// </summary>
 public static class RelationalJsonUtilities
 {
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static bool HaveCompatibleValueConverters(ValueConverter? left, ValueConverter? right)
+        => ReferenceEquals(left, right)
+            || (left is not null
+                && right is not null
+                && left.ConvertsNulls == right.ConvertsNulls
+                && ExpressionEqualityComparer.Instance.Equals(left.ConvertToProviderExpression, right.ConvertToProviderExpression)
+                && ExpressionEqualityComparer.Instance.Equals(left.ConvertFromProviderExpression, right.ConvertFromProviderExpression));
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [return: NotNullIfNotNull(nameof(translation))]
+    public static Expression? ApplyJsonResultTypeMapping(
+        Expression? translation,
+        ISqlExpressionFactory sqlExpressionFactory,
+        IRelationalTypeMappingSource typeMappingSource,
+        Func<SqlFunctionExpression, bool> jsonFunction)
+    {
+        if (translation is not SqlExpression expression
+            || expression is SqlConstantExpression or SqlParameterExpression or SqlFragmentExpression or ColumnExpression)
+        {
+            return translation;
+        }
+
+        var visitor = new JsonValueConverterFindingExpressionVisitor(expression, jsonFunction);
+        visitor.Visit(expression);
+        if (visitor.HasJsonResult && visitor.HasValueConverter)
+        {
+            return QueryCompilationContext.NotTranslatedExpression;
+        }
+
+        return visitor.HasJsonResult
+            ? sqlExpressionFactory.ApplyTypeMapping(expression, typeMappingSource.FindMapping(expression.Type))
+            : expression;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static bool ContainsJsonResult(SqlExpression expression)
+    {
+        var visitor = new JsonValueConverterFindingExpressionVisitor(expression, static _ => false);
+        visitor.Visit(expression);
+        return visitor.HasJsonResult;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static bool ContainsCustomValueConverter(
+        SqlExpression expression,
+        Func<SqlFunctionExpression, bool> jsonFunction)
+    {
+        var visitor = new JsonValueConverterFindingExpressionVisitor(expression, jsonFunction);
+        visitor.Visit(expression);
+        return visitor.HasValueConverter;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static SqlExpression? GetJsonExpression(Expression? projection)
+        => projection switch
+        {
+            SqlExpression scalar => scalar,
+            RelationalStructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression json }
+                => json.Path.Count == 0
+                    ? json.JsonColumn
+                    : new JsonScalarExpression(
+                        json.JsonColumn, json.Path, json.JsonColumn.Type, json.JsonColumn.TypeMapping, json.IsNullable),
+            _ => null
+        };
+
+    private sealed class JsonValueConverterFindingExpressionVisitor(
+        SqlExpression root,
+        Func<SqlFunctionExpression, bool> jsonFunction) : ExpressionVisitor
+    {
+        public bool HasJsonResult { get; private set; }
+        public bool HasValueConverter { get; private set; }
+
+        protected override Expression VisitExtension(Expression node)
+        {
+            if (node is ExistsExpression)
+            {
+                // The subquery's predicates have already been validated in their own translation scope.
+                return node;
+            }
+
+            HasJsonResult |= node is ColumnExpression { HasJsonResult: true }
+                || node is SqlExpression
+                {
+                    TypeMapping: { IsJson: true, ElementTypeMapping: null } mapping
+                } && mapping is not StructuralJsonTypeMapping && !HasCustomConverter(mapping);
+
+            if (IsNormalizedBoolean(node))
+            {
+                if (node is SqlBinaryExpression { OperatorType: ExpressionType.AndAlso or ExpressionType.OrElse } binary)
+                {
+                    ValidateBooleanOperand(binary.Left);
+                    ValidateBooleanOperand(binary.Right);
+                }
+                else
+                {
+                    ValidateBooleanOperand((SqlExpression)node);
+                }
+
+                return node;
+            }
+
+            if (node is SqlExpression { TypeMapping: { ElementTypeMapping: null } typeMapping }
+                && HasCustomConverter(typeMapping))
+            {
+                HasValueConverter = true;
+            }
+
+            if (node is SqlFunctionExpression function && jsonFunction(function))
+            {
+                return node;
+            }
+
+            if (node is ScalarSubqueryExpression subquery)
+            {
+                Visit(subquery.Subquery.Projection[0].Expression);
+                return node;
+            }
+
+            if (node is CaseExpression caseExpression)
+            {
+                foreach (var clause in caseExpression.WhenClauses)
+                {
+                    var testVisitor = new JsonValueConverterFindingExpressionVisitor(clause.Test, jsonFunction);
+                    testVisitor.Visit(clause.Test);
+                    if (testVisitor.HasJsonResult && testVisitor.HasValueConverter)
+                    {
+                        HasJsonResult = HasValueConverter = true;
+                        return node;
+                    }
+
+                    Visit(clause.Result);
+                }
+
+                Visit(caseExpression.ElseResult);
+                return node;
+            }
+
+            return HasJsonResult && HasValueConverter ? node : base.VisitExtension(node);
+        }
+
+        private void ValidateBooleanOperand(SqlExpression operand)
+        {
+            var visitor = new JsonValueConverterFindingExpressionVisitor(operand, jsonFunction);
+            visitor.Visit(operand);
+            HasJsonResult |= visitor.HasJsonResult;
+            HasValueConverter |= visitor.HasJsonResult && visitor.HasValueConverter;
+        }
+
+        private static bool HasCustomConverter(RelationalTypeMapping mapping)
+            => mapping.Converter is { } converter
+                && !(converter.GetType() is { IsGenericType: true } type
+                    && type.GetGenericTypeDefinition() == typeof(EnumToNumberConverter<,>));
+
+        private bool IsNormalizedBoolean(Expression node)
+            => node is SqlExpression { TypeMapping.Converter: null, Type: var type }
+                && type == typeof(bool)
+                && (node is SqlBinaryExpression or SqlUnaryExpression)
+                && (node != root || node is SqlBinaryExpression { OperatorType: ExpressionType.AndAlso or ExpressionType.OrElse });
+    }
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in

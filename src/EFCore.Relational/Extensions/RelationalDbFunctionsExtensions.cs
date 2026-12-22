@@ -77,4 +77,24 @@ public static class RelationalDbFunctionsExtensions
     /// <param name="value">The value to check for valid JSON.</param>
     public static bool IsJson(this DbFunctions _, object? value)
         => throw new InvalidOperationException(CoreStrings.FunctionOnClient(nameof(IsJson)));
+
+    /// <summary>
+    ///     Extracts a scalar value as text from JSON using the specified path.
+    /// </summary>
+    /// <param name="_">The <see cref="DbFunctions" /> instance.</param>
+    /// <param name="json">The JSON value to search.</param>
+    /// <param name="path">The JSON path to the scalar value.</param>
+    /// <returns>The scalar value, or <see langword="null" /> when no scalar value is found.</returns>
+    public static string? JsonValue(this DbFunctions _, object json, string path)
+        => throw new InvalidOperationException(CoreStrings.FunctionOnClient(nameof(JsonValue)));
+
+    /// <summary>
+    ///     Extracts an object or array from JSON using the specified path.
+    /// </summary>
+    /// <param name="_">The <see cref="DbFunctions" /> instance.</param>
+    /// <param name="json">The JSON value to search.</param>
+    /// <param name="path">The JSON path to the object or array.</param>
+    /// <returns>The JSON fragment, or <see langword="null" /> when no object or array is found.</returns>
+    public static string? JsonQuery(this DbFunctions _, object json, string path)
+        => throw new InvalidOperationException(CoreStrings.FunctionOnClient(nameof(JsonQuery)));
 }

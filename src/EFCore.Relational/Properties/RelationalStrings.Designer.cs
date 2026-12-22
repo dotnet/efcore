@@ -2254,6 +2254,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 setOperationType);
 
         /// <summary>
+        ///     Unable to translate a set operation because its operands use different value converters. Consider moving the set operation before the last 'Select' call.
+        /// </summary>
+        public static string SetOperationsWithDifferentValueConverters
+            => GetString("SetOperationsWithDifferentValueConverters");
+
+        /// <summary>
         ///     The results of a split query could not be correlated because the data was modified concurrently while the query was executing. Re-execute the query, or execute it within a serializable or snapshot transaction to prevent concurrent modifications.
         /// </summary>
         public static string SplitQueryConcurrentModification
