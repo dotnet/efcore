@@ -382,6 +382,7 @@ public partial class InMemoryQueryExpression : Expression, IPrintableExpression
         if (_clientProjections.Count == 0)
         {
             var projectionMapping = new Dictionary<ProjectionMember, Expression>();
+            var projectionMappingExpressions = new List<Expression>();
             var source1SelectorExpressions = new List<Expression>();
             var source2SelectorExpressions = new List<Expression>();
             foreach (var (key, value1, value2) in _projectionMapping.Join(
@@ -405,7 +406,9 @@ public partial class InMemoryQueryExpression : Expression, IPrintableExpression
                             type = expressionToAdd2.Type;
                         }
 
-                        map[property] = CreateReadValueExpression(type, source1SelectorExpressions.Count - 1, property);
+                        var readExpression = CreateReadValueExpression(type, source1SelectorExpressions.Count - 1, property);
+                        map[property] = readExpression;
+                        projectionMappingExpressions.Add(readExpression);
                     }
 
                     projectionMapping[key] = new EntityProjectionExpression(entityProjection1.EntityType, map);
@@ -421,12 +424,16 @@ public partial class InMemoryQueryExpression : Expression, IPrintableExpression
                         type = value2.Type;
                     }
 
-                    projectionMapping[key] = CreateReadValueExpression(
+                    var readExpression = CreateReadValueExpression(
                         type, source1SelectorExpressions.Count - 1, InferPropertyFromInner(value1));
+                    projectionMapping[key] = readExpression;
+                    projectionMappingExpressions.Add(readExpression);
                 }
             }
 
             _projectionMapping = projectionMapping;
+            _projectionMappingExpressions.Clear();
+            _projectionMappingExpressions.AddRange(projectionMappingExpressions);
 
             ServerQueryExpression = Call(
                 EnumerableMethods.Select.MakeGenericMethod(ServerQueryExpression.Type.GetSequenceType(), typeof(ValueBuffer)),
@@ -503,10 +510,9 @@ public partial class InMemoryQueryExpression : Expression, IPrintableExpression
     {
         Check.DebugAssert(_clientProjections.Count == 0, "Cannot apply a default value after client projection.");
 
-        // Without entities each member reads a single slot, and the slots are in the order of the mapping. The expressions in
-        // _projectionMappingExpressions can't be used to find them, since a set operation replaces those of the mapping only.
-        var values = _projectionMapping.Keys
-            .Select(m => defaultValues[m])
+        var members = _projectionMapping.ToDictionary(kv => kv.Value, kv => kv.Key);
+        var values = _projectionMappingExpressions
+            .Select(e => defaultValues[members[e]])
             .Select(v => v.Type.IsValueType ? Convert(v, typeof(object)) : v);
 
         ServerQueryExpression = Call(
