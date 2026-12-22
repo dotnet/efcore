@@ -137,8 +137,12 @@ public class StructuralTypeMaterializerSource : IStructuralTypeMaterializerSourc
             Expression materializeExpression,
             MethodCallExpression getValueBufferExpression)
         {
-            // Get all scalar properties of the complex type (including nested ones).
-            var allScalarProperties = complexType.GetFlattenedProperties().ToList();
+            // Get all auto-loaded scalar properties of the complex type (including nested ones).
+            var allScalarProperties = complexType.GetFlattenedProperties().Where(p => p.IsAutoLoaded).ToList();
+            if (allScalarProperties.Count == 0)
+            {
+                return Default(clrType);
+            }
 
             var requiredProperty = allScalarProperties.Where(p => !p.IsNullable).FirstOrDefault();
             var nullCheck = requiredProperty is not null
