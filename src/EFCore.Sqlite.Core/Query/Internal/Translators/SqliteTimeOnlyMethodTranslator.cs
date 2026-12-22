@@ -80,7 +80,7 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
                 : null;
 
         SqlExpression? FromTimeSpan(SqlExpression timeSpan)
-            => SqliteSqlExpressionFactory.IsStoredAsTimeSpan(timeSpan)
+            => IsNativeTimeSpan(timeSpan)
                 ? sqlExpressionFactory.Function(
                     "ef_time_from_timespan",
                     [timeSpan],
@@ -91,11 +91,11 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
                 : null;
 
         SqlExpression? ToTimeSpan(SqlExpression timeSpan)
-            => SqliteSqlExpressionFactory.IsStoredAsTimeSpan(timeSpan) ? timeSpan : null;
+            => IsNativeTimeSpan(timeSpan) ? timeSpan : null;
 
         // ef_time_add wraps around midnight like TimeOnly.Add, for negative spans and spans longer than a day too.
         SqlExpression? Add(SqlExpression time, SqlExpression timeSpan)
-            => SqliteSqlExpressionFactory.IsStoredAsTimeSpan(timeSpan)
+            => IsNativeTimeSpan(timeSpan)
                 ? sqlExpressionFactory.Function(
                     "ef_time_add",
                     [time, sqlExpressionFactory.EfTicks(timeSpan)],
@@ -177,6 +177,10 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
                 sqlExpressionFactory.GreaterThan(start, end),
                 sqlExpressionFactory.OrElse(isAfterStart, isBeforeEnd)));
     }
+
+    // A converter can change the value even when it keeps the TimeSpan type, so only unconverted text is read as is.
+    private static bool IsNativeTimeSpan(SqlExpression timeSpan)
+        => timeSpan.TypeMapping?.Converter is null && SqliteSqlExpressionFactory.IsStoredAsTimeSpan(timeSpan);
 
     internal static bool IsNativeText(SqlExpression time)
         => time.TypeMapping is SqliteTimeOnlyTypeMapping { Converter: null, DbType: System.Data.DbType.Time } mapping
