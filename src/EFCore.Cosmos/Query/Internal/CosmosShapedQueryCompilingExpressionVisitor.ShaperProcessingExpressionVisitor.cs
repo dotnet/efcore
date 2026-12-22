@@ -564,7 +564,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
             var shaperExpressions = new List<Expression>
             {
-                // var (entityType, instance, shadowSnapshot, trackingActions) = MaterializeRootEntity(queryContext, jsonReaderData);
+                // var (entityType, instance, shadowSnapshot, trackingActions) = MaterializeRootEntity(queryContext, jsonReaderData, ordinal);
                 Assign(
                     tupleVariable,
                     Invoke(
@@ -586,52 +586,39 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             foreach (var (property, value) in projectedKeyValues)
             {
                 shaperExpressions.Add(
-                    property.IsShadowProperty()
-                        ? Call(
-                            shadowSnapshotVariable, Snapshot.SetValueMethod.MakeGenericMethod(property.ClrType),
-                            Constant(property.GetShadowIndex()), value)
-                        : ConvertIfNotMatch(instanceVariable, property.DeclaringType.ClrType)
-                            .MakeMemberAccess(property.GetMemberInfo(forMaterialization: true, forSet: true))
-                            .Assign(value));
+                    AssignPropertyValue(instanceVariable, shadowSnapshotVariable, property, value));
             }
 
             var tryGetEntryPropertyMap = entityType.FindPrimaryKey()!.Properties
                 .ToDictionary(
-                    p => p,
-                    property =>
-                        property.IsShadowProperty()
-                            // shadowSnapshot.GetValue<T>(1)
-                            ? Call(
-                                shadowSnapshotVariable, Snapshot.GetValueMethod.MakeGenericMethod(property.ClrType),
-                                Constant(property.GetShadowIndex()))
-                            // instance.Property
-                            : (Expression)InstancePropertyValue(instanceVariable, entityType, property));
+                    property => property,
+                    property => ReadPropertyValue(instanceVariable, shadowSnapshotVariable, entityType, property));
 
-            // var entry = queryContext.TryGetEntry(entityType, new object[] { instance.Id }, true, out var _);
             tryGetEntryAssignment = (BinaryExpression)new ValueBufferTryReadValueMethodsReplacer(tryGetEntryPropertyMap)
                 .Visit(tryGetEntryAssignment);
 
+            // var entry = queryContext.TryGetEntry(entityType.FindPrimaryKey(), new object[] { instance.Id }, true, out _);
+            // foreach (var action in trackingActions)
+            // {
+            //     action();
+            // }
+            // instance = (RootEntity)(entry ?? queryContext.StartTracking(entityType, instance, shadowSnapshot)).Entity;
             shaperExpressions.Add(tryGetEntryAssignment);
             shaperExpressions.Add(ListForEach(trackingActionsVariable, trackingAction => Invoke(trackingAction)));
             var entityProperty = typeof(InternalEntityEntry).GetProperty(nameof(InternalEntityEntry.Entity))!;
 
             shaperExpressions.Add(
-                IfThenElse(
-                    NotEqual(entryVariable, Default(entryVariable.Type)),
-                    Assign(
-                        instanceVariable,
-                        Convert(
-                            MakeMemberAccess(entryVariable, entityProperty),
-                            instanceVariable.Type)),
-                    Assign(
-                        instanceVariable,
-                        Convert(
-                            MakeMemberAccess(
+                Assign(
+                    instanceVariable,
+                    Convert(
+                        MakeMemberAccess(
+                            Coalesce(
+                                entryVariable,
                                 Call(
                                     QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo, entityTypeVariable,
-                                    instanceVariable, shadowSnapshotVariable),
-                                entityProperty),
-                            instanceVariable.Type))));
+                                    instanceVariable, shadowSnapshotVariable)),
+                            entityProperty),
+                        instanceVariable.Type)));
 
             lambda = Lambda(
                 Block(
@@ -1209,6 +1196,28 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                         // Change tracker will do reference fixup, but we have to generate tracking actions that have to be executed after the parent entity is fully materialized.
                         // We also need to do non persisted fixup: set any non persisted principal properties on the nested entity to the values from the parent entity
 
+                        // Example for a nullable nested shaper:
+                        // var (nestedEntityType, nestedInstance, nestedShadowSnapshot, nestedTrackingActions)
+                        //     = MaterializeAssociate(queryContext, jsonReaderData, ordinal);
+                        // if (nestedInstance != default)
+                        // {
+                        //     parentTrackingActions.Add(() =>
+                        //     {
+                        //         var entry = queryContext.TryGetEntry(
+                        //             nestedEntityType.FindPrimaryKey(),
+                        //             new object[] { instanceShadowSnapshot.GetValue<T>(0), instance.Id2, nestedInstance.Id }, false, out _);
+                        //         nestedInstance.OwnerId1 = instanceShadowSnapshot.GetValue<T>(0);
+                        //         nestedShadowSnapshot.SetValue<T>(0, instance.Id2);
+                        //         foreach (var nestedTrackingAction in nestedTrackingActions)
+                        //         {
+                        //             nestedTrackingAction();
+                        //         }
+                        //         if (entry == default)
+                        //         {
+                        //             queryContext.StartTracking(nestedEntityType, nestedInstance, nestedShadowSnapshot);
+                        //         }
+                        //     });
+                        // }
                         var tupleType = nestedMaterializerLambda.Body.Type;
 
                         var tupleVariable = Variable(tupleType);
@@ -1245,18 +1254,12 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                                             [entryVariable, hasNullKeyVariable],
                                             [
                                                 tryGetEntryAssignment,
+                                                // nestedInstance.OwnerId1 = instanceShadowSnapshot.GetValue<T>(0);
+                                                // nestedShadowSnapshot.SetValue<T>(0, instance.Id2);
                                                 .. nestedEntityType.GetProperties()
                                                     .Where(p => p.FindFirstPrincipal() != null && !p.IsPersisted()).Select(p =>
-                                                        p.IsShadowProperty()
-                                                            ? Call(
-                                                                nestedShadowSnapshotVariable,
-                                                                Snapshot.SetValueMethod.MakeGenericMethod(p.ClrType),
-                                                                Constant(p.GetShadowIndex()),
-                                                                GetPropertyValue(p))
-                                                            : ConvertIfNotMatch(nestedInstanceVariable, p.DeclaringType.ClrType)
-                                                                .MakeMemberAccess(
-                                                                    p.GetMemberInfo(forMaterialization: true, forSet: true))
-                                                                .Assign(GetPropertyValue(p))),
+                                                        AssignPropertyValue(
+                                                            nestedInstanceVariable, nestedShadowSnapshotVariable, p, GetPropertyValue(p))),
                                                 ListForEach(
                                                     nestedTrackingActionsVariable,
                                                     nestedTrackingAction => Invoke(nestedTrackingAction)),
@@ -1269,20 +1272,12 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                         Expression GetPropertyValue(IProperty property)
                             => property.FindFirstPrincipal() is { } principalProperty
-                                ? principalProperty.IsShadowProperty()
-                                    ? ConvertIfNotMatch(
-                                        GetSnapshotValue(parentShadowSnapshotVariable!, principalProperty), property.ClrType)
-                                    : ConvertIfNotMatch(
-                                        InstancePropertyValue(parentInstanceVariable, structuralType, principalProperty), property.ClrType)
-                                : property.IsShadowProperty()
-                                    ? GetSnapshotValue(nestedShadowSnapshotVariable, property)
-                                    : InstancePropertyValue(nestedInstanceVariable, nestedStructuralType, property);
-
-                        static Expression GetSnapshotValue(Expression snapshotVariable, IProperty property)
-                            => Call(
-                                snapshotVariable,
-                                Snapshot.GetValueMethod.MakeGenericMethod(property.ClrType),
-                                Constant(property.GetShadowIndex()));
+                                ? ConvertIfNotMatch(
+                                    ReadPropertyValue(
+                                        parentInstanceVariable, parentShadowSnapshotVariable, structuralType, principalProperty),
+                                    property.ClrType)
+                                : ReadPropertyValue(
+                                    nestedInstanceVariable, nestedShadowSnapshotVariable, nestedStructuralType, property);
                     }
                     else
                     {
@@ -1441,7 +1436,10 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             => ((SelectExpression)projectionBindingExpression.QueryExpression).Projection[GetProjectionIndex(projectionBindingExpression)];
 
         private int GetProjectionIndex(ProjectionBindingExpression projectionBindingExpression)
-            => projectionBindingExpression.ProjectionMember != null ? ((SelectExpression)projectionBindingExpression.QueryExpression) .GetMappedProjection(projectionBindingExpression.ProjectionMember).GetConstantValue<int>() : (projectionBindingExpression.Index ?? throw new InvalidOperationException(CoreStrings.TranslationFailed(projectionBindingExpression.Print())));
+            => projectionBindingExpression.ProjectionMember is { } member
+                ? ((SelectExpression)projectionBindingExpression.QueryExpression).GetMappedProjection(member).GetConstantValue<int>()
+                : projectionBindingExpression.Index
+                    ?? throw new InvalidOperationException(CoreStrings.TranslationFailed(projectionBindingExpression.Print()));
 
         private NewExpression NewJsonReaderManager()
             => New(
@@ -1682,6 +1680,30 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             property = null;
             return false;
         }
+
+        private static Expression ReadPropertyValue(
+            Expression instanceVariable,
+            Expression? shadowSnapshotVariable,
+            ITypeBase structuralType,
+            IProperty property)
+            => property.IsShadowProperty()
+                ? Call(
+                    shadowSnapshotVariable, Snapshot.GetValueMethod.MakeGenericMethod(property.ClrType),
+                    Constant(property.GetShadowIndex()))
+                : InstancePropertyValue(instanceVariable, structuralType, property);
+
+        private static Expression AssignPropertyValue(
+            Expression instanceVariable,
+            Expression shadowSnapshotVariable,
+            IProperty property,
+            Expression value)
+            => property.IsShadowProperty()
+                ? Call(
+                    shadowSnapshotVariable, Snapshot.SetValueMethod.MakeGenericMethod(property.ClrType),
+                    Constant(property.GetShadowIndex()), value)
+                : ConvertIfNotMatch(instanceVariable, property.DeclaringType.ClrType)
+                    .MakeMemberAccess(property.GetMemberInfo(forMaterialization: true, forSet: true))
+                    .Assign(value);
 
         private static MemberExpression InstancePropertyValue(Expression instanceVariable, ITypeBase structuralType, IPropertyBase property)
         {
