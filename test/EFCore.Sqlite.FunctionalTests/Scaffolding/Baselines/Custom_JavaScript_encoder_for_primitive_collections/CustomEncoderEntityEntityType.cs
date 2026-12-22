@@ -68,6 +68,7 @@ public partial class CustomEncoderEntityEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "INTEGER"));
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("CustomEncoderEntityUnsafeAccessors.Id", "TestNamespace") });
 
         var values = runtimeEntityType.AddProperty(
             "Values",
@@ -112,6 +113,7 @@ public partial class CustomEncoderEntityEntityType
                     json: true)));
         var valuesElementType = values.SetElementType(typeof(string));
         valuesElementType.TypeMapping = values.TypeMapping.ElementTypeMapping;
+        values.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("CustomEncoderEntityUnsafeAccessors.Values", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

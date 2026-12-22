@@ -67,6 +67,7 @@ public partial class CustomEncoderEntityEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.IdentityColumn);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("CustomEncoderEntityUnsafeAccessors.Id", "TestNamespace") });
 
         var values = runtimeEntityType.AddProperty(
             "Values",
@@ -120,6 +121,7 @@ public partial class CustomEncoderEntityEntityType
         var valuesElementType = values.SetElementType(typeof(string));
         valuesElementType.TypeMapping = values.TypeMapping.ElementTypeMapping;
         values.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        values.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("CustomEncoderEntityUnsafeAccessors.Values", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });
