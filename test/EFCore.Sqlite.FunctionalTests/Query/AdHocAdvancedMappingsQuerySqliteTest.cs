@@ -473,4 +473,52 @@ END;
             public DateOnly Date { get; set; }
         }
     }
+
+    [Fact]
+    public virtual async Task TimeOnly_ToTimeSpan_with_default_TimeSpan_mapping_converted_to_ticks()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextDefaultTimeSpanTicks>(
+            seed: async c =>
+            {
+                c.Add(new ContextDefaultTimeSpanTicks.Entity { Id = 1, Time = new TimeOnly(10, 20, 30) });
+                await c.SaveChangesAsync();
+            },
+            shouldLogCategory: category => category == DbLoggerCategory.Database.Command.Name);
+
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        // The stored text is not in the ticks format of the default TimeSpan mapping, so this must not be translated.
+        var timeSpan = await context.Set<ContextDefaultTimeSpanTicks.Entity>()
+            .Select(e => e.Time.ToTimeSpan())
+            .SingleAsync();
+
+        Assert.Equal(new TimeSpan(10, 20, 30), timeSpan);
+        AssertSql(
+            """
+SELECT "e"."Time"
+FROM "Entity" AS "e"
+LIMIT 2
+""");
+
+        var parameter = new TimeSpan(10, 20, 30);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => context.Set<ContextDefaultTimeSpanTicks.Entity>().Where(e => e.Time.ToTimeSpan() == parameter).ToListAsync());
+        Assert.Contains(nameof(TimeOnly.ToTimeSpan), exception.Message);
+    }
+
+    protected class ContextDefaultTimeSpanTicks(DbContextOptions options) : DbContext(options)
+    {
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+            => configurationBuilder.DefaultTypeMapping<TimeSpan>().HasConversion<long>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Entity>();
+
+        public class Entity
+        {
+            public int Id { get; set; }
+            public TimeOnly Time { get; set; }
+        }
+    }
 }

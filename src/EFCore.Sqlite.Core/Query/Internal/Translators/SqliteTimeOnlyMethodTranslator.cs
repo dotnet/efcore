@@ -53,8 +53,10 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
             (not null, nameof(TimeOnly.AddMinutes), [var minutes]) => AddTicks(instance, minutes, TimeSpan.TicksPerMinute),
             (not null, nameof(TimeOnly.Add), [var timeSpan]) => Add(instance, sqlExpressionFactory.ApplyDefaultTypeMapping(timeSpan)),
 
-            // Both are stored as the same text for times of day, so only the type changes.
-            (not null, nameof(TimeOnly.ToTimeSpan), []) => ToTimeSpan(sqlExpressionFactory.Convert(instance, typeof(TimeSpan))),
+            // Both are stored as the same text for times of day, so only the type changes. The default TimeSpan
+            // mapping is applied first, since a converter on it would read that text in another format.
+            (not null, nameof(TimeOnly.ToTimeSpan), []) => ToTimeSpan(
+                sqlExpressionFactory.ApplyDefaultTypeMapping(sqlExpressionFactory.Convert(instance, typeof(TimeSpan)))),
 
             // strftime() only keeps milliseconds, so the conversion is done in .NET to preserve the full precision.
             (null, nameof(TimeOnly.FromDateTime), [var dateTime]) => FromDateTime(sqlExpressionFactory.ApplyDefaultTypeMapping(dateTime)),

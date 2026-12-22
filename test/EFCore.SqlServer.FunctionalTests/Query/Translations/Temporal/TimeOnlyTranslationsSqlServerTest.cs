@@ -117,6 +117,27 @@ WHERE DATEADD(minute, CAST(3.0E0 AS int), [b].[TimeOnly]) = '15:33:10'
         AssertSql();
     }
 
+    public override async Task Add_TimeSpan_wraps_around_midnight()
+    {
+        await AssertTranslationFailed(base.Add_TimeSpan_wraps_around_midnight);
+
+        AssertSql();
+    }
+
+    public override async Task Add_negative_TimeSpan_wraps_around_midnight()
+    {
+        await AssertTranslationFailed(base.Add_negative_TimeSpan_wraps_around_midnight);
+
+        AssertSql();
+    }
+
+    public override async Task ToTimeSpan()
+    {
+        await AssertTranslationFailed(base.ToTimeSpan);
+
+        AssertSql();
+    }
+
     public override async Task IsBetween()
     {
         await base.IsBetween();

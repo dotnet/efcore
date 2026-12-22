@@ -484,12 +484,9 @@ FROM "BasicTypesEntities" AS "b"
 """);
     }
 
-    [Fact]
-    public virtual async Task Add_TimeSpan_wraps_around_midnight()
+    public override async Task Add_TimeSpan_wraps_around_midnight()
     {
-        var timeSpan = new TimeSpan(1, 10, 0, 0);
-
-        await AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.TimeOnly.Add(timeSpan) == new TimeOnly(1, 30, 10)));
+        await base.Add_TimeSpan_wraps_around_midnight();
 
         AssertSql(
             """
@@ -501,11 +498,9 @@ WHERE ef_time_add("b"."TimeOnly", ef_ticks(@timeSpan)) = '01:30:10'
 """);
     }
 
-    [Fact]
-    public virtual async Task Add_negative_TimeSpan_wraps_around_midnight()
+    public override async Task Add_negative_TimeSpan_wraps_around_midnight()
     {
-        await AssertQuery(
-            ss => ss.Set<BasicTypesEntity>().Where(b => b.TimeOnly.Add(TimeSpan.FromHours(-16)) == new TimeOnly(23, 30, 10)));
+        await base.Add_negative_TimeSpan_wraps_around_midnight();
 
         AssertSql(
             """
@@ -515,10 +510,9 @@ WHERE ef_time_add("b"."TimeOnly", -576000000000) = '23:30:10'
 """);
     }
 
-    [Fact]
-    public virtual async Task ToTimeSpan()
+    public override async Task ToTimeSpan()
     {
-        await AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.TimeOnly.ToTimeSpan() == new TimeSpan(15, 30, 10)));
+        await base.ToTimeSpan();
 
         AssertSql(
             """
