@@ -26,6 +26,9 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     private static readonly bool UseOldBehavior39690
         = AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue39690", out var enabled) && enabled;
 
+    private static readonly bool UseOldBehavior40074
+        = AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue40074", out var enabled) && enabled;
+
     private static readonly bool UseNewBehavior7776
         = AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue7776", out var enabled) && enabled;
 
@@ -1783,20 +1786,47 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             return null;
         }
 
+        // Expanding a body also processes the subqueries in it (o.OrderDetails.Any()), which binds their references to
+        // the parent's element to the parent's parameter at that point. A join applied while expanding a later body
+        // replaces that parameter, so remember where each one sits in the navigation tree, to rebind it to the final
+        // parameter (#40074).
+        var expansionParameters = new List<Expression>();
+        var expansionTrees = new List<NavigationTreeNode>();
+        Expression ExpandOnParent(LambdaExpression lambda)
+        {
+            if (!UseOldBehavior40074
+                && !expansionParameters.Contains(parent.CurrentParameter))
+            {
+                expansionParameters.Add(parent.CurrentParameter);
+                expansionTrees.Add(parent.CurrentTree);
+            }
+
+            return ExpandNavigationsForSource(parent, RemapLambdaExpression(parent, lambda));
+        }
+
         // Expand every body on the parent first (this applies the joins and may widen the parent's
         // element shape), then generate all lambdas over the final parameter. Re-expanding the key
         // selector is idempotent with respect to joins already applied by ProcessGroupBy.
-        var keyBody = ExpandNavigationsForSource(parent, RemapLambdaExpression(parent, originalKeySelector));
+        var keyBody = ExpandOnParent(originalKeySelector);
         var aggregateBodies = new Expression?[scanner.Aggregates.Count];
         for (var i = 0; i < scanner.Aggregates.Count; i++)
         {
             var aggregateSelector = scanner.Aggregates[i].Selector;
             aggregateBodies[i] = aggregateSelector == null
                 ? null
-                : ExpandNavigationsForSource(parent, RemapLambdaExpression(parent, aggregateSelector));
+                : ExpandOnParent(aggregateSelector);
         }
 
-        var keySelector = GenerateLambda(keyBody, parent.CurrentParameter);
+        var parameterRebinder = UseOldBehavior40074
+            ? null
+            : new ReplacingExpressionVisitor(expansionParameters, expansionTrees.Select(tree => tree.GetExpression()).ToList());
+        LambdaExpression GenerateOnParent(Expression body)
+        {
+            var lambda = GenerateLambda(body, parent.CurrentParameter);
+            return parameterRebinder == null ? lambda : (LambdaExpression)parameterRebinder.Visit(lambda);
+        }
+
+        var keySelector = GenerateOnParent(keyBody);
         var elementType = parent.CurrentParameter.Type;
         var groupByCall = Expression.Call(
             QueryableMethods.GroupByWithKeySelector.MakeGenericMethod(elementType, keySelector.ReturnType),
@@ -1815,7 +1845,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             var aggregate = scanner.Aggregates[i];
             var newSelector = aggregateBodies[i] == null
                 ? null
-                : GenerateLambda(aggregateBodies[i]!, parent.CurrentParameter);
+                : GenerateOnParent(aggregateBodies[i]!);
             aggregateReplacements[aggregate.Call] = RebuildLiftedAggregate(
                 aggregate, groupingParameter, originalElementType, elementType, newSelector);
         }

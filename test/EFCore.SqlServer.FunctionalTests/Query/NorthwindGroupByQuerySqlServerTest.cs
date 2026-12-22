@@ -2488,6 +2488,52 @@ GROUP BY [o].[EmployeeID]
 """);
     }
 
+    public override async Task GroupBy_aggregate_over_collection_navigation_before_aggregate_through_navigation(bool async)
+    {
+        await base.GroupBy_aggregate_over_collection_navigation_before_aggregate_through_navigation(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], COUNT([s].[value]) AS [WithLargeDetails], COUNT(CASE
+    WHEN [c].[City] = N'London' THEN 1
+END) AS [Londons]
+FROM [Orders] AS [o]
+LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+OUTER APPLY (
+    SELECT CASE
+        WHEN EXISTS (
+            SELECT 1
+            FROM [Order Details] AS [o0]
+            WHERE [o].[OrderID] = [o0].[OrderID] AND [o0].[Quantity] > CAST(50 AS smallint)) THEN 1
+    END AS [value]
+) AS [s]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_over_collection_through_navigation_before_aggregate_through_other_navigation(
+        bool async)
+    {
+        await base.GroupBy_aggregate_over_collection_through_navigation_before_aggregate_through_other_navigation(async);
+
+        AssertSql(
+            """
+SELECT [o].[ProductID] AS [Key], COUNT([s].[value]) AS [LargeOrders], MAX([p].[UnitsInStock]) AS [MaxStock]
+FROM [Order Details] AS [o]
+INNER JOIN [Orders] AS [o0] ON [o].[OrderID] = [o0].[OrderID]
+INNER JOIN [Products] AS [p] ON [o].[ProductID] = [p].[ProductID]
+OUTER APPLY (
+    SELECT CASE
+        WHEN (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o1]
+            WHERE [o0].[OrderID] = [o1].[OrderID]) > 3 THEN 1
+    END AS [value]
+) AS [s]
+GROUP BY [o].[ProductID]
+""");
+    }
+
     public override async Task GroupBy_aggregate_through_navigation_with_filtered_include_in_subquery(bool async)
     {
         await base.GroupBy_aggregate_through_navigation_with_filtered_include_in_subquery(async);
