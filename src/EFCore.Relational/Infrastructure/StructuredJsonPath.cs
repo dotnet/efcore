@@ -88,7 +88,7 @@ public class StructuredJsonPath
     /// </param>
     /// <param name="appendPropertyName">A callback that appends a property name to the string builder.</param>
     /// <returns>The same <see cref="StringBuilder" /> for chaining.</returns>
-    public StringBuilder AppendTo(
+    public virtual StringBuilder AppendTo(
         StringBuilder builder,
         char? wildcardForNullIndex,
         Action<StringBuilder, string> appendPropertyName)
