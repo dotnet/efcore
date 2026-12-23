@@ -489,6 +489,9 @@
   <data name="ConvertersCannotBeComposed" xml:space="preserve">
     <value>Cannot compose converter from '{typeOneIn}' to '{typeOneOut}' with converter from '{typeTwoIn}' to '{typeTwoOut}' because the output type of the first converter doesn't match the input type of the second converter.</value>
   </data>
+  <data name="ConvertersCannotBeComposedForJsonCollection" xml:space="preserve">
+    <value>Cannot compose converter from '{typeOneIn}' to '{typeOneOut}' with converter from '{typeTwoIn}' to '{typeTwoOut}' because the second converter can't create '{typeOneOut}' when reading the collection from JSON. Change the output type of the first converter to '{typeTwoIn}' or '{supportedType}'.</value>
+  </data>
   <data name="DataBindingToLocalWithIListSource" xml:space="preserve">
     <value>Data binding directly to 'DbSet.Local' is not supported since it does not provide a stable ordering. For WPF, bind to 'DbSet.Local.ToObservableCollection'. For WinForms, bind to 'DbSet.Local.ToBindingList'. For ASP.NET WebForms, bind to 'DbSet.ToList' or use Model Binding.</value>
   </data>
@@ -1187,6 +1190,10 @@
   <data name="LogOptimisticConcurrencyException" xml:space="preserve">
     <value>{error}</value>
     <comment>Debug CoreEventId.OptimisticConcurrencyException Exception</comment>
+  </data>
+  <data name="LogOwnedEntitiesWithoutOwner" xml:space="preserve">
+    <value>A tracking query is attempting to project an owned entity without a corresponding owner in its result, but owned entities cannot be tracked without their owner. Either include the owner entity in the result or make the query non-tracking using 'AsNoTracking'.</value>
+    <comment>Warning CoreEventId.OwnedEntitiesWithoutOwnerWarning</comment>
   </data>
   <data name="LogPossibleIncorrectRequiredNavigationWithQueryFilterInteraction" xml:space="preserve">
     <value>Entity '{principalEntityType}' has a global query filter defined and is the required end of a relationship with the entity '{declaringEntityType}'. This may lead to unexpected results when the required entity is filtered out. Either configure the navigation as optional, or define matching query filters for both entities in the navigation. See https://go.microsoft.com/fwlink/?linkid=2131316 for more information.</value>

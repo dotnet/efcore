@@ -2433,6 +2433,42 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
             modelBuilder);
     }
 
+    [Fact]
+    public virtual void Detects_duplicate_foreignKey_names_within_hierarchy_with_different_on_update_action()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>();
+        modelBuilder.Entity<Cat>().HasOne<Person>().WithMany().HasForeignKey(c => c.Name).HasPrincipalKey(p => p.Name)
+            .HasConstraintName("FK_Animal_Person_Name").OnUpdate(ReferentialAction.Cascade);
+        modelBuilder.Entity<Dog>().HasOne<Person>().WithMany().HasForeignKey(d => d.Name).HasPrincipalKey(p => p.Name)
+            .HasConstraintName("FK_Animal_Person_Name");
+
+        VerifyError(
+            RelationalStrings.DuplicateForeignKeyUpdateBehaviorMismatch(
+                "{'" + nameof(Dog.Name) + "'}", nameof(Dog),
+                "{'" + nameof(Cat.Name) + "'}", nameof(Cat),
+                nameof(Animal), "FK_Animal_Person_Name",
+                ReferentialAction.NoAction, ReferentialAction.Cascade),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Passes_for_duplicate_foreignKey_names_within_hierarchy_with_same_on_update_action()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>();
+        modelBuilder.Entity<Cat>().HasOne<Person>().WithMany().HasForeignKey(c => c.Name).HasPrincipalKey(p => p.Name)
+            .HasConstraintName("FK_Animal_Person_Name").OnUpdate(ReferentialAction.SetNull);
+        modelBuilder.Entity<Dog>().HasOne<Person>().WithMany().HasForeignKey(d => d.Name).HasPrincipalKey(p => p.Name)
+            .HasConstraintName("FK_Animal_Person_Name").OnUpdate(ReferentialAction.SetNull);
+
+        var model = Validate(modelBuilder);
+
+        var constraint = model.GetRelationalModel().FindTable(nameof(Animal), null)!.ForeignKeyConstraints
+            .Single(c => c.Name == "FK_Animal_Person_Name");
+        Assert.Equal(ReferentialAction.SetNull, constraint.OnUpdateAction);
+    }
+
     [Fact] // #28488
     public virtual void Passes_for_table_splitting_foreign_key_with_the_same_truncated_name_as_another_foreign_key()
     {

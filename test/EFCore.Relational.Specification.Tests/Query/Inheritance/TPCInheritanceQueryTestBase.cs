@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.TestModels.InheritanceModel;
 
 namespace Microsoft.EntityFrameworkCore.Query.Inheritance;
@@ -35,6 +36,37 @@ public abstract class TPCInheritanceQueryTestBase<TFixture> : InheritanceQueryTe
     // TPC does not have discriminator
     public override Task Discriminator_with_cast_in_shadow_property(bool async)
         => Task.CompletedTask;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual async Task Can_query_all_types_with_buffering_execution_strategy(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<RetryingTpcContext>(
+            onModelCreating: modelBuilder =>
+            {
+                modelBuilder.Entity<RetryingTpcItem>().UseTpcMappingStrategy();
+                modelBuilder.Entity<RetryingTpcItem>().Property(item => item.Id).ValueGeneratedNever();
+                modelBuilder.Entity<RetryingTpcBook>().ToTable("Books");
+                modelBuilder.Entity<RetryingTpcRecording>().ToTable("Recordings");
+            },
+            // The strategy advertises RetriesOnFailure so EF buffers query results, but it never retries.
+            addServices: services => services.AddScoped<IExecutionStrategyFactory, BufferingExecutionStrategyFactory>(),
+            seed: async context =>
+            {
+                context.Add(new RetryingTpcRecording { Id = 1, DurationSeconds = 90 });
+                await context.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+        Fixture.TestSqlLoggerFactory.Clear();
+
+        var items = async
+            ? await context.Set<RetryingTpcItem>().ToListAsync()
+            : context.Set<RetryingTpcItem>().ToList();
+
+        Assert.Equal(90, Assert.IsType<RetryingTpcRecording>(Assert.Single(items)).DurationSeconds);
+    }
 
     [Fact]
     public virtual void Using_from_sql_throws()
@@ -124,4 +156,34 @@ public abstract class TPCInheritanceQueryTestBase<TFixture> : InheritanceQueryTe
 
     protected override void UseTransaction(DatabaseFacade facade, IDbContextTransaction transaction)
         => facade.UseTransaction(transaction.GetDbTransaction());
+
+    private sealed class BufferingExecutionStrategyFactory(ExecutionStrategyDependencies dependencies) : IExecutionStrategyFactory
+    {
+        public IExecutionStrategy Create()
+            => new BufferingExecutionStrategy(dependencies);
+    }
+
+    private sealed class BufferingExecutionStrategy(ExecutionStrategyDependencies dependencies)
+        : ExecutionStrategy(dependencies, maxRetryCount: 1, maxRetryDelay: TimeSpan.Zero)
+    {
+        protected override bool ShouldRetryOn(Exception exception)
+            => false;
+    }
+
+    private sealed class RetryingTpcContext(DbContextOptions options) : DbContext(options);
+
+    private abstract class RetryingTpcItem
+    {
+        public int Id { get; set; }
+    }
+
+    private sealed class RetryingTpcBook : RetryingTpcItem
+    {
+        public int PageCount { get; set; }
+    }
+
+    private sealed class RetryingTpcRecording : RetryingTpcItem
+    {
+        public int DurationSeconds { get; set; }
+    }
 }

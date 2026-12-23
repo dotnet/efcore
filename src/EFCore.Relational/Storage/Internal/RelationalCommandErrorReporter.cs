@@ -7,6 +7,10 @@ using Microsoft.EntityFrameworkCore.Utilities;
 
 namespace Microsoft.EntityFrameworkCore.Storage.Internal;
 
+// This type is intentionally internal, not pubternal: it holds a SharedStopwatch (src/Shared/SharedStopwatch.cs), which is an
+// internal type that is compiled separately into each assembly that includes it. A public member whose signature mentions it
+// would fail with CS0051, so everything that exposes this struct (ConfigureCommandErrorReporter, the BufferedDataReader
+// constructor) must stay internal too.
 internal readonly struct RelationalCommandErrorReporter
 {
     private readonly IRelationalConnection _connection;

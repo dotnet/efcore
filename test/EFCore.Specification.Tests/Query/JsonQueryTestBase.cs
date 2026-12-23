@@ -2378,22 +2378,23 @@ public abstract class JsonQueryTestBase<TFixture>(TFixture fixture) : QueryTestB
             });
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task Project_json_reference_in_tracking_query_fails(bool async)
-        // verify exception on the provider level, relational and core throw different exceptions
+    public virtual Task Project_json_reference_in_tracking_query(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<JsonEntityBasic>().Select(x => x.OwnedReferenceRoot));
+            ss => ss.Set<JsonEntityBasic>().Select(x => new { x.Id, x.OwnedReferenceRoot }),
+            elementSorter: e => e.Id,
+            elementAsserter: (e, a) => AssertEqual(e.OwnedReferenceRoot, a.OwnedReferenceRoot));
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task Project_json_collection_in_tracking_query_fails(bool async)
-        // verify exception on the provider level, relational and core throw different exceptions
+    public virtual Task Project_json_collection_in_tracking_query(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<JsonEntityBasic>().Select(x => x.OwnedCollectionRoot));
+            ss => ss.Set<JsonEntityBasic>().Select(x => new { x.Id, x.OwnedCollectionRoot }),
+            elementSorter: e => e.Id,
+            elementAsserter: (e, a) => AssertCollection(e.OwnedCollectionRoot, a.OwnedCollectionRoot, ordered: true));
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task Project_json_entity_in_tracking_query_fails_even_when_owner_is_present(bool async)
-        // verify exception on the provider level, relational and core throw different exceptions
+    public virtual Task Project_json_entity_in_tracking_query_with_owner(bool async)
         => AssertQuery(
             async,
             ss => ss.Set<JsonEntityBasic>().Select(x => new
@@ -2401,7 +2402,14 @@ public abstract class JsonQueryTestBase<TFixture>(TFixture fixture) : QueryTestB
                 x,
                 x.OwnedReferenceRoot,
                 x.OwnedCollectionRoot
-            }));
+            }),
+            elementSorter: e => e.x.Id,
+            elementAsserter: (e, a) =>
+            {
+                AssertEqual(e.x, a.x);
+                AssertEqual(e.OwnedReferenceRoot, a.OwnedReferenceRoot);
+                AssertCollection(e.OwnedCollectionRoot, a.OwnedCollectionRoot, ordered: true);
+            });
 
     #region Non-shared test resources
 

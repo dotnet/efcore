@@ -464,6 +464,113 @@ public abstract class TableSplittingTestBase : NonSharedModelTestBase, IClassFix
         }
     }
 
+    [Fact]
+    public virtual async Task Can_add_optional_dependent_with_concurrency_token()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextConcurrencyTokenDependent>(
+            seed: context =>
+            {
+                context.AddRange(
+                    new Document { Id = 1, Name = "First" },
+                    new Document { Id = 2, Name = "Second" });
+
+                return context.SaveChangesAsync();
+            });
+
+        using (var context = contextFactory.CreateDbContext())
+        {
+            var document = await context.Documents.Include(d => d.Signature).SingleAsync(d => d.Id == 1);
+
+            Assert.Null(document.Signature);
+
+            document.Signature = new DocumentSignature { Hash = "hash-1", Data = [1, 2, 3] };
+
+            await context.SaveChangesAsync();
+        }
+
+        using (var context = contextFactory.CreateDbContext())
+        {
+            var document = await context.Documents.Include(d => d.Signature).SingleAsync(d => d.Id == 1);
+
+            Assert.Equal("hash-1", document.Signature!.Hash);
+            Assert.Equal([1, 2, 3], document.Signature.Data);
+
+            document.Signature.Hash = "hash-2";
+
+            await context.SaveChangesAsync();
+        }
+
+        using (var context = contextFactory.CreateDbContext())
+        {
+            var document = await context.Documents.Include(d => d.Signature).SingleAsync(d => d.Id == 2);
+
+            using (var otherContext = contextFactory.CreateDbContext())
+            {
+                var otherDocument = await otherContext.Documents.Include(d => d.Signature).SingleAsync(d => d.Id == 2);
+                otherDocument.Signature = new DocumentSignature { Hash = "hash-3" };
+
+                await otherContext.SaveChangesAsync();
+            }
+
+            document.Signature = new DocumentSignature { Hash = "hash-4" };
+
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => context.SaveChangesAsync());
+
+            // The dependent is in the row now, so it's saved as an update of the stored values
+            var signatureEntry = context.Entry(document.Signature);
+            signatureEntry.State = EntityState.Modified;
+            signatureEntry.OriginalValues.SetValues((await signatureEntry.GetDatabaseValuesAsync())!);
+
+            Assert.Equal("hash-3", signatureEntry.Property(s => s.Hash).OriginalValue);
+
+            await context.SaveChangesAsync();
+        }
+
+        using (var context = contextFactory.CreateDbContext())
+        {
+            var documents = await context.Documents.Include(d => d.Signature).OrderBy(d => d.Id).ToListAsync();
+
+            Assert.Equal("hash-2", documents[0].Signature!.Hash);
+            Assert.Equal("hash-4", documents[1].Signature!.Hash);
+        }
+    }
+
+    [Fact]
+    public virtual async Task Can_add_optional_dependent_with_shared_concurrency_token_without_principal()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextSharedConcurrencyTokenDependent>(
+            seed: context =>
+            {
+                var document = new Document { Id = 1, Name = "First" };
+                context.Add(document);
+                context.Entry(document).Property("Hash").CurrentValue = "hash-1";
+
+                return context.SaveChangesAsync();
+            });
+
+        using (var context = contextFactory.CreateDbContext())
+        {
+            context.Add(new DocumentSignature { Id = 1, Hash = "stale", Data = [1, 2, 3] });
+
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => context.SaveChangesAsync());
+        }
+
+        using (var context = contextFactory.CreateDbContext())
+        {
+            context.Add(new DocumentSignature { Id = 1, Hash = "hash-1", Data = [1, 2, 3] });
+
+            await context.SaveChangesAsync();
+        }
+
+        using (var context = contextFactory.CreateDbContext())
+        {
+            var document = await context.Documents.Include(d => d.Signature).SingleAsync();
+
+            Assert.Equal("hash-1", document.Signature!.Hash);
+            Assert.Equal([1, 2, 3], document.Signature.Data);
+        }
+    }
+
     protected async Task Test_roundtrip(Action<ModelBuilder> onModelCreating)
     {
         await InitializeAsync(onModelCreating);
@@ -1598,6 +1705,62 @@ public abstract class TableSplittingTestBase : NonSharedModelTestBase, IClassFix
     protected class CarSpecs
     {
         public int Doors { get; set; }
+    }
+
+    protected class ContextConcurrencyTokenDependent(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Document> Documents
+            => Set<Document>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Document>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.HasOne(e => e.Signature).WithOne().HasForeignKey<DocumentSignature>(s => s.Id);
+            });
+            modelBuilder.Entity<DocumentSignature>(b =>
+            {
+                b.ToTable("Documents");
+                b.Property(s => s.Hash).IsConcurrencyToken();
+            });
+        }
+    }
+
+    protected class ContextSharedConcurrencyTokenDependent(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Document> Documents
+            => Set<Document>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Document>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.Property<string>("Hash").IsConcurrencyToken();
+                b.HasOne(e => e.Signature).WithOne().HasForeignKey<DocumentSignature>(s => s.Id);
+            });
+            modelBuilder.Entity<DocumentSignature>(b =>
+            {
+                b.ToTable("Documents");
+                b.Property(s => s.Hash).IsConcurrencyToken();
+                b.Property(s => s.Data).IsRequired();
+            });
+        }
+    }
+
+    protected class Document
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public DocumentSignature? Signature { get; set; }
+    }
+
+    protected class DocumentSignature
+    {
+        public int Id { get; set; }
+        public string Hash { get; set; } = null!;
+        public byte[]? Data { get; set; }
     }
 
     protected class Context29196(DbContextOptions options) : DbContext(options)

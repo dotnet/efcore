@@ -780,6 +780,34 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
             elementSorter: e => e.Key);
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_over_collection_navigation_before_aggregate_through_navigation(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.EmployeeID)
+                .Select(g => new
+                {
+                    g.Key,
+                    WithLargeDetails = g.Count(o => o.OrderDetails.Any(od => od.Quantity > 50)),
+                    Londons = g.Count(o => o.Customer!.City == "London")
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_over_collection_through_navigation_before_aggregate_through_other_navigation(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<OrderDetail>()
+                .GroupBy(od => od.ProductID)
+                .Select(g => new
+                {
+                    g.Key,
+                    LargeOrders = g.Count(od => od.Order.OrderDetails.Count() > 3),
+                    MaxStock = g.Max(od => od.Product.UnitsInStock)
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task GroupBy_aggregate_through_navigation_with_filtered_include_in_subquery(bool async)
         => AssertQuery(
             async,
@@ -2603,16 +2631,154 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task GroupBy_let_orderby_projection_with_coalesce_operation(bool async)
-        // Select with grouping. Issue #18923.
+        // Issue #18923.
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .GroupBy(c => c.City)
+                .Select(g => new { citiesCount = g.Count(), g })
+                .OrderByDescending(x => x.citiesCount)
+                .ThenBy(x => x.g.Key)
+                .Select(x => new { Locality = x.g.Key ?? "Unknown", Count = x.citiesCount }),
+            elementSorter: e => e.Locality);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_let_aggregate_where_orderby(bool async)
+        // Issue #17673.
+        => AssertQuery(
+            async,
+            ss => from o in ss.Set<Order>()
+                  group o by o.CustomerID into g
+                  orderby g.Key descending
+                  let total = g.Sum(o => o.OrderID)
+                  where total > 100000
+                  select new { g.Key, Total = total },
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_multiple_lets(bool async)
+        // Issue #17673.
+        => AssertQuery(
+            async,
+            ss => from o in ss.Set<Order>()
+                  group o by o.CustomerID into g
+                  let count = g.Count()
+                  let recent = g.Where(o => o.OrderID > 10800)
+                  where count > 5
+                  let average = g.Sum(o => o.OrderID) / count
+                  orderby average descending, g.Key
+                  select new { g.Key, Count = count, Average = average, RecentCount = recent.Count() },
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_let_OrderByDescending_First(bool async)
+        // Issue #17673.
+        => AssertQuery(
+            async,
+            ss => from o in ss.Set<Order>()
+                  group o by o.CustomerID into g
+                  let last = g.OrderByDescending(o => o.OrderID).First()
+                  where last.OrderDate > new DateTime(1998, 4, 1)
+                  orderby last.OrderID
+                  select new { g.Key, last.OrderID, last.OrderDate },
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_let_orderby_Skip_Take(bool async)
+        // Issue #17673.
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.CustomerID)
+                .Select(g => new { g, count = g.Count() })
+                .OrderByDescending(x => x.count)
+                .ThenBy(x => x.g.Key)
+                .Skip(2)
+                .Take(5)
+                .Select(x => new { x.g.Key, Count = x.count }),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_let_Count_and_LongCount(bool async)
+    {
+        // Issue #17673.
+        await AssertCount(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID).Select(g => new { g, count = g.Count() }).Where(x => x.count > 10));
+        await AssertCount(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID).Select(g => new { g, count = g.Count() }),
+            x => x.count > 10);
+        await AssertLongCount(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID).Select(g => new { g, count = g.Count() }).Where(x => x.count > 10));
+        await AssertLongCount(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID).Select(g => new { g, count = g.Count() }),
+            x => x.count > 10);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_let_Any_and_All(bool async)
+    {
+        // Issue #17673. The first query of each operator returns true, and the second one false.
+        await AssertAny(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID).Select(g => new { g, count = g.Count() }).Where(x => x.count > 30));
+        await AssertAny(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID).Select(g => new { g, count = g.Count() }),
+            x => x.count > 100);
+        await AssertAll(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID).Select(g => new { g, count = g.Count() }),
+            x => x.count > 0 && x.g.Key != null);
+        await AssertAll(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID).Select(g => new { g, count = g.Count() }),
+            x => x.count > 10);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_let_orderby_implicitly_widened_key(bool async)
+        => AssertQuery(
+            async,
+            ss => OrderByObject(
+                    ss.Set<Order>()
+                        .GroupBy(o => o.CustomerID)
+                        .Select(g => new { g, Key = g.Key }),
+                    x => x.Key)
+                .Select(x => x.Key),
+            assertOrder: true);
+
+    private static IOrderedQueryable<T> OrderByObject<T>(
+        IQueryable<T> source,
+        Expression<Func<T, object?>> keySelector)
+        => source.OrderBy(keySelector);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_let_Distinct_is_not_translated(bool async)
+        // Only Where, OrderBy/ThenBy, Skip and Take can follow a projection which contains the grouping itself.
         => AssertTranslationFailedWithDetails(
             () => AssertQuery(
                 async,
-                ss => ss.Set<Customer>()
-                    .GroupBy(c => c.City)
-                    .Select(g => new { citiesCount = g.Count(), g })
-                    .OrderByDescending(x => x.citiesCount)
-                    .ThenBy(x => x.g.Key)
-                    .Select(x => new { Locality = x.g.Key ?? "Unknown", Count = x.citiesCount })),
+                ss => ss.Set<Order>()
+                    .GroupBy(o => o.CustomerID)
+                    .Select(g => new { g, count = g.Count() })
+                    .Distinct()
+                    .Select(x => new { x.g.Key, Count = x.count })),
+            CoreStrings.QuerySelectContainsGrouping);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_let_grouping_projected_is_not_translated(bool async)
+        // The grouping itself can't be projected, also when it's carried by a 'let'.
+        => AssertTranslationFailedWithDetails(
+            () => AssertQuery(
+                async,
+                ss => from o in ss.Set<Order>()
+                      group o by o.CustomerID into g
+                      let count = g.Count()
+                      select new { Count = count, Grouping = g }),
             CoreStrings.QuerySelectContainsGrouping);
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -4456,6 +4622,104 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
                     g.Key, A = g.Sum(int (Order o) => ss.Set<OrderDetail>().Count(od => od.OrderID == o.OrderID))
                 }),
             elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_subquery_Distinct_aggregates(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Count = g.Select(o => o.OrderDetails.Count()).Distinct().Count(),
+                    LongCount = g.Select(o => o.OrderDetails.Count()).Distinct().LongCount(),
+                    Sum = g.Select(o => o.OrderDetails.Count()).Distinct().Sum(),
+                    Average = g.Select(o => o.OrderDetails.Count()).Distinct().Average()
+                }),
+            elementSorter: e => e.Key);
+
+    // Many orders have no such order detail, so most groups have several nulls, which count as a single distinct value.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_nullable_subquery_Distinct_Count(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Count = g.Select(int? (Order o) => o.OrderDetails.Where(od => od.Quantity > 50).Max(int? (OrderDetail od) => od.ProductID))
+                        .Distinct().Count(),
+                    LongCount = g.Select(int? (Order o) => o.OrderDetails.Where(od => od.Quantity > 50).Max(int? (OrderDetail od) => od.ProductID))
+                        .Distinct().LongCount()
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_subquery_Distinct_Count_with_predicate(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Count = g.Select(o => o.OrderDetails.Count()).Distinct().Count(c => c > 1),
+                    LongCount = g.Select(o => o.OrderDetails.Count()).Distinct().LongCount(c => c < 4)
+                }),
+            elementSorter: e => e.Key);
+
+    // The subquery returns no rows, which must neither remove the group nor be left out of the count.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_uncorrelated_empty_subquery_Distinct_Count(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Total = g.Count(),
+                    Count = g.Select(o => ss.Set<Employee>().Where(e => e.City == "Nowhere").OrderBy(e => e.EmployeeID)
+                        .Select(e => (uint?)e.EmployeeID).FirstOrDefault()).Distinct().Count()
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Max_over_uncorrelated_empty_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Total = g.Count(),
+                    Max = g.Max(uint? (Order o) => ss.Set<Employee>().Where(e => e.City == "Nowhere").OrderBy(e => e.EmployeeID)
+                        .Select(e => (uint?)e.EmployeeID).FirstOrDefault())
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_LongCount_with_subquery_predicate(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new { g.Key, LongCount = g.LongCount(o => o.OrderDetails.Count() > 2) }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_expression_with_outer_reference_Distinct_aggregates(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(c => c.CustomerID.StartsWith("A"))
+                .Select(c => new
+                {
+                    c.CustomerID,
+                    Count = ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                        .Select(g => g.Select(o => o.OrderID % 3 + c.CustomerID.Length).Distinct().Count()).Max(),
+                    LongCount = ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                        .Select(g => g.Select(o => o.OrderID % 3 + c.CustomerID.Length).Distinct().LongCount()).Max(),
+                    Sum = ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                        .Select(g => g.Select(o => o.OrderID % 3 + c.CustomerID.Length).Distinct().Sum()).Max()
+                }),
+            elementSorter: e => e.CustomerID);
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task GroupBy_aggregate_from_multiple_query_with_inner_aggregate_over_outer_key(bool async)

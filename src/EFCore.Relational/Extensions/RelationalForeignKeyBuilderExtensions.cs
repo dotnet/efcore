@@ -494,4 +494,186 @@ public static class RelationalForeignKeyBuilderExtensions
         ConstraintDeferrability? deferrability,
         bool fromDataAnnotation = false)
         => relationship.CanSetAnnotation(RelationalAnnotationNames.Deferrability, deferrability, fromDataAnnotation);
+
+    /// <summary>
+    ///     Configures the action performed by the database when a value of the referenced key is updated.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This only affects the database schema. EF itself never updates key values of tracked entities.
+    ///     </para>
+    ///     <para>
+    ///         See <see href="https://aka.ms/efcore-docs-modeling">Modeling entity types and relationships</see> for more information and examples.
+    ///     </para>
+    /// </remarks>
+    /// <param name="referenceCollectionBuilder">The builder being used to configure the relationship.</param>
+    /// <param name="onUpdateAction">The action to perform.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
+    public static ReferenceCollectionBuilder OnUpdate(
+        this ReferenceCollectionBuilder referenceCollectionBuilder,
+        ReferentialAction onUpdateAction)
+    {
+        referenceCollectionBuilder.Metadata.SetOnUpdateAction(onUpdateAction);
+
+        return referenceCollectionBuilder;
+    }
+
+    /// <summary>
+    ///     Configures the action performed by the database when a value of the referenced key is updated.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This only affects the database schema. EF itself never updates key values of tracked entities.
+    ///     </para>
+    ///     <para>
+    ///         See <see href="https://aka.ms/efcore-docs-modeling">Modeling entity types and relationships</see> for more information and examples.
+    ///     </para>
+    /// </remarks>
+    /// <param name="referenceCollectionBuilder">The builder being used to configure the relationship.</param>
+    /// <param name="onUpdateAction">The action to perform.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
+    /// <typeparam name="TEntity">The principal entity type in this relationship.</typeparam>
+    /// <typeparam name="TRelatedEntity">The dependent entity type in this relationship.</typeparam>
+    public static ReferenceCollectionBuilder<TEntity, TRelatedEntity> OnUpdate<TEntity, TRelatedEntity>(
+        this ReferenceCollectionBuilder<TEntity, TRelatedEntity> referenceCollectionBuilder,
+        ReferentialAction onUpdateAction)
+        where TEntity : class
+        where TRelatedEntity : class
+        => (ReferenceCollectionBuilder<TEntity, TRelatedEntity>)((ReferenceCollectionBuilder)referenceCollectionBuilder).OnUpdate(onUpdateAction);
+
+    /// <summary>
+    ///     Configures the action performed by the database when a value of the referenced key is updated.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This only affects the database schema. EF itself never updates key values of tracked entities.
+    ///     </para>
+    ///     <para>
+    ///         See <see href="https://aka.ms/efcore-docs-modeling">Modeling entity types and relationships</see> for more information and examples.
+    ///     </para>
+    /// </remarks>
+    /// <param name="referenceReferenceBuilder">The builder being used to configure the relationship.</param>
+    /// <param name="onUpdateAction">The action to perform.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
+    public static ReferenceReferenceBuilder OnUpdate(
+        this ReferenceReferenceBuilder referenceReferenceBuilder,
+        ReferentialAction onUpdateAction)
+    {
+        referenceReferenceBuilder.Metadata.SetOnUpdateAction(onUpdateAction);
+
+        return referenceReferenceBuilder;
+    }
+
+    /// <summary>
+    ///     Configures the action performed by the database when a value of the referenced key is updated.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This only affects the database schema. EF itself never updates key values of tracked entities.
+    ///     </para>
+    ///     <para>
+    ///         See <see href="https://aka.ms/efcore-docs-modeling">Modeling entity types and relationships</see> for more information and examples.
+    ///     </para>
+    /// </remarks>
+    /// <param name="referenceReferenceBuilder">The builder being used to configure the relationship.</param>
+    /// <param name="onUpdateAction">The action to perform.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
+    /// <typeparam name="TEntity">The entity type on one end of the relationship.</typeparam>
+    /// <typeparam name="TRelatedEntity">The entity type on the other end of the relationship.</typeparam>
+    public static ReferenceReferenceBuilder<TEntity, TRelatedEntity> OnUpdate<TEntity, TRelatedEntity>(
+        this ReferenceReferenceBuilder<TEntity, TRelatedEntity> referenceReferenceBuilder,
+        ReferentialAction onUpdateAction)
+        where TEntity : class
+        where TRelatedEntity : class
+        => (ReferenceReferenceBuilder<TEntity, TRelatedEntity>)((ReferenceReferenceBuilder)referenceReferenceBuilder).OnUpdate(onUpdateAction);
+
+    /// <summary>
+    ///     Configures the action performed by the database when a value of the referenced key is updated.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This only affects the database schema. EF itself never updates key values of tracked entities.
+    ///     </para>
+    ///     <para>
+    ///         See <see href="https://aka.ms/efcore-docs-modeling">Modeling entity types and relationships</see> for more information and examples.
+    ///     </para>
+    /// </remarks>
+    /// <param name="ownershipBuilder">The builder being used to configure the relationship.</param>
+    /// <param name="onUpdateAction">The action to perform.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
+    public static OwnershipBuilder OnUpdate(
+        this OwnershipBuilder ownershipBuilder,
+        ReferentialAction onUpdateAction)
+    {
+        ownershipBuilder.Metadata.SetOnUpdateAction(onUpdateAction);
+
+        return ownershipBuilder;
+    }
+
+    /// <summary>
+    ///     Configures the action performed by the database when a value of the referenced key is updated.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This only affects the database schema. EF itself never updates key values of tracked entities.
+    ///     </para>
+    ///     <para>
+    ///         See <see href="https://aka.ms/efcore-docs-modeling">Modeling entity types and relationships</see> for more information and examples.
+    ///     </para>
+    /// </remarks>
+    /// <param name="ownershipBuilder">The builder being used to configure the relationship.</param>
+    /// <param name="onUpdateAction">The action to perform.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
+    /// <typeparam name="TEntity">The entity type on one end of the relationship.</typeparam>
+    /// <typeparam name="TDependentEntity">The entity type on the other end of the relationship.</typeparam>
+    public static OwnershipBuilder<TEntity, TDependentEntity> OnUpdate<TEntity, TDependentEntity>(
+        this OwnershipBuilder<TEntity, TDependentEntity> ownershipBuilder,
+        ReferentialAction onUpdateAction)
+        where TEntity : class
+        where TDependentEntity : class
+        => (OwnershipBuilder<TEntity, TDependentEntity>)((OwnershipBuilder)ownershipBuilder).OnUpdate(onUpdateAction);
+
+    /// <summary>
+    ///     Configures the action performed by the database when a value of the referenced key is updated.
+    /// </summary>
+    /// <remarks>
+    ///     See <see href="https://aka.ms/efcore-docs-modeling">Modeling entity types and relationships</see> for more information and examples.
+    /// </remarks>
+    /// <param name="relationship">The builder being used to configure the relationship.</param>
+    /// <param name="onUpdateAction">The action to perform.</param>
+    /// <param name="fromDataAnnotation">Indicates whether the configuration was specified using a data annotation.</param>
+    /// <returns>
+    ///     The same builder instance if the configuration was applied,
+    ///     <see langword="null" /> otherwise.
+    /// </returns>
+    public static IConventionForeignKeyBuilder? OnUpdate(
+        this IConventionForeignKeyBuilder relationship,
+        ReferentialAction? onUpdateAction,
+        bool fromDataAnnotation = false)
+    {
+        if (!relationship.CanSetOnUpdate(onUpdateAction, fromDataAnnotation))
+        {
+            return null;
+        }
+
+        relationship.Metadata.SetOnUpdateAction(onUpdateAction, fromDataAnnotation);
+        return relationship;
+    }
+
+    /// <summary>
+    ///     Returns a value indicating whether the action performed by the database when a value of the referenced key is updated
+    ///     can be set from the current configuration source.
+    /// </summary>
+    /// <remarks>
+    ///     See <see href="https://aka.ms/efcore-docs-modeling">Modeling entity types and relationships</see> for more information and examples.
+    /// </remarks>
+    /// <param name="relationship">The builder being used to configure the relationship.</param>
+    /// <param name="onUpdateAction">The action to perform.</param>
+    /// <param name="fromDataAnnotation">Indicates whether the configuration was specified using a data annotation.</param>
+    /// <returns><see langword="true" /> if the configuration can be applied.</returns>
+    public static bool CanSetOnUpdate(
+        this IConventionForeignKeyBuilder relationship,
+        ReferentialAction? onUpdateAction,
+        bool fromDataAnnotation = false)
+        => relationship.CanSetAnnotation(RelationalAnnotationNames.OnUpdateAction, onUpdateAction, fromDataAnnotation);
 }

@@ -1627,6 +1627,40 @@ GROUP BY "b"."Int"
 """);
     }
 
+    public override async Task Join_over_non_string_column()
+    {
+        await base.Join_over_non_string_column();
+
+        AssertSql(
+            """
+SELECT "b1"."Int", "b0"."Id"
+FROM (
+    SELECT "b"."Int"
+    FROM "BasicTypesEntities" AS "b"
+    GROUP BY "b"."Int"
+) AS "b1"
+LEFT JOIN "BasicTypesEntities" AS "b0" ON "b1"."Int" = "b0"."Int"
+ORDER BY "b1"."Int"
+""");
+    }
+
+    public override async Task Join_with_char_separator()
+    {
+        await base.Join_with_char_separator();
+
+        AssertSql(
+            """
+SELECT "b1"."Int", "b0"."String", "b0"."Id"
+FROM (
+    SELECT "b"."Int"
+    FROM "BasicTypesEntities" AS "b"
+    GROUP BY "b"."Int"
+) AS "b1"
+LEFT JOIN "BasicTypesEntities" AS "b0" ON "b1"."Int" = "b0"."Int"
+ORDER BY "b1"."Int"
+""");
+    }
+
     public override Task Join_non_aggregate()
         => AssertTranslationFailed(base.Join_non_aggregate);
 
@@ -1669,6 +1703,23 @@ WHERE "b"."String" || 'Boston' = 'SeattleBoston'
 SELECT "b"."Int" AS "Key", COALESCE(group_concat("b"."String", ''), '') AS "BasicTypesEntitys"
 FROM "BasicTypesEntities" AS "b"
 GROUP BY "b"."Int"
+""");
+    }
+
+    public override async Task Concat_aggregate_over_non_string_column()
+    {
+        await base.Concat_aggregate_over_non_string_column();
+
+        AssertSql(
+            """
+SELECT "b1"."Int", "b0"."Id"
+FROM (
+    SELECT "b"."Int"
+    FROM "BasicTypesEntities" AS "b"
+    GROUP BY "b"."Int"
+) AS "b1"
+LEFT JOIN "BasicTypesEntities" AS "b0" ON "b1"."Int" = "b0"."Int"
+ORDER BY "b1"."Int"
 """);
     }
 

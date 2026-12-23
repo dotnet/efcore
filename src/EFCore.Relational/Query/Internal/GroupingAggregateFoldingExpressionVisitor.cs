@@ -6,22 +6,36 @@ using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 namespace Microsoft.EntityFrameworkCore.Query.Internal;
 
-// Replaces every GroupingAggregateFallbackExpression with its folded aggregate where the final SQL tree shows SQL would evaluate that
-// aggregate over the owning query's GROUP BY, and with its subquery fallback everywhere else (#27130).
-//
-// The folded aggregate is used only when it sits in the projection, HAVING or ORDER BY of the query owning the grouping: not inside a
-// nested query, where an aggregate naming none of the owner's columns would be evaluated by the nested query instead; not in a clause
-// where SQL doesn't allow aggregates; and not inside another aggregate or a window function, which can't contain one. Everything else
-// in between - operators, scalar functions, and provider expressions this visitor doesn't know - leaves its operands evaluated where
-// they are, so a folded aggregate under it stays foldable.
-//
-// Runs once projections have been applied, so that every SelectExpression is immutable and in its final place, and before pruning and
-// alias postprocessing, which the tree must still be in step with the grouping keys for.
-internal sealed class GroupingAggregateFoldingExpressionVisitor : ExpressionVisitor
+/// <summary>
+///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+///     any release. You should only use it directly in your code with extreme caution and knowing that
+///     doing so can result in application failures when updating to a new Entity Framework Core release.
+/// </summary>
+/// <remarks>
+///     Replaces every GroupingAggregateFallbackExpression with its folded aggregate where the final SQL tree shows SQL would evaluate that
+///     aggregate over the owning query's GROUP BY, and with its subquery fallback everywhere else (#27130).
+///
+///     The folded aggregate is used only when it sits in the projection, HAVING or ORDER BY of the query owning the grouping: not inside a
+///     nested query, where an aggregate naming none of the owner's columns would be evaluated by the nested query instead; not in a clause
+///     where SQL doesn't allow aggregates; and not inside another aggregate or a window function, which can't contain one. Everything else
+///     in between - operators, scalar functions, and provider expressions this visitor doesn't know - leaves its operands evaluated where
+///     they are, so a folded aggregate under it stays foldable.
+///
+///     Runs once projections have been applied, so that every SelectExpression is immutable and in its final place, and before pruning and
+///     alias postprocessing, which the tree must still be in step with the grouping keys for.
+/// </remarks>
+public sealed class GroupingAggregateFoldingExpressionVisitor : ExpressionVisitor
 {
     // The grouped query that a folded aggregate visited now would be evaluated over, or null where one can't be folded.
     private SelectExpression? _foldTarget;
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override Expression VisitExtension(Expression node)
     {
         switch (node)

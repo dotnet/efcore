@@ -673,6 +673,13 @@ partial class Snapshot : ModelSnapshot
         public EntityWithOneProperty? EntityWithOneProperty { get; set; }
     }
 
+    private class EntityWithDateOnlyPeriodNames
+    {
+        public int Id { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
+    }
+
     private class EntityWithDecimalProperty
     {
         public int Id { get; set; }
@@ -3927,6 +3934,71 @@ b.HasKey("Id", "Details.Value", "Details.Nested.Value");
                 Assert.True(temporalEntity.IsTemporal());
                 Assert.False(temporalEntity.GetProperty("Start").IsHidden());
                 Assert.False(temporalEntity.GetProperty("End").IsHidden());
+            });
+
+    [Fact]
+    public virtual void Temporal_table_with_non_DateTime_CLR_properties_named_like_default_periods_is_stored_in_snapshot()
+        => Test(
+            builder => builder.Entity<EntityWithDateOnlyPeriodNames>().ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo");
+            })),
+            AddBoilerPlate(
+                GetHeading()
+                + """
+        modelBuilder.Entity("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithDateOnlyPeriodNames", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<DateOnly>("PeriodEnd")
+                    .HasColumnType("date");
+
+                b.Property<DateOnly>("PeriodStart")
+                    .HasColumnType("date");
+
+                b.Property<DateTime>("ValidFrom")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("ValidFrom");
+
+                b.Property<DateTime>("ValidTo")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("ValidTo");
+
+                b.HasKey("Id");
+
+                b.ToTable("EntityWithDateOnlyPeriodNames", "DefaultSchema");
+
+                b.ToTable(tb => tb.IsTemporal(ttb =>
+                        {
+                            ttb.UseHistoryTable("EntityWithDateOnlyPeriodNamesHistory", "DefaultSchema");
+                            ttb
+                                .HasPeriodStart("ValidFrom")
+                                .HasColumnName("ValidFrom");
+                            ttb
+                                .HasPeriodEnd("ValidTo")
+                                .HasColumnName("ValidTo");
+                        }));
+            });
+""", usingSystem: true),
+            o =>
+            {
+                var temporalEntity = o.FindEntityType(
+                    "Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithDateOnlyPeriodNames")!;
+
+                Assert.True(temporalEntity.IsTemporal());
+                Assert.Equal("ValidFrom", temporalEntity.GetPeriodStartPropertyName());
+                Assert.Equal("ValidTo", temporalEntity.GetPeriodEndPropertyName());
+                Assert.Equal(typeof(DateOnly), temporalEntity.GetProperty("PeriodStart").ClrType);
+                Assert.Equal(ValueGenerated.Never, temporalEntity.GetProperty("PeriodStart").ValueGenerated);
+                Assert.Equal(typeof(DateTime), temporalEntity.GetProperty("ValidFrom").ClrType);
+                Assert.Equal(ValueGenerated.OnAddOrUpdate, temporalEntity.GetProperty("ValidFrom").ValueGenerated);
             });
 
     #endregion
@@ -9077,7 +9149,8 @@ partial class Snapshot : ModelSnapshot
                 .WithOne(e => e.EntityWithTwoProperties)
                 .HasForeignKey<EntityWithTwoProperties>(e => e.AlternateId)
                 .HasAnnotation("AnnotationName", "AnnotationValue")
-                .HasConstraintName("Constraint"),
+                .HasConstraintName("Constraint")
+                .OnUpdate(ReferentialAction.Cascade),
             AddBoilerPlate(
                 GetHeading()
                 + """
@@ -9120,6 +9193,7 @@ partial class Snapshot : ModelSnapshot
                     .HasForeignKey("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithTwoProperties", "AlternateId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
+                    .OnUpdate(ReferentialAction.Cascade)
                     .HasConstraintName("Constraint")
                     .HasAnnotation("AnnotationName", "AnnotationValue");
 
@@ -9130,13 +9204,15 @@ partial class Snapshot : ModelSnapshot
             {
                 b.Navigation("EntityWithTwoProperties");
             });
-"""),
+""",
+                usingMigrations: true),
             o =>
             {
                 var fk = o.FindEntityType(typeof(EntityWithTwoProperties))!.GetForeignKeys().First();
-                Assert.Equal(2, fk.GetAnnotations().Count());
+                Assert.Equal(3, fk.GetAnnotations().Count());
                 Assert.Equal("AnnotationValue", fk["AnnotationName"]);
                 Assert.Equal("Constraint", fk["Relational:Name"]);
+                Assert.Equal(ReferentialAction.Cascade, fk.GetOnUpdateAction());
             });
 
     [Fact]
@@ -10037,7 +10113,11 @@ partial class Snapshot : ModelSnapshot
             BuildReference.ByName("NetTopologySuite")
         ];
 
-    protected virtual string AddBoilerPlate(string code, bool usingSystem = false, bool usingCollections = false)
+    protected virtual string AddBoilerPlate(
+        string code,
+        bool usingSystem = false,
+        bool usingCollections = false,
+        bool usingMigrations = false)
         => $$"""
 // <auto-generated />
 {{(usingSystem switch
@@ -10053,7 +10133,12 @@ partial class Snapshot : ModelSnapshot
 })}}using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+{{(usingMigrations switch
+{
+    true => @"using Microsoft.EntityFrameworkCore.Migrations;
+",
+    false => ""
+})}}using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 #nullable disable
 

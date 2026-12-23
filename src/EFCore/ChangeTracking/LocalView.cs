@@ -520,7 +520,14 @@ public class LocalView<[DynamicallyAccessedMembers(IEntityType.DynamicallyAccess
         CollectionChanged = null;
     }
 
-    internal void OnStateManagerCleared()
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual void OnStateManagerCleared()
     {
         // The change tracker stopped tracking everything without reporting each entity, so tell the existing
         // subscribers (including the observable collection and binding list) that the view is now empty

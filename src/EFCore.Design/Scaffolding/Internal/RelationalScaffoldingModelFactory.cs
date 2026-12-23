@@ -18,8 +18,8 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding.Internal;
 /// </summary>
 public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
 {
-    internal const string NavigationNameUniquifyingPattern = "{0}Navigation";
-    internal const string SelfReferencingPrincipalEndNavigationNamePattern = "Inverse{0}";
+    private const string NavigationNameUniquifyingPattern = "{0}Navigation";
+    private const string SelfReferencingPrincipalEndNavigationNamePattern = "Inverse{0}";
 
     private readonly IOperationReporter _reporter;
     private readonly ICandidateNamingService _candidateNamingService;
@@ -912,6 +912,7 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
         }
 
         AssignOnDeleteAction(foreignKey, newForeignKey);
+        AssignOnUpdateAction(foreignKey, newForeignKey);
 
         newForeignKey.AddAnnotations(foreignKey.GetAnnotations());
 
@@ -1319,6 +1320,16 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
             ReferentialAction.Restrict => DeleteBehavior.Restrict,
             _ => DeleteBehavior.ClientSetNull,
         };
+
+    private static void AssignOnUpdateAction(
+        DatabaseForeignKey databaseForeignKey,
+        IMutableForeignKey foreignKey)
+    {
+        if (databaseForeignKey.OnUpdate is { } onUpdate and not ReferentialAction.NoAction)
+        {
+            foreignKey.SetOnUpdateAction(onUpdate);
+        }
+    }
 
     // TODO use CSharpUniqueNamer
     private static string NavigationUniquifier(string proposedIdentifier, ICollection<string>? existingIdentifiers)

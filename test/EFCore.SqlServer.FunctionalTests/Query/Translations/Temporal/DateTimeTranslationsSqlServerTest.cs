@@ -349,6 +349,32 @@ FROM [BasicTypesEntities] AS [b]
     }
 
     [Fact]
+    public virtual async Task Add_to_constant_outside_the_datetime_range()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<BasicTypesEntity>().Select(b => new DateTime(1, 1, 2).AddDays(b.Id)));
+
+        AssertSql(
+            """
+SELECT DATEADD(day, CAST(CAST([b].[Id] AS float) AS int), CAST('0001-01-02T00:00:00.0000000' AS datetime2))
+FROM [BasicTypesEntities] AS [b]
+""");
+    }
+
+    [Fact]
+    public virtual async Task Add_to_constant_with_sub_second_precision()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<BasicTypesEntity>().Select(b => new DateTime(2020, 1, 1, 12, 30, 45).AddTicks(1234567).AddDays(b.Id)));
+
+        AssertSql(
+            """
+SELECT DATEADD(day, CAST(CAST([b].[Id] AS float) AS int), CAST('2020-01-01T12:30:45.1234567' AS datetime2))
+FROM [BasicTypesEntities] AS [b]
+""");
+    }
+
+    [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
 
