@@ -3,7 +3,6 @@
 
 namespace Microsoft.EntityFrameworkCore.Tools;
 
-[Trait("Suite", "LegacyFramework")]
 public class FrameworkCompatibilityTest(ToolingTestAssemblyFixture fixture)
 {
     [Fact]

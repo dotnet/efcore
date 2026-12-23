@@ -7,7 +7,6 @@ using System.Text.Json;
 
 namespace Microsoft.EntityFrameworkCore.Tools;
 
-[Trait("Suite", "Infrastructure")]
 public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
 {
     public static IEnumerable<TheoryDataRow<ToolingProjectLayout>> Layouts
@@ -51,10 +50,7 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
     [Fact]
     public async Task Captures_output_and_preserves_arguments()
     {
-        await using var project = fixture.CreateProject(
-            "probe with spaces", kind: ToolingProjectKind.ProcessProbe);
-        await project.RestoreAsync();
-        (await project.BuildAsync()).EnsureSuccess();
+        await using var project = await CreateProbeAsync("probe with spaces");
         string[] arguments = ["", "path with spaces", "trailing\\", "\"quoted\""];
         var result = await project.RunApplicationAsync(["echo", .. arguments]);
         result.EnsureSuccess();
@@ -74,9 +70,7 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
     [Fact]
     public async Task Reports_nonzero_exit_and_diagnostics()
     {
-        await using var project = fixture.CreateProject(nameof(Reports_nonzero_exit_and_diagnostics), kind: ToolingProjectKind.ProcessProbe);
-        await project.RestoreAsync();
-        (await project.BuildAsync()).EnsureSuccess();
+        await using var project = await CreateProbeAsync(nameof(Reports_nonzero_exit_and_diagnostics));
         var result = await project.RunApplicationAsync("failure");
         Assert.Equal(23, result.ExitCode);
         var exception = Assert.Throws<InvalidOperationException>(result.EnsureSuccess);
@@ -88,19 +82,12 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
     [Fact]
     public async Task Timeout_terminates_owned_process_tree()
     {
-        await using var project = fixture.CreateProject(
-            nameof(Timeout_terminates_owned_process_tree), kind: ToolingProjectKind.ProcessProbe);
-        await project.RestoreAsync();
-        (await project.BuildAsync()).EnsureSuccess();
+        await using var project = await CreateProbeAsync(nameof(Timeout_terminates_owned_process_tree));
         await Assert.ThrowsAsync<TimeoutException>(
             () => project.RunDotNetAsync(
                 [project.OutputPath("Probe.dll"), "tree"], TimeSpan.FromSeconds(5)));
-        var output = File.ReadAllText(Directory.GetFiles(project.LogDirectory, "*.stdout.log").Order().Last());
-        foreach (var prefix in new[] { "parent:", "child:" })
-        {
-            var line = Assert.Single(output.Split('\n'), line => line.StartsWith(prefix, StringComparison.Ordinal));
-            Assert.True(HasExited(int.Parse(line[prefix.Length..])));
-        }
+        Assert.True(HasExited(ReportedProcessId(project, "parent:")));
+        Assert.True(HasExited(ReportedProcessId(project, "child:")));
 
         project.MarkSuccessful();
     }
@@ -108,10 +95,7 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
     [Fact]
     public async Task Timeout_bounds_output_held_open_by_orphaned_descendant()
     {
-        await using var project = fixture.CreateProject(
-            nameof(Timeout_bounds_output_held_open_by_orphaned_descendant), kind: ToolingProjectKind.ProcessProbe);
-        await project.RestoreAsync();
-        (await project.BuildAsync()).EnsureSuccess();
+        await using var project = await CreateProbeAsync(nameof(Timeout_bounds_output_held_open_by_orphaned_descendant));
         var run = project.RunDotNetAsync([project.OutputPath("Probe.dll"), "orphan"], TimeSpan.FromSeconds(5));
         try
         {
@@ -120,10 +104,9 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
         }
         finally
         {
-            var output = File.ReadAllText(Directory.GetFiles(project.LogDirectory, "*.stdout.log").Order().Last());
-            var line = Assert.Single(output.Split('\n'), line => line.StartsWith("orphan:", StringComparison.Ordinal));
-            using var orphan = Process.GetProcessById(int.Parse(line["orphan:".Length..]));
+            using var orphan = Process.GetProcessById(ReportedProcessId(project, "orphan:"));
             orphan.Kill();
+            await orphan.WaitForExitAsync();
         }
 
         project.MarkSuccessful();
@@ -132,10 +115,7 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
     [Fact]
     public async Task Cancellation_is_not_reported_as_timeout()
     {
-        await using var project = fixture.CreateProject(
-            nameof(Cancellation_is_not_reported_as_timeout), kind: ToolingProjectKind.ProcessProbe);
-        await project.RestoreAsync();
-        (await project.BuildAsync()).EnsureSuccess();
+        await using var project = await CreateProbeAsync(nameof(Cancellation_is_not_reported_as_timeout));
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(1));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => project.RunDotNetAsync([project.OutputPath("Probe.dll"), "wait"], cancellationToken: cancellation.Token));
@@ -152,6 +132,29 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
         await project.DisposeAsync();
         Assert.False(Directory.Exists(project.DirectoryPath));
         Assert.True(File.Exists(result.LogPath + ".stdout.log"));
+    }
+
+    private async Task<ToolingTestProject> CreateProbeAsync(string name)
+    {
+        var project = fixture.CreateProject(name, kind: ToolingProjectKind.ProcessProbe);
+        try
+        {
+            await project.RestoreAsync();
+            (await project.BuildAsync()).EnsureSuccess();
+            return project;
+        }
+        catch
+        {
+            await project.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static int ReportedProcessId(ToolingTestProject project, string prefix)
+    {
+        var output = File.ReadAllText(Directory.GetFiles(project.LogDirectory, "*.stdout.log").Order().Last());
+        var line = Assert.Single(output.Split('\n'), line => line.StartsWith(prefix, StringComparison.Ordinal));
+        return int.Parse(line[prefix.Length..]);
     }
 
     private static bool HasExited(int processId)

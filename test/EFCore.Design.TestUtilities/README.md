@@ -8,7 +8,7 @@ The managed [CLI runner](../dotnet-ef.FunctionalTests) and [MSBuild runner](../E
 
 Use the configured `DOTNET_ROOT`, which may be outside the checkout. The assembly fixture verifies the selected SDK version against the build manifest and propagates the root/PATH to child processes. The shared targets also set Arcade's `TestDotNetRoot` from that environment when no explicit test runtime root is supplied. Do not unconditionally activate or bootstrap another SDK.
 
-Each test owns a sandbox, CLI home, database, and build/publish outputs. Staging records the resolved source-project reference closure. Samples explicitly reference that prebuilt closure using `ProjectReference` metadata `Targets="GetTargetPath"` and disable implicit transitive project references, which would otherwise rebuild products without that metadata. Ordinary references between sample projects still build normally. Restore each owned project with `--no-dependencies`. Cleaning explicitly disables reference cleaning and visits owned projects only.
+Each test owns a sandbox, CLI home, database, and build/publish outputs. Staging records the resolved source-project reference closure. Samples explicitly reference that prebuilt closure using `ProjectReference` metadata `Targets="GetTargetPath"` and disable implicit transitive project references, which would otherwise rebuild products without that metadata. Query precompilation's MSBuildWorkspace design-time build instead references the prebuilt assemblies directly, so it never re-evaluates product projects with a different configuration. Ordinary references between sample projects still build normally. Restore each owned project with `--no-dependencies`. Cleaning explicitly disables reference cleaning and visits owned projects only.
 
 Native SQLite loading has stricter Windows path limits than managed file APIs, so sandbox labels are shortened; `test-name.txt` retains the full name.
 
@@ -43,11 +43,11 @@ $dotnet = Join-Path $env:DOTNET_ROOT 'dotnet.exe'
 & $dotnet test --project .\test\EFCore.Tasks.FunctionalTests\EFCore.Tasks.FunctionalTests.csproj --report-trx
 ```
 
-Use `--filter-trait Suite=Infrastructure`, `Suite=CLI`, `Suite=MSBuild`, `Suite=Trimming`, `Suite=NativeAot`, or `Suite=LegacyFramework` to narrow a run. Layout rows carry a `Layout` trait. Use the SDK's native MTP `--project` syntax, without an extra `--` separator.
+Use `--filter-class '*ClassName'` to narrow a run. Use the SDK's native MTP `--project` syntax, without an extra `--` separator.
 
 ### NativeAOT prerequisites
 
-NativeAOT tests **fail**, rather than skip, when the required compiler/linker prerequisites are missing, both locally and on CI. No environment variable is needed to enable prerequisite failures. A minimal native xUnit target distinguishes the publishing/test infrastructure from experimental EF behavior. To run other suites without a native toolchain, explicitly exclude this group with `--filter-not-trait Suite=NativeAot`.
+NativeAOT tests **fail**, rather than skip, when the required compiler/linker prerequisites are missing, both locally and on CI. No environment variable is needed to enable prerequisite failures. A minimal native xUnit target distinguishes the publishing/test infrastructure from experimental EF behavior. To run the other tests without a native toolchain, use `--filter-not-class '*NativeAotTest'`.
 
 On Windows, install **Visual Studio 2022 or later**, or the standalone **Build Tools for Visual Studio**, with **Desktop development with C++** and its recommended components. In **Visual Studio Installer**, choose **Modify**, select the workload, and check these components in **Installation details**:
 

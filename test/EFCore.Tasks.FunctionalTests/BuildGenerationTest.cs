@@ -3,7 +3,6 @@
 
 namespace Microsoft.EntityFrameworkCore.Tasks;
 
-[Trait("Suite", "MSBuild")]
 public class BuildGenerationTest(ToolingTestAssemblyFixture fixture)
 {
     public static IEnumerable<TheoryDataRow<ToolingProjectLayout>> Layouts

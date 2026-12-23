@@ -3,7 +3,6 @@
 
 namespace Microsoft.EntityFrameworkCore.Tasks;
 
-[Trait("Suite", "MSBuild")]
 public class GenerationOptionsTest(ToolingTestAssemblyFixture fixture)
 {
     [Theory]

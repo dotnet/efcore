@@ -3,7 +3,6 @@
 
 namespace Microsoft.EntityFrameworkCore.Tasks;
 
-[Trait("Suite", "MSBuild")]
 public class PublishGenerationTest(ToolingTestAssemblyFixture fixture)
 {
     public static IEnumerable<TheoryDataRow<bool>> Stages

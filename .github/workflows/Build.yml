@@ -37,7 +37,6 @@ jobs:
         ApiBaseline
         Design.TestUtilities
         EFCore.Tasks.FunctionalTests
-        dotnet-ef.FunctionalTests
     strategy:
       fail-fast: false
       matrix:
@@ -65,6 +64,7 @@ jobs:
         env:
           CollectCoverage: true
         run: |
+          . ./activate.sh
           mkdir -p artifacts/coverage
           pattern=$(echo "$SQLSERVER_TEST_PROJECTS $ADDITIONAL_EXCLUDED_PROJECTS" | xargs -n1 | tr '\n' '|' | sed 's/|$//')
           failed=0
@@ -73,23 +73,6 @@ jobs:
             dotnet test "$proj" || failed=1
           done
           exit $failed
-
-      - name: Test tooling
-        if: always()
-        shell: pwsh
-        env:
-          CollectCoverage: true
-        run: |
-          $env:DOTNET_ROOT = if ($env:DOTNET_GLOBAL_INSTALL_DIR) { $env:DOTNET_GLOBAL_INSTALL_DIR } else { Join-Path $env:GITHUB_WORKSPACE '.dotnet' }
-          $dotnet = Join-Path $env:DOTNET_ROOT $(if ($IsWindows) { 'dotnet.exe' } else { 'dotnet' })
-          $results = Join-Path $env:GITHUB_WORKSPACE 'artifacts/TestResults/Debug/tooling'
-          $failed = $false
-          foreach ($project in @('dotnet-ef.FunctionalTests', 'EFCore.Tasks.FunctionalTests')) {
-            $path = Join-Path $env:GITHUB_WORKSPACE (Join-Path 'test' (Join-Path $project "$project.csproj"))
-            & $dotnet test --project $path --filter-not-trait Suite=NativeAot --report-trx --results-directory $results
-            if ($LASTEXITCODE -ne 0) { $failed = $true }
-          }
-          if ($failed) { exit 1 }
 
       - name: Upload coverage artifacts
         if: always()
@@ -108,8 +91,8 @@ jobs:
             artifacts/log/Debug/*
             artifacts/TestResults/Debug/
 
-  ToolingNativeAot:
-    name: Tooling NativeAOT (${{ matrix.os }})
+  ToolingTests:
+    name: Tooling Tests (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -125,30 +108,36 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang zlib1g-dev
 
-      - name: Build tooling tests
+      - name: Restore
         if: runner.os != 'Windows'
-        run: ./build.sh --configuration Release /p:Projects="$GITHUB_WORKSPACE/test/EFCore.Tasks.FunctionalTests/EFCore.Tasks.FunctionalTests.csproj"
+        run: ./restore.sh
 
-      - name: Build tooling tests
+      - name: Restore
         if: runner.os == 'Windows'
         shell: cmd
-        run: build.cmd -configuration Release /p:Projects="${{ github.workspace }}\test\EFCore.Tasks.FunctionalTests\EFCore.Tasks.FunctionalTests.csproj"
+        run: restore.cmd
 
-      - name: Publish and execute native test targets
-        shell: pwsh
+      - name: Test EFCore.Tasks
+        env:
+          CollectCoverage: true
         run: |
-          $env:DOTNET_ROOT = if ($env:DOTNET_GLOBAL_INSTALL_DIR) { $env:DOTNET_GLOBAL_INSTALL_DIR } else { Join-Path $env:GITHUB_WORKSPACE '.dotnet' }
-          $dotnet = Join-Path $env:DOTNET_ROOT $(if ($IsWindows) { 'dotnet.exe' } else { 'dotnet' })
-          $project = Join-Path $env:GITHUB_WORKSPACE 'test/EFCore.Tasks.FunctionalTests/EFCore.Tasks.FunctionalTests.csproj'
-          $results = Join-Path $env:GITHUB_WORKSPACE 'artifacts/TestResults/Release/tooling-native'
-          & $dotnet test --project $project --configuration Release --filter-trait Suite=NativeAot --report-trx --results-directory $results
-          exit $LASTEXITCODE
+          . ./activate.sh
+          mkdir -p artifacts/coverage
+          dotnet test --project test/EFCore.Tasks.FunctionalTests/EFCore.Tasks.FunctionalTests.csproj --configuration Release --report-trx --results-directory artifacts/TestResults/Release/tooling
+
+      - name: Upload coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-tooling-tests-${{ matrix.os }}
+          path: artifacts/coverage/*.cobertura.xml
+          if-no-files-found: ignore
 
       - name: Upload tooling diagnostics and test reports
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: tooling-native-${{ matrix.os }}
+          name: tooling-tests-${{ matrix.os }}
           path: |
             artifacts/TestResults/Release/
             artifacts/log/Release/
@@ -393,7 +382,7 @@ jobs:
 
   coverage:
     name: Upload coverage
-    needs: [Main, Cosmos, SqlServer, Sqlite, microsoft-data-sqlite]
+    needs: [Main, ToolingTests, Cosmos, SqlServer, Sqlite, microsoft-data-sqlite]
     runs-on: ubuntu-24.04
     if: always()
 

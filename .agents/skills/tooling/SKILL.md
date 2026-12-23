@@ -20,6 +20,8 @@ PowerShell module: `Add-Migration`, `Update-Database`, `Scaffold-DbContext`, `Op
 
 NuGet package `Microsoft.EntityFrameworkCore.Tasks` provides build/publish-time compiled model and precompiled query generation. Targets in `buildTransitive/Microsoft.EntityFrameworkCore.Tasks.targets`.
 
+Generation runs inner builds with extra global properties, which rebuild referenced projects into the same intermediate paths. Don't fan these inner builds out in parallel across sibling projects; they race on shared outputs.
+
 ## Command Option Ownership
 
 Trace an option from the public entry point to its consumer before changing command or operation contracts. Launcher argument forwarding is generic: keep presentation behavior in the command, and add executor parameters only when the design-time operation consumes them.

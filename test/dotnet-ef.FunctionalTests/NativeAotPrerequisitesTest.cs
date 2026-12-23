@@ -5,7 +5,6 @@ using System.Runtime.InteropServices;
 
 namespace Microsoft.EntityFrameworkCore.Tools;
 
-[Trait("Suite", "Infrastructure")]
 public class NativeAotPrerequisitesTest(ToolingTestAssemblyFixture fixture)
 {
     [Theory]

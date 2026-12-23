@@ -5,7 +5,6 @@ using System.Diagnostics;
 
 namespace Microsoft.EntityFrameworkCore.Tools;
 
-[Trait("Suite", "CLI")]
 public class SdkDispatchTest(ToolingTestAssemblyFixture fixture)
 {
     [Fact]
@@ -32,8 +31,7 @@ public class SdkDispatchTest(ToolingTestAssemblyFixture fixture)
                 annotationOption, "--context", "ScaffoldContext", "--namespace", "TestApp.Scaffolded",
                 "--output-dir", "Scaffolded", "--table", "Blog Entries", "--no-onconfiguring"]);
         result.EnsureSuccess();
-        var generated = Directory.GetFiles(
-            Path.Combine(Path.GetDirectoryName(project.ContextProject)!, "Scaffolded"), "*.cs");
+        var generated = Directory.GetFiles(project.ProjectPath(project.ContextProject, "Scaffolded"), "*.cs");
         Assert.Contains(generated, file => File.ReadAllText(file).Contains("[Table(\"Blog Entries\")]", StringComparison.Ordinal));
         (await project.BuildAsync()).EnsureSuccess();
         project.MarkSuccessful();

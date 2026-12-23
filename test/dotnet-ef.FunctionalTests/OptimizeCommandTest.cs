@@ -3,7 +3,6 @@
 
 namespace Microsoft.EntityFrameworkCore.Tools;
 
-[Trait("Suite", "CLI")]
 public class OptimizeCommandTest(ToolingTestAssemblyFixture fixture)
 {
     [Theory(Timeout = 600_000)]
@@ -24,7 +23,7 @@ public class OptimizeCommandTest(ToolingTestAssemblyFixture fixture)
         }
 
         (await project.EfAsync(arguments)).EnsureSuccess();
-        var generated = Path.Combine(Path.GetDirectoryName(project.ContextProject)!, "CompiledModels");
+        var generated = project.ProjectPath(project.ContextProject, "CompiledModels");
         Assert.NotEmpty(Directory.GetFiles(generated, "*.cs"));
         (await project.BuildAsync()).EnsureSuccess();
         var application = await project.RunApplicationAsync();

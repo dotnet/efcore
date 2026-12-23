@@ -3,7 +3,6 @@
 
 namespace Microsoft.EntityFrameworkCore.Tasks;
 
-[Trait("Suite", "MSBuild")]
 public class IncrementalGenerationTest(ToolingTestAssemblyFixture fixture)
 {
     [Fact(Timeout = 600_000, Skip = KnownToolingIssues.ChangedModel)]

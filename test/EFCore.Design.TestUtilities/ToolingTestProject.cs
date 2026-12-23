@@ -166,13 +166,16 @@ public sealed class ToolingTestProject : IAsyncDisposable
         => UpdateXml(project, root => root.Element("PropertyGroup")!.SetElementValue(name, value));
 
     public void WriteSource(string project, string name, string source)
-        => File.WriteAllText(Path.Combine(Path.GetDirectoryName(project)!, name), source);
+        => File.WriteAllText(ProjectPath(project, name), source);
+
+    public string ProjectPath(string project, params string[] relativePath)
+        => Path.Combine([Path.GetDirectoryName(project)!, .. relativePath]);
 
     public string ModelSource()
         => _fixture.Source("Model.cs.template").Replace("{{MigrationsAssembly}}", ProjectName(MigrationsProject));
 
     public string OutputPath(string fileName)
-        => Path.Combine(Path.GetDirectoryName(StartupProject)!, "bin", _fixture.Configuration, _fixture.TargetFramework, fileName);
+        => ProjectPath(StartupProject, "bin", _fixture.Configuration, _fixture.TargetFramework, fileName);
 
     public object? ExecuteScalar(string sql)
     {
@@ -343,7 +346,7 @@ public sealed class ToolingTestProject : IAsyncDisposable
 
     public IEnumerable<string> GeneratedFiles(string stage)
         => Projects.SelectMany(project =>
-                Directory.EnumerateFiles(Path.GetDirectoryName(project)!, $"*.EFGeneratedSources.{stage}.txt", SearchOption.AllDirectories))
+                Directory.EnumerateFiles(ProjectPath(project), $"*.EFGeneratedSources.{stage}.txt", SearchOption.AllDirectories))
             .SelectMany(File.ReadAllLines)
             .Where(line => line.Length > 0);
 

@@ -20,10 +20,7 @@ switch (args[0])
         await Task.Delay(Timeout.InfiniteTimeSpan);
         return 0;
     case "tree":
-        var startInfo = new ProcessStartInfo(Environment.ProcessPath!);
-        startInfo.ArgumentList.Add(typeof(Program).Assembly.Location);
-        startInfo.ArgumentList.Add("wait");
-        using (var child = Process.Start(startInfo)!)
+        using (var child = StartWaitingChild())
         {
             Console.WriteLine("parent:" + Environment.ProcessId);
             Console.WriteLine("child:" + child.Id);
@@ -33,10 +30,7 @@ switch (args[0])
 
         return 0;
     case "orphan":
-        var orphanStartInfo = new ProcessStartInfo(Environment.ProcessPath!);
-        orphanStartInfo.ArgumentList.Add(typeof(Program).Assembly.Location);
-        orphanStartInfo.ArgumentList.Add("wait");
-        using (var orphan = Process.Start(orphanStartInfo)!)
+        using (var orphan = StartWaitingChild())
         {
             Console.WriteLine("orphan:" + orphan.Id);
         }
@@ -44,4 +38,12 @@ switch (args[0])
         return 0;
     default:
         throw new ArgumentException("Unknown process probe operation.");
+}
+
+static Process StartWaitingChild()
+{
+    var startInfo = new ProcessStartInfo(Environment.ProcessPath!);
+    startInfo.ArgumentList.Add(typeof(Program).Assembly.Location);
+    startInfo.ArgumentList.Add("wait");
+    return Process.Start(startInfo)!;
 }

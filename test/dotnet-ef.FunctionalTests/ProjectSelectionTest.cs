@@ -5,7 +5,6 @@ using System.Runtime.InteropServices;
 
 namespace Microsoft.EntityFrameworkCore.Tools;
 
-[Trait("Suite", "CLI")]
 public class ProjectSelectionTest(ToolingTestAssemblyFixture fixture)
 {
     public static IEnumerable<TheoryDataRow<ToolingProjectLayout>> Layouts => ToolingTestData.Layouts;
@@ -58,8 +57,8 @@ public class ProjectSelectionTest(ToolingTestAssemblyFixture fixture)
         using var data = CommandData.ReadJson(
             await project.EfAsync(["dbcontext", "info", "--json", "--runtime", runtime], configuration: "ToolingTest"));
         Assert.Equal("TestApp.BlogContext", data.RootElement.GetProperty("type").GetString());
-        Assert.True(File.Exists(Path.Combine(
-            Path.GetDirectoryName(project.StartupProject)!, "bin", "ToolingTest", fixture.TargetFramework, runtime, "Startup.dll")));
+        Assert.True(File.Exists(project.ProjectPath(
+            project.StartupProject, "bin", "ToolingTest", fixture.TargetFramework, runtime, "Startup.dll")));
         project.MarkSuccessful();
     }
 }

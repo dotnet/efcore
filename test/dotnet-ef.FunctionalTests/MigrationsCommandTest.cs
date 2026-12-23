@@ -3,7 +3,6 @@
 
 namespace Microsoft.EntityFrameworkCore.Tools;
 
-[Trait("Suite", "CLI")]
 public class MigrationsCommandTest(ToolingTestAssemblyFixture fixture)
 {
     [Theory(Timeout = 600_000)]
@@ -20,10 +19,10 @@ public class MigrationsCommandTest(ToolingTestAssemblyFixture fixture)
             ["migrations", "add", "Initial", "--output-dir", "Migrations"],
             project.MigrationsProject, startup)).EnsureSuccess();
 
-        var migrationDirectory = Path.Combine(Path.GetDirectoryName(project.MigrationsProject)!, "Migrations");
+        var migrationDirectory = project.ProjectPath(project.MigrationsProject, "Migrations");
         Assert.Single(Directory.GetFiles(migrationDirectory, "*_Initial.cs"));
         Assert.Single(Directory.GetFiles(migrationDirectory, "*ModelSnapshot.cs"));
-        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(project.ContextProject)!, "*ModelSnapshot.cs", SearchOption.AllDirectories));
+        Assert.Empty(Directory.GetFiles(project.ProjectPath(project.ContextProject), "*ModelSnapshot.cs", SearchOption.AllDirectories));
         (await project.BuildAsync()).EnsureSuccess();
         using (var listed = CommandData.ReadJson(
                    await project.EfAsync(["migrations", "list", "--no-connect", "--no-build", "--json"], project.MigrationsProject, startup)))
