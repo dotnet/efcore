@@ -185,6 +185,11 @@ public static class RelationalAnnotationNames
     public const string Deferrability = Prefix + "Deferrability";
 
     /// <summary>
+    ///     The name for the annotation determining the action performed by the database when a referenced key value is updated.
+    /// </summary>
+    public const string OnUpdateAction = Prefix + "OnUpdateAction";
+
+    /// <summary>
     ///     The name for the annotation determining the mapping strategy for inherited properties.
     /// </summary>
     public const string MappingStrategy = Prefix + "MappingStrategy";
@@ -426,6 +431,7 @@ public static class RelationalAnnotationNames
         IsTableExcludedFromMigrations,
         IsForeignKeyExcludedFromMigrations,
         Deferrability,
+        OnUpdateAction,
         MappingStrategy,
         RelationalModel,
         RelationalModelFactory,

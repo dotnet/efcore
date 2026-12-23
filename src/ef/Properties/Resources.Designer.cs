@@ -658,6 +658,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("StartupAssemblyDescription");
 
         /// <summary>
+        ///     The target framework of the startup project. Defaults to the value of --framework.
+        /// </summary>
+        public static string StartupFrameworkDescription
+            => GetString("StartupFrameworkDescription");
+
+        /// <summary>
         ///     The path to the project file.
         /// </summary>
         public static string StartupProjectDescription

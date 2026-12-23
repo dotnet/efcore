@@ -3,6 +3,7 @@
 
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
+using ExpressionExtensions = Microsoft.EntityFrameworkCore.Query.ExpressionExtensions;
 
 // ReSharper disable once CheckNamespace
 namespace Microsoft.EntityFrameworkCore.Sqlite.Query.Internal;
@@ -30,6 +31,12 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
         if (method.DeclaringType != typeof(TimeOnly))
         {
             return null;
+        }
+
+        // IsBetween infers a common mapping from all three operands before applying defaults.
+        if (instance is not null && method.Name == nameof(TimeOnly.IsBetween))
+        {
+            return IsBetween(instance, arguments);
         }
 
         // Unmapped parameters get their default mapping first, which may carry a converter.
@@ -80,5 +87,82 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
                 time.Type,
                 time.TypeMapping);
         }
+    }
+
+    private SqlExpression? IsBetween(SqlExpression instance, IReadOnlyList<SqlExpression> arguments)
+    {
+        // Each operand can be used more than once. Avoid duplicating subqueries or volatile expressions.
+        if (instance is not (ColumnExpression or SqlConstantExpression or SqlParameterExpression)
+            || arguments is not [ColumnExpression or SqlConstantExpression or SqlParameterExpression,
+                ColumnExpression or SqlConstantExpression or SqlParameterExpression])
+        {
+            return null;
+        }
+
+        var typeMapping = ExpressionExtensions.InferTypeMapping(instance, arguments[0], arguments[1])
+            ?? sqlExpressionFactory.ApplyDefaultTypeMapping(instance)!.TypeMapping;
+        instance = sqlExpressionFactory.ApplyTypeMapping(instance, typeMapping);
+        var start = sqlExpressionFactory.ApplyTypeMapping(arguments[0], typeMapping);
+        var end = sqlExpressionFactory.ApplyTypeMapping(arguments[1], typeMapping);
+        var nativeText = IsNativeText(instance) && IsNativeText(start) && IsNativeText(end);
+        if (!nativeText && !(IsTicks(instance) && IsTicks(start) && IsTicks(end)))
+        {
+            // Even identical custom converters need not preserve chronological order.
+            return null;
+        }
+
+        if (nativeText && (start is ColumnExpression || end is ColumnExpression))
+        {
+            // Stored bounds can parse to the same time even when their text sorts differently.
+            return sqlExpressionFactory.Function(
+                "ef_time_is_between",
+                [instance, start, end],
+                nullable: true,
+                argumentsPropagateNullability: Statics.TrueArrays[3],
+                typeof(bool));
+        }
+
+        var startKey = nativeText ? LowerBound(start) : start;
+        var endKey = nativeText ? LowerBound(end) : end;
+        var isAfterStart = sqlExpressionFactory.GreaterThanOrEqual(instance, startKey);
+        var isBeforeEnd = sqlExpressionFactory.LessThan(instance, endKey);
+
+        if (arguments is [SqlConstantExpression { Value: TimeOnly startValue }, SqlConstantExpression { Value: TimeOnly endValue }])
+        {
+            return startValue > endValue
+                ? sqlExpressionFactory.OrElse(isAfterStart, isBeforeEnd)
+                : sqlExpressionFactory.AndAlso(isAfterStart, isBeforeEnd);
+        }
+
+        return sqlExpressionFactory.OrElse(
+            sqlExpressionFactory.AndAlso(
+                sqlExpressionFactory.LessThanOrEqual(start, end),
+                sqlExpressionFactory.AndAlso(isAfterStart, isBeforeEnd)),
+            sqlExpressionFactory.AndAlso(
+                sqlExpressionFactory.GreaterThan(start, end),
+                sqlExpressionFactory.OrElse(isAfterStart, isBeforeEnd)));
+    }
+
+    internal static bool IsNativeText(SqlExpression time)
+        => time.TypeMapping is SqliteTimeOnlyTypeMapping { Converter: null, DbType: System.Data.DbType.Time } mapping
+            && mapping.StoreType.Equals(SqliteTypeMappingSource.TextTypeName, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsTicks(SqlExpression time)
+        => time.TypeMapping is { Converter: TimeOnlyToTicksConverter } mapping
+            && mapping.StoreType.Equals(SqliteTypeMappingSource.IntegerTypeName, StringComparison.OrdinalIgnoreCase);
+
+    private SqlExpression LowerBound(SqlExpression time)
+    {
+        if (time is SqlConstantExpression { Value: TimeOnly value }
+            && (value.Ticks % 10 != 0 || (value.Second != 0 && value.Ticks % TimeSpan.TicksPerSecond == 0)))
+        {
+            return time;
+        }
+
+        // For HH:mm[:ss[.fffffff]], stripping trailing zeros and separators gives a prefix which
+        // sorts after every earlier time and at or before every spelling of this time.
+        return sqlExpressionFactory.Function(
+            "rtrim", [time, sqlExpressionFactory.Constant("0.:")],
+            nullable: true, argumentsPropagateNullability: Statics.TrueFalse, typeof(TimeOnly), time.TypeMapping);
     }
 }

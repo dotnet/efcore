@@ -83,6 +83,7 @@ public class AddForeignKeyOperation : MigrationOperation, ITableMigrationOperati
             PrincipalTable = foreignKey.PrincipalTable.Name,
             PrincipalColumns = foreignKey.PrincipalColumns.Select(c => c.Name).ToArray(),
             OnDelete = foreignKey.OnDeleteAction,
+            OnUpdate = foreignKey.OnUpdateAction,
             Deferrability = foreignKey.Deferrability
         };
         operation.AddAnnotations(foreignKey.GetAnnotations());

@@ -2535,7 +2535,7 @@
           "Member": "virtual void Replace<TImplementation>(TImplementation newConvention) where TImplementation : Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention;"
         },
         {
-          "Member": "static bool Replace<TConvention, TImplementation>(System.Collections.Generic.List<TConvention> conventionsList, TImplementation newConvention) where TImplementation : TConvention;"
+          "Member": "static bool Replace<TConvention, TImplementation>(System.Collections.Generic.List<TConvention> conventionsList, TImplementation newConvention) where TConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention where TImplementation : TConvention;"
         }
       ],
       "Properties": [
@@ -2903,6 +2903,9 @@
           "Member": "static readonly Microsoft.Extensions.Logging.EventId OptimisticConcurrencyException"
         },
         {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId OwnedEntitiesWithoutOwnerWarning"
+        },
+        {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning"
         },
         {
@@ -3170,6 +3173,9 @@
         },
         {
           "Member": "static System.Threading.Tasks.ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult> OptimisticConcurrencyExceptionAsync(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Update> diagnostics, Microsoft.EntityFrameworkCore.DbContext context, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Update.IUpdateEntry> entries, Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException exception, System.Func<Microsoft.EntityFrameworkCore.DbContext, Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Update.IUpdateEntry>, Microsoft.EntityFrameworkCore.Diagnostics.EventDefinition<System.Exception>, Microsoft.EntityFrameworkCore.Diagnostics.ConcurrencyExceptionEventData>? createEventData, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken));"
+        },
+        {
+          "Member": "static void OwnedEntitiesWithoutOwnerWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics);"
         },
         {
           "Member": "static void PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> diagnostics, Microsoft.EntityFrameworkCore.Metadata.IForeignKey foreignKey);"
@@ -3806,6 +3812,9 @@
         },
         {
           "Member": "static string ConvertersCannotBeComposed(object? typeOneIn, object? typeOneOut, object? typeTwoIn, object? typeTwoOut);"
+        },
+        {
+          "Member": "static string ConvertersCannotBeComposedForJsonCollection(object? typeOneIn, object? typeOneOut, object? typeTwoIn, object? typeTwoOut, object? supportedType);"
         },
         {
           "Member": "static string DbContextMissingConstructor(object? contextType);"
@@ -16418,7 +16427,7 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.Collections.Generic.IEnumerable<TElement?>>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter where TElement : struct",
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.Collections.Generic.IEnumerable<TElement?>>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter, Microsoft.EntityFrameworkCore.Storage.Internal.IJsonCollectionReaderWriter where TElement : struct",
       "Methods": [
         {
           "Member": "JsonCollectionOfNullableStructsReaderWriter(Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<TElement> elementReaderWriter);"
@@ -16426,7 +16435,7 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<object>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter where TElement : class?",
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<object>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter, Microsoft.EntityFrameworkCore.Storage.Internal.IJsonCollectionReaderWriter where TElement : class?",
       "Methods": [
         {
           "Member": "JsonCollectionOfReferencesReaderWriter(Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter elementReaderWriter);"
@@ -16434,7 +16443,7 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfStructsReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.Collections.Generic.IEnumerable<TElement>>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter where TElement : struct",
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfStructsReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.Collections.Generic.IEnumerable<TElement>>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter, Microsoft.EntityFrameworkCore.Storage.Internal.IJsonCollectionReaderWriter where TElement : struct",
       "Methods": [
         {
           "Member": "JsonCollectionOfStructsReaderWriter(Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<TElement> elementReaderWriter);"
@@ -17114,7 +17123,7 @@
       ]
     },
     {
-      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfNullableValueTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<System.Collections.Generic.IEnumerable<TElement?>>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer> where TElement : struct",
+      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfNullableValueTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<System.Collections.Generic.IEnumerable<TElement?>>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer>, Microsoft.EntityFrameworkCore.ChangeTracking.Internal.IListComparer where TElement : struct",
       "Methods": [
         {
           "Member": "ListOfNullableValueTypesComparer(Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer elementComparer);"
@@ -17127,7 +17136,7 @@
       ]
     },
     {
-      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfReferenceTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<object>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer> where TElement : class",
+      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfReferenceTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<object>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer>, Microsoft.EntityFrameworkCore.ChangeTracking.Internal.IListComparer where TElement : class",
       "Methods": [
         {
           "Member": "ListOfReferenceTypesComparer(Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer elementComparer);"
@@ -17140,7 +17149,7 @@
       ]
     },
     {
-      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfValueTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<System.Collections.Generic.IEnumerable<TElement>>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer> where TElement : struct",
+      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfValueTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<System.Collections.Generic.IEnumerable<TElement>>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer>, Microsoft.EntityFrameworkCore.ChangeTracking.Internal.IListComparer where TElement : struct",
       "Methods": [
         {
           "Member": "ListOfValueTypesComparer(Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer elementComparer);"
@@ -20132,7 +20141,7 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Conventions.ConventionSet CreateConventionSet();"
         },
         {
-          "Member": "virtual bool ReplaceConvention<TConvention, TImplementation>(System.Collections.Generic.List<TConvention> conventionsList, TImplementation newConvention) where TImplementation : TConvention;"
+          "Member": "virtual bool ReplaceConvention<TConvention, TImplementation>(System.Collections.Generic.List<TConvention> conventionsList, TImplementation newConvention) where TConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention where TImplementation : TConvention;"
         }
       ],
       "Properties": [
@@ -22533,6 +22542,15 @@
         },
         {
           "Member": "virtual System.Linq.Expressions.Expression InjectStructuralTypeMaterializers(System.Linq.Expressions.Expression expression);"
+        },
+        {
+          "Member": "virtual void PrepareOwnedEntityTracking(System.Linq.Expressions.Expression shaperExpression, System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Metadata.IEntityType>? implicitEntityTypes = null);"
+        },
+        {
+          "Member": "virtual void ReportOwnedEntitiesWithoutOwner();"
+        },
+        {
+          "Member": "virtual bool ShouldTrackEntity(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType);"
         },
         {
           "Member": "virtual void VerifyNoClientConstant(System.Linq.Expressions.Expression expression);"

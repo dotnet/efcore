@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Collections.ObjectModel;
+using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 
 namespace Microsoft.EntityFrameworkCore.ChangeTracking;
 
@@ -20,7 +21,7 @@ namespace Microsoft.EntityFrameworkCore.ChangeTracking;
 /// </remarks>
 /// <typeparam name="TConcreteList">The collection type to create an index of, if needed.</typeparam>
 /// <typeparam name="TElement">The element type.</typeparam>
-public sealed class ListOfReferenceTypesComparer<TConcreteList, TElement> : ValueComparer<object>, IInfrastructure<ValueComparer>
+public sealed class ListOfReferenceTypesComparer<TConcreteList, TElement> : ValueComparer<object>, IInfrastructure<ValueComparer>, IListComparer
     where TElement : class
 {
     private static readonly bool IsArray = typeof(TConcreteList).IsArray;
@@ -57,6 +58,9 @@ public sealed class ListOfReferenceTypesComparer<TConcreteList, TElement> : Valu
 
     ValueComparer IInfrastructure<ValueComparer>.Instance
         => ElementComparer;
+
+    Type IListComparer.SnapshotType
+        => typeof(TConcreteList);
 
     private static Expression<Func<object?, object?, bool>> CompareLambda(ValueComparer elementComparer)
     {

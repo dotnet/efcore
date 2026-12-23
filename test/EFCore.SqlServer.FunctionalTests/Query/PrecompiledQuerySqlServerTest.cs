@@ -817,6 +817,25 @@ GROUP BY [p].[Title]
 """);
     }
 
+    public override async Task GroupBy_let_where_with_captured_variables()
+    {
+        await base.GroupBy_let_where_with_captured_variables();
+
+        AssertSql(
+            """
+@offset='1'
+@threshold='3'
+
+SELECT [p0].[Key], COUNT(*) + @offset AS [Count]
+FROM (
+    SELECT [p].[Id] / 10 AS [Key]
+    FROM [Posts] AS [p]
+) AS [p0]
+GROUP BY [p0].[Key]
+HAVING COUNT(*) + @offset > @threshold
+""");
+    }
+
     #endregion Regular operators
 
     #region Terminating operators
@@ -2827,6 +2846,42 @@ ORDER BY [e].[Id]
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
+
+    public override async Task TimeOnly_IsBetween()
+    {
+        await base.TimeOnly_IsBetween();
+
+        AssertSql(
+            """
+@start='22:00' (DbType = Time)
+@end='02:00' (DbType = Time)
+
+SELECT [t].[Id]
+FROM [TimeSlots] AS [t]
+WHERE (@start <= @end AND [t].[Time] >= @start AND [t].[Time] < @end) OR (@start > @end AND ([t].[Time] >= @start OR [t].[Time] < @end))
+ORDER BY [t].[Id]
+""",
+            //
+            """
+@start='14:00' (DbType = Time)
+@end='16:00' (DbType = Time)
+
+SELECT [t].[Id]
+FROM [TimeSlots] AS [t]
+WHERE (@start <= @end AND [t].[Time] >= @start AND [t].[Time] < @end) OR (@start > @end AND ([t].[Time] >= @start OR [t].[Time] < @end))
+ORDER BY [t].[Id]
+""",
+            //
+            """
+@start='14:00' (DbType = Time)
+@end='14:00' (DbType = Time)
+
+SELECT [t].[Id]
+FROM [TimeSlots] AS [t]
+WHERE (@start <= @end AND [t].[Time] >= @start AND [t].[Time] < @end) OR (@start > @end AND ([t].[Time] >= @start OR [t].[Time] < @end))
+ORDER BY [t].[Id]
+""");
+    }
 
     public class PrecompiledQuerySqlServerFixture : PrecompiledQueryRelationalFixture
     {

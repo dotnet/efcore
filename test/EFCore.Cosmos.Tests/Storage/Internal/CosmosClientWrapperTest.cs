@@ -96,6 +96,33 @@ public class CosmosClientWrapperTest
     }
 
     [Fact]
+    public async Task Tracking_query_projection_populates_owned_reference_on_attached_owner()
+    {
+        await using var context = new OwnedQueryContext(
+            new DbContextOptionsBuilder()
+                .EnableServiceProviderCaching(false)
+                .UseCosmos(CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, PlaceholderDatabaseName)
+                .ReplaceService<ICosmosClientWrapper, OwnedQueryCosmosClientWrapper>()
+                .Options);
+
+        var owner = new OwnedQueryOwner { Id = "owner" };
+        context.Attach(owner);
+        Assert.Null(owner.Owned);
+
+        var query = context.Set<OwnedQueryOwner>().Select(e => new { e.Id, Owner = e, e.Owned });
+        var projection = Assert.Single(await query.ToListAsync());
+        Assert.Equal("owner", projection.Id);
+        Assert.Same(owner, projection.Owner);
+        Assert.NotNull(projection.Owned);
+        Assert.Equal("owned", projection.Owned.Name);
+        Assert.Same(owner.Owned, projection.Owned);
+
+        var entry = Assert.Single(context.ChangeTracker.Entries<OwnedQueryReference>());
+        Assert.Same(projection.Owned, entry.Entity);
+        Assert.Equal(EntityState.Unchanged, entry.State);
+    }
+
+    [Fact]
     public async Task Tracking_query_attaches_owner_with_added_owned_reference()
     {
         await using var context = new OwnedQueryContext(
@@ -373,7 +400,7 @@ public class CosmosClientWrapperTest
                     {
                         var sql when sql.Contains("\"Owner\" : c", StringComparison.Ordinal) => """
 {"Documents":[
-  {"Id":"owner","Owner":{"id":"owner","$type":"OwnedQueryOwner","Owned":{"Name":"owned"}},"Owned":{"Name":"owned"}}
+  {"Id":"owner","Owner":{"id":"owner","$type":"OwnedQueryOwner","Owned":{"Name":"owned"}}}
 ]}
 """,
                         var sql when sql.StartsWith("SELECT VALUE c", StringComparison.Ordinal) => """

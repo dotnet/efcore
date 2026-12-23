@@ -22,7 +22,7 @@ public class SqlServerDateOnlyTypeMapping : DateOnlyTypeMapping
     /// </summary>
     public static new SqlServerDateOnlyTypeMapping Default { get; } = new("date");
 
-    internal SqlServerDateOnlyTypeMapping(string storeType)
+    private SqlServerDateOnlyTypeMapping(string storeType)
         : base(storeType)
     {
     }

@@ -36,8 +36,7 @@ public class ConventionSetBuilder
     }
 
     /// <summary>
-    ///     Replaces an existing convention with a derived convention. Also registers the new convention for any
-    ///     convention types not implemented by the existing convention.
+    ///     Replaces registrations of the given type and its derived types.
     /// </summary>
     /// <typeparam name="TImplementation">The type of the old convention.</typeparam>
     /// <param name="conventionFactory">The factory that creates the new convention.</param>
@@ -59,14 +58,14 @@ public class ConventionSetBuilder
     }
 
     /// <summary>
-    ///     Removes the convention of the given type.
+    ///     Removes registrations of the given type and its derived types.
     /// </summary>
     /// <param name="conventionType">The convention type to remove.</param>
     public virtual void Remove(Type conventionType)
         => _conventionSet.Remove(conventionType);
 
     /// <summary>
-    ///     Remove the convention of the given type.
+    ///     Removes registrations of the given type and its derived types.
     /// </summary>
     /// <typeparam name="TImplementation">The type of convention to remove</typeparam>
     public virtual void Remove<TImplementation>()

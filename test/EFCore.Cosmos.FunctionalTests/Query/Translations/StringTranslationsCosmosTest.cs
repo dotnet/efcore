@@ -1437,6 +1437,12 @@ WHERE ((IIF((c["String"] = "Seattle"), 0, IIF((c["String"] > "Seattle"), 1, IIF(
     public override Task Join_over_nullable_column()
         => AssertTranslationFailed(base.Join_over_nullable_column);
 
+    public override Task Join_over_non_string_column()
+        => AssertTranslationFailed(base.Join_over_non_string_column);
+
+    public override Task Join_with_char_separator()
+        => AssertTranslationFailed(base.Join_with_char_separator);
+
     public override Task Join_non_aggregate()
         => AssertTranslationFailed(base.Join_non_aggregate);
 
@@ -1458,6 +1464,9 @@ WHERE ((c["String"] || "Boston") = "SeattleBoston")
 
     public override Task Concat_aggregate()
         => AssertTranslationFailed(base.Concat_aggregate);
+
+    public override Task Concat_aggregate_over_non_string_column()
+        => AssertTranslationFailed(base.Concat_aggregate_over_non_string_column);
 
     public override async Task Concat_string_string_comparison()
     {

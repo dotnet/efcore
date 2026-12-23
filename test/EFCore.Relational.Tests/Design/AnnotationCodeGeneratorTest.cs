@@ -104,6 +104,28 @@ public class AnnotationCodeGeneratorTest
         Assert.Equal(ConstraintDeferrability.InitiallyDeferred, Assert.Single(result.Arguments));
     }
 
+    [Fact]
+    public void GenerateFluentApi_IForeignKey_works_with_OnUpdate()
+    {
+        var modelBuilder = CreateModelBuilder();
+        modelBuilder.Entity(
+            "Blog", x =>
+            {
+                x.Property<int>("Id");
+                x.Property<int>("ParentId");
+                x.HasOne("Blog").WithMany().HasForeignKey("ParentId")
+                    .OnUpdate(ReferentialAction.Cascade);
+            });
+        var foreignKey = modelBuilder.Model.FindEntityType("Blog")!.GetForeignKeys().Single();
+
+        var annotations = foreignKey.GetAnnotations().ToDictionary(a => a.Name, a => a);
+        var result = CreateGenerator().GenerateFluentApiCalls((IForeignKey)foreignKey, annotations).Single();
+
+        Assert.Equal("OnUpdate", result.Method);
+        Assert.Equal(ReferentialAction.Cascade, Assert.Single(result.Arguments));
+        Assert.Empty(annotations);
+    }
+
     private ModelBuilder CreateModelBuilder()
         => FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
 

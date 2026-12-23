@@ -80,7 +80,7 @@ public class SqlServerAggregateArgumentPostprocessor(SqlAliasManager sqlAliasMan
             // TODO: We currently don't represent the fact that a function is an aggregate or not; so for now we just match a few well-known
             // functions. Improve this in the future.
             case SqlFunctionExpression { IsBuiltIn: true } function
-                when function.Name.ToLower(CultureInfo.InvariantCulture) is "sum" or "avg" or "min" or "max" or "count":
+                when function.Name.ToLower(CultureInfo.InvariantCulture) is "sum" or "avg" or "min" or "max" or "count" or "count_big":
             {
                 var parentInAggregateInvocation = _inAggregateInvocation;
                 var parentIsCorrelatedSubquery = _isCorrelatedSubquery;
@@ -126,6 +126,14 @@ public class SqlServerAggregateArgumentPostprocessor(SqlAliasManager sqlAliasMan
                         throw new UnreachableException();
                     }
 
+                    // DISTINCT applies across all the rows being aggregated, so it must stay on the aggregate function; inside the lifted
+                    // subquery it would apply to a single row at a time, and do nothing.
+                    var distinct = argument as DistinctExpression;
+                    if (distinct is not null)
+                    {
+                        argument = distinct.Operand;
+                    }
+
                     // Since the subquery is currently a scalar subquery (or EXISTS), its doesn't have an alias for the subquery, and may
                     // not have an alias on its projection either. As part of lifting it out, we need to assign both aliases, so that the
                     // projection can be referenced.
@@ -133,7 +141,8 @@ public class SqlServerAggregateArgumentPostprocessor(SqlAliasManager sqlAliasMan
 
                     SelectExpression liftedSubquery;
 
-                    if (argument is ScalarSubqueryExpression { Subquery: { Projection: [var subqueryProjection] } subquery })
+                    if (argument is ScalarSubqueryExpression { Subquery: { Projection: [var subqueryProjection] } subquery }
+                        && (isCorrelatedSubquery || subquery is { Limit: null, GroupBy: [], Having: null }))
                     {
                         // In the regular, simple case (see else below), we simply extract the entire argument of the aggregate method,
                         // wrap it in a simple subquery, and add that to the containing SelectExpression.
@@ -145,6 +154,10 @@ public class SqlServerAggregateArgumentPostprocessor(SqlAliasManager sqlAliasMan
                         // incorrect results. It shouldn't be possible to produce such a state of affairs with LINQ, and in any case,
                         // placing a multiple row/column-returning subquery inside ScalarSubqueryExpression is a bug - that SQL would fail
                         // in any case even if it weren't wrapped inside an aggregate function invocation.
+
+                        // The scalar subquery may also return no rows at all (e.g. FirstOrDefault), meaning null. OUTER APPLY preserves the
+                        // principal row in that case, but the CROSS JOIN used for an uncorrelated subquery would remove it. So we wrap an
+                        // uncorrelated subquery below, unless it's a simple aggregate (no limit or grouping), which always returns a row.
                         if (subqueryProjection.Alias is null or "")
                         {
                             subqueryProjection = new ProjectionExpression(subqueryProjection.Expression, "value");
@@ -186,14 +199,12 @@ public class SqlServerAggregateArgumentPostprocessor(SqlAliasManager sqlAliasMan
 
                     var projection = liftedSubquery.Projection.Single();
 
+                    var column = new ColumnExpression(
+                        projection.Alias, subqueryAlias, projection.Expression.Type, projection.Expression.TypeMapping, nullable: true);
+
                     return visitedFunction.Update(
                         instance: null,
-                        arguments:
-                        [
-                            new ColumnExpression(
-                                projection.Alias, subqueryAlias, projection.Expression.Type, projection.Expression.TypeMapping,
-                                nullable: true)
-                        ]);
+                        arguments: [distinct is null ? column : distinct.Update(column)]);
                 }
 
                 return result;

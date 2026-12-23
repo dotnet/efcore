@@ -1,7 +1,8 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Microsoft.EntityFrameworkCore.Cosmos.Internal;
+using Microsoft.EntityFrameworkCore.Query.Internal;
+using static System.Linq.Expressions.Expression;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
 
@@ -34,166 +35,170 @@ public class CosmosQueryTranslationPostprocessor(
 
         var afterValueConverterCompensation = new CosmosValueConverterCompensatingExpressionVisitor(sqlExpressionFactory).Visit(query);
         var afterAliases = queryCompilationContext.AliasManager.PostprocessAliases(afterValueConverterCompensation);
-        var afterKeyProjectionOrdering = MoveRootKeyProjectionsFirst(afterAliases);
-
-        ValidateNoTrackingIdentityResolutionOwnedEntityProjection(afterKeyProjectionOrdering);
+        if (queryCompilationContext.QueryTrackingBehavior != QueryTrackingBehavior.NoTracking
+            && afterAliases is ShapedQueryExpression { QueryExpression: SelectExpression select })
+        {
+            afterAliases = new OwnedProjectionRewritingExpressionVisitor(select).Rewrite(
+                (ShapedQueryExpression)afterAliases,
+                queryCompilationContext.QueryTrackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution);
+        }
 
         var afterExtraction = new CosmosReadItemAndPartitionKeysExtractor().ExtractPartitionKeysAndId(
-            queryCompilationContext, sqlExpressionFactory, afterKeyProjectionOrdering);
+            queryCompilationContext, sqlExpressionFactory, afterAliases);
 
         return afterExtraction;
     }
 
-    private Expression MoveRootKeyProjectionsFirst(Expression query)
-    {
-        if (queryCompilationContext.RootEntityType is not { } rootEntityType
-            || query is not ShapedQueryExpression
-            {
-                QueryExpression: SelectExpression selectExpression,
-                ShaperExpression: var shaperExpression
-            }
-            || rootEntityType.FindPrimaryKey()?.Properties
-                .ToArray() is not { Length: > 0 } primaryKeyProperties
-            || selectExpression.MoveRootKeyProjectionsFirst(rootEntityType, primaryKeyProperties) is not { } oldIndexToNewIndex)
-        {
-            return query;
-        }
-
-        var remappedShaperExpression = new ProjectionBindingIndexRemappingExpressionVisitor(selectExpression, oldIndexToNewIndex)
-            .Visit(shaperExpression);
-
-        return ((ShapedQueryExpression)query).UpdateShaperExpression(remappedShaperExpression);
-    }
-
-    private void ValidateNoTrackingIdentityResolutionOwnedEntityProjection(Expression query)
-    {
-        if (queryCompilationContext.QueryTrackingBehavior != QueryTrackingBehavior.NoTrackingWithIdentityResolution
-            || queryCompilationContext.RootEntityType is not { } rootEntityType
-            || query is not ShapedQueryExpression
-            {
-                QueryExpression: SelectExpression selectExpression,
-                ShaperExpression: var shaperExpression
-            }
-            || rootEntityType.FindPrimaryKey()?.Properties
-                .ToArray() is not { Length: > 0 } primaryKeyProperties)
-        {
-            return;
-        }
-
-        var visitor = new NoTrackingIdentityResolutionProjectionVisitor(selectExpression, rootEntityType, primaryKeyProperties);
-        visitor.Visit(shaperExpression);
-
-        if (!visitor.ContainsOwnedEntityShaper)
-        {
-            return;
-        }
-
-        var missingKeyProperties = primaryKeyProperties
-            .Where(property => !visitor.ProjectedKeyProperties.Contains(property))
-            .ToArray();
-
-        if (missingKeyProperties.Length > 0)
-        {
-            throw new InvalidOperationException(
-                CosmosStrings.NoTrackingIdentityResolutionOwnedEntityProjectionMissingOwnerKey(
-                    string.Join(", ", missingKeyProperties.Select(property => property.Name)),
-                    rootEntityType.DisplayName()));
-        }
-    }
-
-    private sealed class NoTrackingIdentityResolutionProjectionVisitor(
-        SelectExpression selectExpression,
-        IEntityType rootEntityType,
-        IReadOnlyList<IProperty> primaryKeyProperties)
+    private sealed class OwnedProjectionRewritingExpressionVisitor(SelectExpression selectExpression)
         : ExpressionVisitor
     {
-        public bool ContainsOwnedEntityShaper { get; private set; }
+        private readonly List<ProjectionExpression> _projections = [];
+        private readonly Dictionary<ProjectionMember, Expression> _projectionMapping = [];
+        private readonly Dictionary<Expression, StructuralTypeShaperExpression> _owners = [];
+        private readonly HashSet<ProjectionBindingExpression> _scalarProjections = [];
+        private SelectExpression _rewrittenSelectExpression = null!;
+        private bool _collecting = true;
 
-        public HashSet<IProperty> ProjectedKeyProperties { get; } = [];
+        public ShapedQueryExpression Rewrite(ShapedQueryExpression query, bool identityResolution)
+        {
+            Visit(query.ShaperExpression);
+            if (_owners.Count == 0 && (!identityResolution || _scalarProjections.Count == 0))
+            {
+                return query;
+            }
 
-        public override Expression? Visit(Expression? node)
-            => ContainsOwnedEntityShaper
-                && ProjectedKeyProperties.Count == primaryKeyProperties.Count
-                    ? node
-                    : base.Visit(node);
+            _collecting = false;
+            _rewrittenSelectExpression = selectExpression.Update(
+                [.. selectExpression.Sources], selectExpression.Predicate, _projections,
+                [.. selectExpression.Orderings], selectExpression.Offset, selectExpression.Limit);
+
+            if (identityResolution)
+            {
+                foreach (var projection in _scalarProjections)
+                {
+                    Visit(projection);
+                }
+            }
+
+            var shaper = Visit(query.ShaperExpression);
+            _rewrittenSelectExpression.ReplaceProjectionMapping(_projectionMapping);
+            return query.Update(_rewrittenSelectExpression, shaper);
+        }
 
         protected override Expression VisitExtension(Expression node)
         {
+            if (_collecting)
+            {
+                if (node is StructuralTypeShaperExpression { ValueBufferExpression: ProjectionBindingExpression binding } shaper
+                    && binding.QueryExpression == selectExpression
+                    && GetProjection(binding).Expression is StructuralTypeProjectionExpression projection)
+                {
+                    _owners.TryAdd(projection.Object, shaper);
+                    return node;
+                }
+
+                if (node is ProjectionBindingExpression scalarBinding
+                    && scalarBinding.QueryExpression == selectExpression
+                    && GetProjection(scalarBinding).Expression is ScalarAccessExpression)
+                {
+                    _scalarProjections.Add(scalarBinding);
+                }
+
+                return node is CollectionShaperExpression or ShapedQueryExpression ? node : base.VisitExtension(node);
+            }
+
             switch (node)
             {
-                case StructuralTypeShaperExpression { StructuralType: IEntityType entityType }:
-                    if (entityType.IsOwned())
-                    {
-                        ContainsOwnedEntityShaper = true;
-                    }
-
+                case ShapedQueryExpression:
                     return node;
 
-                case ProjectionBindingExpression projectionBindingExpression:
-                    AddProjectedKeyProperty(projectionBindingExpression);
-                    break;
+                case StructuralTypeShaperExpression
+                {
+                    StructuralType: IEntityType entityType,
+                    ValueBufferExpression: ProjectionBindingExpression binding
+                } when entityType.IsOwned()
+                    && binding.QueryExpression == selectExpression
+                    && GetProjection(binding).Expression is StructuralTypeProjectionExpression projection
+                    && ReadFromOwner(projection.Object) is { } ownedReference:
+                    return ownedReference;
+
+                case CollectionShaperExpression
+                {
+                    Projection: ProjectionBindingExpression binding,
+                    InnerShaper: StructuralTypeShaperExpression
+                } collection
+                    when binding.QueryExpression == selectExpression
+                    && ReadFromOwner(GetProjection(binding).Expression, collection.Type) is { } ownedCollection:
+                    return ownedCollection;
+
+                case ProjectionBindingExpression binding when binding.QueryExpression == selectExpression:
+                    var boundProjection = GetProjection(binding);
+                    var index = _projections.IndexOf(boundProjection);
+                    if (index < 0)
+                    {
+                        index = _projections.Count;
+                        _projections.Add(boundProjection);
+                    }
+
+                    if (binding.ProjectionMember is { } member)
+                    {
+                        _projectionMapping[member] = Constant(index);
+                        return new ProjectionBindingExpression(_rewrittenSelectExpression, member, binding.Type);
+                    }
+
+                    return new ProjectionBindingExpression(_rewrittenSelectExpression, index, binding.Type);
             }
 
             return base.VisitExtension(node);
         }
 
-        private void AddProjectedKeyProperty(ProjectionBindingExpression projectionBindingExpression)
+        private Expression? ReadFromOwner(Expression projection, Type? projectedType = null)
         {
-            if (projectionBindingExpression.QueryExpression != selectExpression)
+            if (projection is StructuralTypeProjectionExpression structuralProjection)
             {
-                return;
+                projection = structuralProjection.Object;
             }
 
-            var projection = selectExpression.Projection[GetProjectionIndex(projectionBindingExpression)].Expression;
-
-            if (projection is not ScalarAccessExpression
-                {
-                    Object: ObjectReferenceExpression { StructuralType: IEntityType entityType },
-                    PropertyName: var propertyName
-                }
-                || !IsRootEntityType(entityType))
+            var (owner, property) = projection switch
             {
-                return;
+                ObjectAccessExpression access => (access.Object, access.StructuralProperty),
+                ObjectArrayAccessExpression access => (access.Object, access.StructuralProperty),
+                _ => (null, null)
+            };
+
+            if (owner == null || property is not INavigation { ForeignKey.IsOwnership: true })
+            {
+                return null;
             }
 
-            foreach (var primaryKeyProperty in primaryKeyProperties)
+            var ownerExpression = _owners.TryGetValue(owner, out var ownerShaper) ? Visit(ownerShaper) : ReadFromOwner(owner);
+            if (ownerExpression == null)
             {
-                if (string.Equals(primaryKeyProperty.GetJsonPropertyName(), propertyName, StringComparison.Ordinal))
-                {
-                    ProjectedKeyProperties.Add(primaryKeyProperty);
-                    return;
-                }
+                return null;
             }
+
+            var declaringType = property.DeclaringType.ClrType;
+            if (!declaringType.IsAssignableFrom(ownerExpression.Type))
+            {
+                ownerExpression = TypeAs(ownerExpression, declaringType);
+            }
+
+            var memberAccess = ownerExpression.MakeMemberAccess(property.GetMemberInfo(forMaterialization: true, forSet: false));
+            if (projectedType != null && !projectedType.IsAssignableFrom(memberAccess.Type))
+            {
+                return null;
+            }
+
+            var resultType = projectedType ?? property.ClrType;
+            return Condition(
+                Equal(ownerExpression, Default(ownerExpression.Type)),
+                Default(resultType),
+                Convert(memberAccess, resultType));
         }
 
-        private int GetProjectionIndex(ProjectionBindingExpression projectionBindingExpression)
-            => projectionBindingExpression.ProjectionMember is not null ? selectExpression.GetMappedProjection(projectionBindingExpression.ProjectionMember).GetConstantValue<int>() : projectionBindingExpression.Index ?? throw new InvalidOperationException(CoreStrings.TranslationFailed(projectionBindingExpression.Print()));
-
-        private bool IsRootEntityType(IEntityType entityType)
-            => entityType == rootEntityType
-                || entityType.GetRootType() == rootEntityType.GetRootType();
-    }
-
-    private sealed class ProjectionBindingIndexRemappingExpressionVisitor(
-        SelectExpression selectExpression,
-        IReadOnlyList<int> oldIndexToNewIndex)
-        : ExpressionVisitor
-    {
-        protected override Expression VisitExtension(Expression node)
-            => node switch
-            {
-                ShapedQueryExpression => node,
-                ProjectionBindingExpression
-                {
-                    QueryExpression: var queryExpression,
-                    ProjectionMember: null,
-                    Index: int index
-                } projectionBindingExpression
-                    when queryExpression == selectExpression => new ProjectionBindingExpression(
-                        selectExpression,
-                        oldIndexToNewIndex[index],
-                        projectionBindingExpression.Type),
-                _ => base.VisitExtension(node),
-            };
+        private ProjectionExpression GetProjection(ProjectionBindingExpression binding)
+            => selectExpression.Projection[binding.ProjectionMember is { } member
+                ? selectExpression.GetMappedProjection(member).GetConstantValue<int>()
+                : binding.Index!.Value];
     }
 }

@@ -21,8 +21,11 @@ public class ContextValueConverterSqliteTest
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
+        // The contexts must share a model, so use a model cache which other tests can't fill.
+        using var serviceProvider = new ServiceCollection().AddEntityFrameworkSqlite().BuildServiceProvider(validateScopes: true);
         var options = new DbContextOptionsBuilder<ContextConverterContext>()
             .UseSqlite(connection)
+            .UseInternalServiceProvider(serviceProvider)
             .LogTo(_ => { }, LogLevel.Debug)
             .Options;
         using var first = new ContextConverterContext(options, "A");
@@ -177,8 +180,11 @@ public class ContextValueConverterSqliteTest
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
         var commands = new List<string>();
+        // The contexts must share a model, so use a model cache which other tests can't fill.
+        using var serviceProvider = new ServiceCollection().AddEntityFrameworkSqlite().BuildServiceProvider(validateScopes: true);
         var options = new DbContextOptionsBuilder<ContextConverterContext>()
             .UseSqlite(connection, o => o.UseParameterizedCollectionMode(ParameterTranslationMode.Constant))
+            .UseInternalServiceProvider(serviceProvider)
             .EnableSensitiveDataLogging()
             .LogTo(commands.Add, [RelationalEventId.CommandExecuted])
             .Options;

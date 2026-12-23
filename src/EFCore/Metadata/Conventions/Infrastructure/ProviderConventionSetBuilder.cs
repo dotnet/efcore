@@ -105,7 +105,7 @@ public class ProviderConventionSetBuilder : IProviderConventionSetBuilder
     }
 
     /// <summary>
-    ///     Replaces an existing convention with a derived convention.
+    ///     Replaces registrations of the given type and its derived types.
     /// </summary>
     /// <typeparam name="TConvention">The type of convention being replaced.</typeparam>
     /// <typeparam name="TImplementation">The type of the old convention.</typeparam>
@@ -114,6 +114,7 @@ public class ProviderConventionSetBuilder : IProviderConventionSetBuilder
     protected virtual bool ReplaceConvention<TConvention, TImplementation>(
         List<TConvention> conventionsList,
         TImplementation newConvention)
+        where TConvention : IConvention
         where TImplementation : TConvention
         => ConventionSet.Replace(conventionsList, newConvention);
 }

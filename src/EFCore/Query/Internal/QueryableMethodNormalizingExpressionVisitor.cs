@@ -263,6 +263,7 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
             visitedMethodCall = TryNormalizeJoinWithoutResultSelector(visitedMethodCall);
             visitedMethodCall = TryNormalizeAppendPrepend(visitedMethodCall);
             visitedMethodCall = TryNormalizeTakeLastSkipLast(visitedMethodCall);
+            visitedMethodCall = TryInlineGroupingTransparentIdentifier(visitedMethodCall);
 
             return visitedMethodCall;
         }
@@ -966,6 +967,116 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
         }
 
         return methodCallExpression;
+    }
+
+    private static MethodCallExpression TryInlineGroupingTransparentIdentifier(MethodCallExpression methodCallExpression)
+    {
+        /*
+            A 'let' clause after 'group ... into g' projects the grouping itself into a transparent identifier, which can't be translated:
+
+            GroupBy(...).Select(g => new { g, x = g.Sum(...) }).Where(t => t.x > 0).OrderBy(t => t.g.Key).Select(t => new { t.g.Key, t.x })
+
+            Inline the transparent identifier into the operators which follow it,
+            up to the operator which ends them (a Select, or Any/All/Count/LongCount):
+
+            GroupBy(...).Where(g => g.Sum(...) > 0).OrderBy(g => g.Key).Select(g => new { g.Key, x = g.Sum(...) })
+        */
+
+        var genericMethod = methodCallExpression.Method.GetGenericMethodDefinition();
+        if (genericMethod != QueryableMethods.Select
+            && genericMethod != QueryableMethods.AnyWithoutPredicate
+            && genericMethod != QueryableMethods.AnyWithPredicate
+            && genericMethod != QueryableMethods.All
+            && genericMethod != QueryableMethods.CountWithoutPredicate
+            && genericMethod != QueryableMethods.CountWithPredicate
+            && genericMethod != QueryableMethods.LongCountWithoutPredicate
+            && genericMethod != QueryableMethods.LongCountWithPredicate)
+        {
+            return methodCallExpression;
+        }
+
+        // Find the source of the operators which follow the transparent identifier.
+        var source = methodCallExpression.Arguments[0];
+        while (source is MethodCallExpression { Method.IsGenericMethod: true } sourceCall)
+        {
+            var sourceMethod = sourceCall.Method.GetGenericMethodDefinition();
+            if (sourceMethod != QueryableMethods.Where
+                && sourceMethod != QueryableMethods.OrderBy
+                && sourceMethod != QueryableMethods.OrderByDescending
+                && sourceMethod != QueryableMethods.ThenBy
+                && sourceMethod != QueryableMethods.ThenByDescending
+                && sourceMethod != QueryableMethods.Skip
+                && sourceMethod != QueryableMethods.Take)
+            {
+                break;
+            }
+
+            source = sourceCall.Arguments[0];
+        }
+
+        if (source is not MethodCallExpression { Method.IsGenericMethod: true } transparentIdentifierSelect
+            || transparentIdentifierSelect.Method.GetGenericMethodDefinition() != QueryableMethods.Select
+            || transparentIdentifierSelect.Arguments[1].UnwrapLambdaFromQuote() is not
+            {
+                Parameters: [{ Type.IsGenericType: true } groupingParameter],
+                Body: NewExpression { Members: not null } transparentIdentifier
+            }
+            || groupingParameter.Type.GetGenericTypeDefinition() != typeof(IGrouping<,>)
+            || !ContainsGrouping(transparentIdentifier, groupingParameter))
+        {
+            return methodCallExpression;
+        }
+
+        return Inline(methodCallExpression);
+
+        // Applies the operator (and the operators before it, up to the transparent identifier)
+        // to the groupings instead of the transparent identifiers.
+        // Replacing the parameter of a lambda with the transparent identifier reduces the accesses to its members.
+        MethodCallExpression Inline(MethodCallExpression operatorCall)
+        {
+            var genericArguments = operatorCall.Method.GetGenericArguments();
+            genericArguments[0] = groupingParameter.Type;
+
+            var arguments = operatorCall.Arguments.ToArray();
+            arguments[0] = (arguments[0] == transparentIdentifierSelect)
+                ? transparentIdentifierSelect.Arguments[0]
+                : Inline((MethodCallExpression)arguments[0]);
+
+            for (var i = 1; i < arguments.Length; i++)
+            {
+                if (arguments[i] is UnaryExpression { NodeType: ExpressionType.Quote, Operand: LambdaExpression lambda })
+                {
+                    // Keep the declared return type of the lambda, which may differ from the type of its body
+                    // (e.g. a string key for an Expression<Func<T, object>>).
+                    arguments[i] = Expression.Quote(
+                        Expression.Lambda(
+                            Expression.GetFuncType(groupingParameter.Type, lambda.ReturnType),
+                            ReplacingExpressionVisitor.Replace(lambda.Parameters[0], transparentIdentifier, lambda.Body),
+                            groupingParameter));
+                }
+            }
+
+            var method = operatorCall.Method.GetGenericMethodDefinition().MakeGenericMethod(genericArguments);
+            return Expression.Call(method, arguments);
+        }
+
+        // Whether the transparent identifier contains the grouping itself, possibly within a nested transparent identifier
+        // (as generated by multiple 'let' clauses).
+        static bool ContainsGrouping(NewExpression newExpression, ParameterExpression groupingParameter)
+        {
+            for (var i = 0; i < newExpression.Arguments.Count; i++)
+            {
+                var argument = newExpression.Arguments[i];
+                if (argument == groupingParameter
+                    || (argument is NewExpression { Members: not null } nested
+                        && ContainsGrouping(nested, groupingParameter)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     private static MethodCallExpression TryNormalizeJoinWithoutResultSelector(MethodCallExpression methodCallExpression)

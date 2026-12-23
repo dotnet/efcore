@@ -40,6 +40,7 @@ public class BufferedDataReader : DbDataReader
         _currentResultSet = null!;
     }
 
+    // Intentionally internal: RelationalCommandErrorReporter is an internal type because it contains a SharedStopwatch.
     internal BufferedDataReader(
         DbDataReader reader,
         bool detailedErrorsEnabled,

@@ -11,6 +11,7 @@ internal sealed record DotNetEfConfig(
     string? Project,
     string? StartupProject,
     string? Context,
+    string? OutputDir,
     string? Framework,
     string? Configuration,
     string? Runtime,
@@ -77,6 +78,7 @@ internal static class DotNetEfConfigLoader
             string? project = null;
             string? startupProject = null;
             string? context = null;
+            string? outputDir = null;
             string? framework = null;
             string? configuration = null;
             string? runtime = null;
@@ -96,6 +98,10 @@ internal static class DotNetEfConfigLoader
                         break;
                     case "context":
                         context = ValidateValue(fullPath, property);
+                        break;
+                    case "outputDir":
+                        // Not resolved here: like --output-dir, it is relative to the project directory.
+                        outputDir = ValidateValue(fullPath, property);
                         break;
                     case "framework":
                         framework = ValidateValue(fullPath, property);
@@ -121,7 +127,7 @@ internal static class DotNetEfConfigLoader
             }
 
             return new DotNetEfConfig(
-                fullPath, project, startupProject, context, framework, configuration, runtime, verbose, noColor, prefixOutput);
+                fullPath, project, startupProject, context, outputDir, framework, configuration, runtime, verbose, noColor, prefixOutput);
         }
     }
 

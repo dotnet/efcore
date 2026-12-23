@@ -16,6 +16,20 @@ public class ProjectCommandBaseTest
     }
 
     [Fact]
+    public void GetCommonProjectArgs_round_trips_startup_framework()
+    {
+        var app = new CommandLineApplication { Name = "ef" };
+        var command = new TestCommand();
+        command.Configure(app);
+
+        app.Execute("--assembly", "A.dll", "--framework", "net12.0", "--startup-framework", "net12.0-windows");
+
+        Assert.Equal(
+            new[] { "--assembly", "A.dll", "--framework", "net12.0", "--startup-framework", "net12.0-windows" },
+            command.CommonArgs());
+    }
+
+    [Fact]
     public void GetCommonProjectArgs_round_trips_supplied_options()
     {
         var app = new CommandLineApplication { Name = "ef" };

@@ -27,6 +27,37 @@ public class SqliteSqlNullabilityProcessor : SqlNullabilityProcessor
     {
     }
 
+    /// <inheritdoc />
+    protected override SqlExpression VisitSqlBinary(
+        SqlBinaryExpression sqlBinaryExpression,
+        bool allowOptimizedExpansion,
+        out bool nullable)
+    {
+        if (sqlBinaryExpression is
+            {
+                OperatorType: ExpressionType.GreaterThan or ExpressionType.LessThanOrEqual,
+                Left: SqlParameterExpression left,
+                Right: SqlParameterExpression right
+            }
+            && SqliteTimeOnlyMethodTranslator.IsNativeText(left)
+            && SqliteTimeOnlyMethodTranslator.IsNativeText(right)
+            && !ParametersDecorator.IsNull(left.Name)
+            && !ParametersDecorator.IsNull(right.Name))
+        {
+            // Specialize the wrapping branch without caching SQL that depends on parameter values.
+            var values = ParametersDecorator.GetAndDisableCaching();
+            if (values[left.Name] is TimeOnly start && values[right.Name] is TimeOnly end)
+            {
+                nullable = false;
+                return Dependencies.SqlExpressionFactory.Constant(
+                    sqlBinaryExpression.OperatorType == ExpressionType.GreaterThan ? start > end : start <= end,
+                    sqlBinaryExpression.TypeMapping);
+            }
+        }
+
+        return base.VisitSqlBinary(sqlBinaryExpression, allowOptimizedExpansion, out nullable);
+    }
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
