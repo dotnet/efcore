@@ -5609,6 +5609,179 @@ ORDER BY [c].[Key1]
         AssertSql();
     }
 
+    // The index is declared on the abstract TPC base type, which isn't mapped to a table, but it's created on the concrete table.
+    [Fact]
+    public virtual async Task FirstOrDefault_on_collection_navigation_with_null_excluding_filtered_index_on_TPC_base_doesnt_issue_warning()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39310Tpc>(
+            seed: async context =>
+            {
+                context.Customers.AddRange(new Context39310Tpc.Customer { Id = 1 }, new Context39310Tpc.Customer { Id = 2 });
+                context.Orders.AddRange(
+                    new Context39310Tpc.ConcreteOrder { Id = 1, Name = "Assigned", CustomerId = 1 },
+                    new Context39310Tpc.ConcreteOrder { Id = 2, Name = "Unassigned1" },
+                    new Context39310Tpc.ConcreteOrder { Id = 3, Name = "Unassigned2" });
+                await context.SaveChangesAsync();
+            });
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        Assert.Equal<string?>(
+            ["Assigned", null],
+            context.Customers.OrderBy(c => c.Id).Select(c => c.Orders.FirstOrDefault()!.Name).ToList());
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [c0].[Name]
+    FROM [ConcreteOrder] AS [c0]
+    WHERE [c].[Id] = [c0].[CustomerId])
+FROM [Customers] AS [c]
+ORDER BY [c].[Id]
+""");
+    }
+
+    protected class Context39310Tpc(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Customer> Customers
+            => Set<Customer>();
+
+        public DbSet<Order> Orders
+            => Set<Order>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Customer>().Property(c => c.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Order>(
+                b =>
+                {
+                    b.UseTpcMappingStrategy();
+                    b.Property(o => o.Id).ValueGeneratedNever();
+                    b.HasIndex(o => o.CustomerId).IsUnique().HasFilter("[CustomerId] IS NOT NULL");
+                });
+            modelBuilder.Entity<ConcreteOrder>();
+        }
+
+        public class Customer
+        {
+            public int Id { get; set; }
+            public List<Order> Orders { get; set; } = [];
+        }
+
+        public abstract class Order
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = "";
+            public int? CustomerId { get; set; }
+        }
+
+        public class ConcreteOrder : Order;
+    }
+
+    // The column is shared with a required property, so it isn't nullable, but the filter is the one that the convention generates
+    // for the nullable index property.
+    [Fact]
+    public virtual async Task FirstOrDefault_on_collection_navigation_with_null_excluding_index_on_shared_column_doesnt_issue_warning()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39310Sharing>(
+            seed: async context =>
+            {
+                context.Customers.AddRange(new Context39310Sharing.Customer { Id = 1 }, new Context39310Sharing.Customer { Id = 2 });
+                context.Rows.Add(
+                    new Context39310Sharing.Row
+                    {
+                        Id = 1,
+                        Order = new Context39310Sharing.Order { Name = "Order1", CustomerId = 1 },
+                        Detail = new Context39310Sharing.Detail { CustomerNumber = 1 }
+                    });
+                await context.SaveChangesAsync();
+            });
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        Assert.Equal<string?>(
+            ["Order1", null],
+            context.Customers.OrderBy(c => c.Id).Select(c => c.Orders.FirstOrDefault()!.Name).ToList());
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [r].[Name]
+    FROM [Rows] AS [r]
+    WHERE [c].[Id] = [r].[CustomerId])
+FROM [Customers] AS [c]
+ORDER BY [c].[Id]
+""");
+    }
+
+    protected class Context39310Sharing(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Customer> Customers
+            => Set<Customer>();
+
+        public DbSet<Row> Rows
+            => Set<Row>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Customer>(
+                b =>
+                {
+                    b.Property(c => c.Id).ValueGeneratedNever();
+                    b.HasMany(c => c.Orders).WithOne().HasForeignKey(o => o.CustomerId);
+                });
+            modelBuilder.Entity<Row>(
+                b =>
+                {
+                    b.ToTable("Rows");
+                    b.Property(r => r.Id).ValueGeneratedNever();
+                    b.HasOne(r => r.Order).WithOne().HasForeignKey<Order>(o => o.Id);
+                    b.Navigation(r => r.Order).IsRequired();
+                    b.HasOne(r => r.Detail).WithOne().HasForeignKey<Detail>(d => d.Id);
+                    b.Navigation(r => r.Detail).IsRequired();
+                });
+            modelBuilder.Entity<Order>(
+                b =>
+                {
+                    b.ToTable("Rows");
+                    b.Property(o => o.CustomerId).HasColumnName("CustomerId");
+                    b.HasIndex(o => o.CustomerId).IsUnique().HasFilter("[CustomerId] IS NOT NULL");
+                });
+            modelBuilder.Entity<Detail>(
+                b =>
+                {
+                    b.ToTable("Rows");
+                    b.Property(d => d.CustomerNumber).HasColumnName("CustomerId");
+                });
+        }
+
+        public class Customer
+        {
+            public int Id { get; set; }
+            public List<Order> Orders { get; set; } = [];
+        }
+
+        public class Row
+        {
+            public int Id { get; set; }
+            public Order Order { get; set; } = null!;
+            public Detail Detail { get; set; } = null!;
+        }
+
+        public class Order
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = "";
+            public int? CustomerId { get; set; }
+        }
+
+        public class Detail
+        {
+            public int Id { get; set; }
+            public int CustomerNumber { get; set; }
+        }
+    }
+
     #endregion
 
     [Fact]

@@ -100,7 +100,14 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     protected override bool IsNullExcludingFilter(ITableIndex index)
-        => index.MappedIndexes.All(i => SqlServerIndexConvention.IsNullExcludingFilter(i, _sqlGenerationHelper));
+    {
+        // The convention generates the filter for the nullable index properties. They are looked up in the table of the index, as the
+        // entity type that declares an inherited index might not be mapped to a table, and a column that they share with other
+        // properties might have a different nullability.
+        var table = StoreObjectIdentifier.Table(index.Table.Name, index.Table.Schema);
+        return index.MappedIndexes.Any(i => SqlServerIndexConvention.GetNullableColumns(i, table) is { } nullableColumns
+            && SqlServerIndexConvention.IsNullExcludingFilter(index.Filter, nullableColumns, _sqlGenerationHelper));
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
