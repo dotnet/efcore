@@ -19142,7 +19142,7 @@
           "Member": "virtual System.Text.StringBuilder AppendTo(System.Text.StringBuilder builder, char? wildcardForNullIndex = null);"
         },
         {
-          "Member": "System.Text.StringBuilder AppendTo(System.Text.StringBuilder builder, char? wildcardForNullIndex, System.Action<System.Text.StringBuilder, string> appendPropertyName);"
+          "Member": "virtual System.Text.StringBuilder AppendTo(System.Text.StringBuilder builder, char? wildcardForNullIndex, System.Action<System.Text.StringBuilder, string> appendPropertyName);"
         },
         {
           "Member": "virtual string ToString(char? wildcardForNullIndex = null);"
