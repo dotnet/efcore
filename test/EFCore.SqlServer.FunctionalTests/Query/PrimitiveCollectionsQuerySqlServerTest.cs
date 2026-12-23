@@ -3605,8 +3605,10 @@ FROM [PrimitiveCollectionsEntity] AS [p0]
     {
         await base.Concat_of_column_collections_then_Select_subquery_with_Contains_on_projected_collection();
 
-        AssertSql(
-            """
+        if (SqlServerTestEnvironment.IsJsonTypeSupported)
+        {
+            AssertSql(
+                """
 SELECT (
     SELECT COUNT(*)
     FROM [PrimitiveCollectionsEntity] AS [p1]
@@ -3619,6 +3621,27 @@ FROM (
     FROM [PrimitiveCollectionsEntity] AS [p0]
 ) AS [u]
 """);
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT (
+    SELECT COUNT(*)
+    FROM [PrimitiveCollectionsEntity] AS [p1]
+    WHERE [p1].[Id] IN (
+        SELECT [i].[value]
+        FROM OPENJSON([u].[Ints]) WITH ([value] int '$') AS [i]
+    ))
+FROM (
+    SELECT [p].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    UNION ALL
+    SELECT [p0].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p0]
+) AS [u]
+""");
+        }
     }
 
     public override async Task Distinct_of_projected_parameter_collection_then_Contains()
