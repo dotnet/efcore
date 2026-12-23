@@ -65,6 +65,7 @@ public partial class EntityWithNoBackingFieldScalarEntityType
         id.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("EntityWithNoBackingFieldScalarUnsafeAccessors.Id", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

@@ -68,6 +68,7 @@ public partial class ComplexForeignKeyDependentEntityType
         id.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ComplexForeignKeyDependentUnsafeAccessors.Id", "TestNamespace") });
 
         LinkComplexProperty.Create(runtimeEntityType);
         var key = runtimeEntityType.AddKey(
@@ -163,7 +164,9 @@ public partial class ComplexForeignKeyDependentEntityType
             number.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
                 jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
             number.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(number));
+            number.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors.Number", "TestNamespace") });
 
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ComplexForeignKeyDependentUnsafeAccessors.Link", "TestNamespace") });
             return complexProperty;
         }
     }

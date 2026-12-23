@@ -68,6 +68,7 @@ public partial class ComplexForeignKeyDependentEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.IdentityColumn);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ComplexForeignKeyDependentUnsafeAccessors.Id", "TestNamespace") });
 
         LinkComplexProperty.Create(runtimeEntityType);
         var key = runtimeEntityType.AddKey(
@@ -166,6 +167,7 @@ public partial class ComplexForeignKeyDependentEntityType
             number.TypeMapping = IntTypeMapping.Default;
             number.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(number));
             number.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+            number.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors.Number", "TestNamespace") });
 
             complexType.AddAnnotation("Relational:FunctionName", null);
             complexType.AddAnnotation("Relational:Schema", null);
@@ -173,6 +175,7 @@ public partial class ComplexForeignKeyDependentEntityType
             complexType.AddAnnotation("Relational:TableName", "ComplexForeignKeyDependent");
             complexType.AddAnnotation("Relational:ViewName", null);
             complexType.AddAnnotation("Relational:ViewSchema", null);
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ComplexForeignKeyDependentUnsafeAccessors.Link", "TestNamespace") });
             return complexProperty;
         }
     }

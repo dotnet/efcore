@@ -66,6 +66,7 @@ public partial class EntityWithNoBackingFieldScalarEntityType
             storeGenerationIndex: -1);
         id.TypeMapping = CosmosTypeMapping<int>.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("EntityWithNoBackingFieldScalarUnsafeAccessors.Id", "TestNamespace") });
 
         var discriminator = runtimeEntityType.AddProperty(
             "Discriminator",
@@ -131,7 +132,7 @@ public partial class EntityWithNoBackingFieldScalarEntityType
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => Snapshot.Empty);
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<string, string>((source.ContainsKey("Discriminator") ? ((string)(source["Discriminator"])) : null), (source.ContainsKey("__id") ? ((string)(source["__id"])) : null)))));
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<string, string>(ShadowValuesFactoryFactory.ReadShadowValue(source, "Discriminator", (string)(null)), ShadowValuesFactoryFactory.ReadShadowValue(source, "__id", (string)(null))))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<string, string>(default(string), default(string)))));
         runtimeEntityType.SetRelationshipSnapshotFactory(

@@ -552,7 +552,7 @@ public partial class OwnedWithComplexEntityType
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<int>(default(int)))));
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<int>((source.ContainsKey("OwnerWithComplexId") ? ((int)(source["OwnerWithComplexId"])) : 0)))));
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<int>(ShadowValuesFactoryFactory.ReadShadowValue(source, "OwnerWithComplexId", 0)))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<int>(default(int)))));
         runtimeEntityType.SetRelationshipSnapshotFactory(

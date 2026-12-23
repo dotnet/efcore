@@ -795,7 +795,6 @@ public partial class PrincipalBaseEntityType
                 storeGenerationIndex: -1);
             number.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
                 jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
-            number.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors.Number", "TestNamespace") });
 
             var refTypeArray = complexType.AddProperty(
                 "RefTypeArray",
@@ -2224,7 +2223,7 @@ public partial class PrincipalBaseEntityType
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<long?, long?>(default(long? ), default(long? )))));
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<string, long?>((source.ContainsKey("Discriminator") ? ((string)(source["Discriminator"])) : null), (source.ContainsKey("PrincipalBaseId") ? ((long? )(source["PrincipalBaseId"])) : null)))));
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<string, long?>(ShadowValuesFactoryFactory.ReadShadowValue(source, "Discriminator", (string)(null)), ShadowValuesFactoryFactory.ReadShadowValue(source, "PrincipalBaseId", (long? )(null))))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<string, long?>(default(string), default(long? )))));
         runtimeEntityType.SetRelationshipSnapshotFactory(

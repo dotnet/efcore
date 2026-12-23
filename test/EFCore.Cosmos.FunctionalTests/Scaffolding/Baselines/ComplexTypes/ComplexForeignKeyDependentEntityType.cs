@@ -69,6 +69,7 @@ public partial class ComplexForeignKeyDependentEntityType
             storeGenerationIndex: -1);
         id.TypeMapping = CosmosTypeMapping<int>.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ComplexForeignKeyDependentUnsafeAccessors.Id", "TestNamespace") });
 
         var discriminator = runtimeEntityType.AddProperty(
             "Discriminator",
@@ -201,7 +202,9 @@ public partial class ComplexForeignKeyDependentEntityType
                 storeGenerationIndex: 0);
             number.TypeMapping = CosmosTypeMapping<int>.Default;
             number.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(number));
+            number.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors.Number", "TestNamespace") });
 
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ComplexForeignKeyDependentUnsafeAccessors.Link", "TestNamespace") });
             return complexProperty;
         }
     }
@@ -240,7 +243,7 @@ public partial class ComplexForeignKeyDependentEntityType
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<int>(default(int)))));
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<string, string>((source.ContainsKey("Discriminator") ? ((string)(source["Discriminator"])) : null), (source.ContainsKey("__id") ? ((string)(source["__id"])) : null)))));
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<string, string>(ShadowValuesFactoryFactory.ReadShadowValue(source, "Discriminator", (string)(null)), ShadowValuesFactoryFactory.ReadShadowValue(source, "__id", (string)(null))))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<string, string>(default(string), default(string)))));
         runtimeEntityType.SetRelationshipSnapshotFactory(

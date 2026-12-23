@@ -64,6 +64,7 @@ public partial class EntityWithNoBackingFieldScalarEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.IdentityColumn);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("EntityWithNoBackingFieldScalarUnsafeAccessors.Id", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });
