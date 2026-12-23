@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Data;
@@ -51,6 +51,8 @@ public class RelationalModelValidator(
 
         var tables = new Dictionary<StoreObjectIdentifier, List<IEntityType>>();
         var views = new Dictionary<StoreObjectIdentifier, List<IEntityType>>();
+        var sqlQueries = new Dictionary<StoreObjectIdentifier, List<IEntityType>>();
+        var functions = new Dictionary<StoreObjectIdentifier, List<IEntityType>>();
         var storedProcedures = new Dictionary<StoreObjectIdentifier, List<IEntityType>>();
         foreach (var entityType in model.GetEntityTypes())
         {
@@ -80,9 +82,11 @@ public class RelationalModelValidator(
                 viewMappedTypes.Add(entityType);
             }
 
-            AddStoredProcedure(StoreObjectType.DeleteStoredProcedure, entityType, storedProcedures);
-            AddStoredProcedure(StoreObjectType.InsertStoredProcedure, entityType, storedProcedures);
-            AddStoredProcedure(StoreObjectType.UpdateStoredProcedure, entityType, storedProcedures);
+            AddStoreObject(StoreObjectType.SqlQuery, entityType, sqlQueries);
+            AddStoreObject(StoreObjectType.Function, entityType, functions);
+            AddStoreObject(StoreObjectType.DeleteStoredProcedure, entityType, storedProcedures);
+            AddStoreObject(StoreObjectType.InsertStoredProcedure, entityType, storedProcedures);
+            AddStoreObject(StoreObjectType.UpdateStoredProcedure, entityType, storedProcedures);
         }
 
         foreach (var (table, mappedTypes) in tables)
@@ -93,6 +97,16 @@ public class RelationalModelValidator(
         foreach (var (view, mappedTypes) in views)
         {
             ValidateView(mappedTypes, view, logger);
+        }
+
+        foreach (var (sqlQuery, mappedTypes) in sqlQueries)
+        {
+            ValidateSharedColumnsCompatibility(mappedTypes, sqlQuery, logger);
+        }
+
+        foreach (var (function, mappedTypes) in functions)
+        {
+            ValidateSharedColumnsCompatibility(mappedTypes, function, logger);
         }
 
         foreach (var dbFunction in model.GetDbFunctions())
@@ -110,21 +124,21 @@ public class RelationalModelValidator(
             ValidateStoredProcedure(mappedTypes, sproc, logger);
         }
 
-        static void AddStoredProcedure(
-            StoreObjectType storedProcedureType,
+        static void AddStoreObject(
+            StoreObjectType storeObjectType,
             IEntityType entityType,
-            Dictionary<StoreObjectIdentifier, List<IEntityType>> storedProcedures)
+            Dictionary<StoreObjectIdentifier, List<IEntityType>> storeObjects)
         {
-            var sprocId = StoreObjectIdentifier.Create(entityType, storedProcedureType);
-            if (sprocId == null)
+            var storeObjectId = StoreObjectIdentifier.Create(entityType, storeObjectType);
+            if (storeObjectId == null)
             {
                 return;
             }
 
-            if (!storedProcedures.TryGetValue(sprocId.Value, out var mappedTypes))
+            if (!storeObjects.TryGetValue(storeObjectId.Value, out var mappedTypes))
             {
                 mappedTypes = [];
-                storedProcedures[sprocId.Value] = mappedTypes;
+                storeObjects[storeObjectId.Value] = mappedTypes;
             }
 
             mappedTypes.Add(entityType);

@@ -1068,6 +1068,50 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
     }
 
     [Fact]
+    public virtual void Detects_properties_mapped_to_the_same_column_for_SqlQuery()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        const string sql = "SELECT 1 AS Id, 'a' AS Shared";
+
+        modelBuilder.Entity<A>(eb =>
+        {
+            eb.ToSqlQuery(sql);
+            eb.Property(a => a.P0).HasColumnName("Shared");
+            eb.Property(a => a.P1).HasColumnName("Shared");
+        });
+
+        var entityType = modelBuilder.Model.FindEntityType(typeof(A))!;
+        var storeObject = StoreObjectIdentifier.SqlQuery(entityType);
+
+        VerifyError(
+            RelationalStrings.DuplicateColumnNameSameHierarchy(
+                nameof(A), nameof(A.P0), nameof(A), nameof(A.P1), "Shared", storeObject.DisplayName()),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Detects_properties_mapped_to_the_same_column_for_Function()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+
+        modelBuilder.HasDbFunction(typeof(RelationalModelValidatorTest).GetMethod(nameof(GetAs), BindingFlags.NonPublic | BindingFlags.Static)!);
+        modelBuilder.Entity<A>(eb =>
+        {
+            eb.ToFunction(nameof(GetAs));
+            eb.Property(a => a.P0).HasColumnName("Shared");
+            eb.Property(a => a.P1).HasColumnName("Shared");
+        });
+
+        VerifyError(
+            RelationalStrings.DuplicateColumnNameSameHierarchy(
+                nameof(A), nameof(A.P0), nameof(A), nameof(A.P1), "Shared", nameof(GetAs)),
+            modelBuilder);
+    }
+
+    private static IQueryable<A> GetAs()
+        => throw new NotImplementedException();
+
+    [Fact]
     public virtual void Detects_properties_mapped_to_the_same_column_on_complex_type()
     {
         var modelBuilder = CreateConventionModelBuilder();
