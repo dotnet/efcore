@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
@@ -431,8 +432,11 @@ public class SqlServerQuerySqlGenerator(
                 //  - the expression is using the default type mapping (combined
                 //    with the two above, this implies that all of the expressions
                 //    are using the default type mapping of the type)
+                //  - no JSON-derived argument has an inferred mapping which may differ from its actual SQL type
+#pragma warning disable EF1001 // Internal EF Core API usage.
                 if (defaultTypeMapping == typeMapping
-                    && sqlFunctionExpression.Arguments.All(a => a.Type == type && a.TypeMapping == typeMapping))
+                    && sqlFunctionExpression.Arguments.All(
+                        a => a.Type == type && a.TypeMapping == typeMapping && !RelationalJsonUtilities.ContainsJsonResult(a)))
                 {
                     var head = sqlFunctionExpression.Arguments[0];
                     sqlFunctionExpression = (SqlFunctionExpression)sqlFunctionExpression
@@ -448,6 +452,7 @@ public class SqlServerQuerySqlGenerator(
                                 sqlFunctionExpression.TypeMapping
                             ));
                 }
+#pragma warning restore EF1001
 
                 return base.VisitSqlFunction(sqlFunctionExpression);
             }

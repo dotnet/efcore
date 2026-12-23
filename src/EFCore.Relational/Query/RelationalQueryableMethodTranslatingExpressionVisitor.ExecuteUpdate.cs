@@ -760,10 +760,18 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 Expression valueSelector,
                 Type type,
                 RelationalTypeMapping typeMapping)
-                => TranslateSetterValueSelector(source, valueSelector, type) is SqlExpression translatedSelector
-                    // Apply the type mapping of the column (translated from the property selector above) to the value
-                    ? _sqlExpressionFactory.ApplyTypeMapping(translatedSelector, typeMapping)
-                    : throw new InvalidOperationException(RelationalStrings.InvalidValueInSetProperty(valueSelector.Print()));
+            {
+                if (TranslateSetterValueSelector(source, valueSelector, type) is not SqlExpression translatedSelector
+                    || (RelationalJsonUtilities.ContainsJsonResult(translatedSelector)
+                        && !RelationalJsonUtilities.HaveCompatibleValueConverters(
+                            translatedSelector.TypeMapping?.Converter, typeMapping.Converter)))
+                {
+                    throw new InvalidOperationException(RelationalStrings.InvalidValueInSetProperty(valueSelector.Print()));
+                }
+
+                // Apply the type mapping of the column (translated from the property selector above) to the value
+                return _sqlExpressionFactory.ApplyTypeMapping(translatedSelector, typeMapping);
+            }
 
             Expression TranslateSetterValueSelector(
                 ShapedQueryExpression source,

@@ -194,6 +194,65 @@ ORDER BY [j].[Id]
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonValue_set_operation_long_fallback_is_not_truncated(bool async)
+    {
+        await using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+        var present = entities.Select(e => (string?)"present");
+        var missing = entities.Select(e => EF.Functions.JsonValue(e.JsonString, "$.missing"));
+        var fallback = new string('x', 5000);
+
+        foreach (var source in new[] { present.Concat(missing), missing.Concat(present) })
+        {
+            var query = source.Select(value => value ?? fallback);
+            var results = async ? await query.ToListAsync() : query.ToList();
+
+            Assert.Equal(new[] { "present", fallback }, results.Order(StringComparer.Ordinal));
+            Assert.DoesNotContain("ISNULL(", query.ToQueryString());
+        }
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Json_functions_ExecuteUpdate_rejects_converted_targets(bool async)
+    {
+        await using var context = CreateContext();
+        await context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            var entities = context.Set<JsonConvertedEntity>();
+            Action<UpdateSettersBuilder<JsonConvertedEntity>>[] setters =
+            [
+                s => s.SetProperty(e => e.ConvertedNumber, e => Convert.ToInt64(EF.Functions.JsonValue(e.JsonString, "$.number"))),
+                s => s.SetProperty(e => e.ConvertedText, e => EF.Functions.JsonValue(e.JsonString, "$.value")!),
+                s => s.SetProperty(e => e.ConvertedText, e => EF.Functions.JsonQuery(e.JsonString, "$")!)
+            ];
+
+            foreach (var setter in setters)
+            {
+                if (async)
+                {
+                    await Assert.ThrowsAsync<InvalidOperationException>(() => entities.ExecuteUpdateAsync(setter));
+                }
+                else
+                {
+                    Assert.Throws<InvalidOperationException>(() => entities.ExecuteUpdate(setter));
+                }
+            }
+
+            Assert.Equal(
+                1, async
+                    ? await entities.ExecuteUpdateAsync(s => s.SetProperty(e => e.JsonString, e => EF.Functions.JsonQuery(e.JsonString, "$")!))
+                    : entities.ExecuteUpdate(s => s.SetProperty(e => e.JsonString, e => EF.Functions.JsonQuery(e.JsonString, "$")!)));
+
+            var query = entities.Select(e => new { e.JsonString, e.ConvertedNumber, e.ConvertedText });
+            var result = async ? await query.SingleAsync() : query.Single();
+            Assert.Equal("""{"value":"converted","number":8}""", result.JsonString);
+            Assert.Equal(8, result.ConvertedNumber);
+            Assert.Equal("fallback", result.ConvertedText);
+        });
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public async Task JsonValue_long_fallback_is_not_truncated(bool async)
     {
         await using var context = CreateContext();

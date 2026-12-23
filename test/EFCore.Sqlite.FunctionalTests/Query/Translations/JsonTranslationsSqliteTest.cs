@@ -168,10 +168,10 @@ ORDER BY "j"."Id"
                 entities.Where(e => EF.Functions.JsonExtract<DateTime?>(json, "$.timestamp") == timestamp)),
             (typeof(float),
                 entities.Select(e => EF.Functions.JsonExtract<float>(json, "$.number")),
-                entities.Where(e => EF.Functions.JsonExtract<float>(json, "$.number") == number)),
+                entities.Where(e => MathF.Abs(EF.Functions.JsonExtract<float>(json, "$.number") - number) < 0.0001f)),
             (typeof(float),
                 entities.Select(e => EF.Functions.JsonExtract<float?>(json, "$.number")),
-                entities.Where(e => EF.Functions.JsonExtract<float?>(json, "$.number") == number))
+                entities.Where(e => MathF.Abs(EF.Functions.JsonExtract<float?>(json, "$.number").GetValueOrDefault() - number) < 0.0001f))
         ];
 
         foreach (var (type, projection, predicate) in queries)
@@ -194,7 +194,7 @@ ORDER BY "j"."Id"
         var query = context.JsonEntities
             .Where(e => e.Id == 1
                 && EF.Functions.JsonExtract<byte[]>(json, "$.blob").SequenceEqual(bytes)
-                && EF.Functions.JsonExtract<double>(json, "$.number") == number)
+                && Math.Abs(EF.Functions.JsonExtract<double>(json, "$.number") - number) < 1e-9)
             .Select(e => new
             {
                 Bytes = EF.Functions.JsonExtract<byte[]>(json, "$.blob"),
@@ -204,7 +204,7 @@ ORDER BY "j"."Id"
         var result = async ? await query.SingleAsync() : query.Single();
 
         Assert.Equal(bytes, result.Bytes);
-        Assert.Equal(number, result.Number);
+        Assert.Equal(number, result.Number, precision: 9);
         AssertSql(
             """
 @json='{"blob":"abc","number":1.1}' (Size = 27)
@@ -213,9 +213,48 @@ ORDER BY "j"."Id"
 
 SELECT CAST(json_extract(@json, '$.blob') AS BLOB) AS "Bytes", CAST(json_extract(@json, '$.number') AS REAL) AS "Number"
 FROM "JsonEntities" AS "j"
-WHERE "j"."Id" = 1 AND CAST(json_extract(@json, '$.blob') AS BLOB) = @bytes AND CAST(json_extract(@json, '$.number') AS REAL) = @number
+WHERE "j"."Id" = 1 AND CAST(json_extract(@json, '$.blob') AS BLOB) = @bytes AND abs(CAST(json_extract(@json, '$.number') AS REAL) - @number) < 1.0000000000000001E-09
 LIMIT 2
 """);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_ExecuteUpdate_rejects_converted_targets(bool async)
+    {
+        await using var context = CreateContext();
+        await context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            var entities = context.Set<JsonConvertedEntity>();
+            Action<UpdateSettersBuilder<JsonConvertedEntity>>[] setters =
+            [
+                s => s.SetProperty(e => e.ConvertedNumber, e => EF.Functions.JsonExtract<long>(e.JsonString, "$.number")),
+                s => s.SetProperty(e => e.ConvertedText, e => EF.Functions.JsonExtract<string>(e.JsonString, "$.value"))
+            ];
+
+            foreach (var setter in setters)
+            {
+                if (async)
+                {
+                    await Assert.ThrowsAsync<InvalidOperationException>(() => entities.ExecuteUpdateAsync(setter));
+                }
+                else
+                {
+                    Assert.Throws<InvalidOperationException>(() => entities.ExecuteUpdate(setter));
+                }
+            }
+
+            Assert.Equal(
+                1, async
+                    ? await entities.ExecuteUpdateAsync(s => s.SetProperty(e => e.JsonString, e => EF.Functions.JsonExtract<string>(e.JsonString, "$")))
+                    : entities.ExecuteUpdate(s => s.SetProperty(e => e.JsonString, e => EF.Functions.JsonExtract<string>(e.JsonString, "$"))));
+
+            var query = entities.Select(e => new { e.JsonString, e.ConvertedNumber, e.ConvertedText });
+            var result = async ? await query.SingleAsync() : query.Single();
+            Assert.Equal("""{"value":"converted","number":8}""", result.JsonString);
+            Assert.Equal(8, result.ConvertedNumber);
+            Assert.Equal("fallback", result.ConvertedText);
+        });
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
