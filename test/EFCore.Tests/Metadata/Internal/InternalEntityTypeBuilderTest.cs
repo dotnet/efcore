@@ -2315,6 +2315,63 @@ public class InternalEntityTypeBuilderTest
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Can_configure_complex_foreign_and_principal_keys_with_expressions(bool unique, bool composite)
+    {
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        var principal = modelBuilder.Entity<ComplexForeignKeyIdBase>();
+        principal.ComplexProperty(e => e.Link, b => b.ComplexProperty(e => e.Inner));
+        var dependent = modelBuilder.Entity<ComplexForeignKeyDependent>();
+        dependent.Ignore(e => e.Principal);
+        dependent.ComplexProperty(e => e.Link, b => b.ComplexProperty(e => e.Inner));
+
+        Expression<Func<ComplexForeignKeyDependent, object?>> foreignKeyExpression = composite
+            ? e => new { e.Id, e.Link.Inner.Value }
+            : e => e.Link.Inner.Value;
+        Expression<Func<ComplexForeignKeyIdBase, object?>> principalKeyExpression = composite
+            ? e => new { e.Id, NestedId = e.Link.Inner.Id }
+            : e => e.Link.Inner.Id;
+
+        if (unique)
+        {
+            dependent.HasOne<ComplexForeignKeyIdBase>().WithOne()
+                .HasPrincipalKey<ComplexForeignKeyIdBase>(principalKeyExpression)
+                .HasForeignKey<ComplexForeignKeyDependent>(foreignKeyExpression);
+        }
+        else
+        {
+            dependent.HasOne<ComplexForeignKeyIdBase>().WithMany()
+                .HasForeignKey(foreignKeyExpression)
+                .HasPrincipalKey(principalKeyExpression);
+        }
+
+        var model = modelBuilder.FinalizeModel(designTime: true);
+        var dependentType = model.FindEntityType(typeof(ComplexForeignKeyDependent))!;
+        var principalType = model.FindEntityType(typeof(ComplexForeignKeyIdBase))!;
+        var foreignKey = Assert.Single(dependentType.GetForeignKeys());
+        var nestedForeignKey = dependentType.FindComplexProperty(nameof(ComplexForeignKeyDependent.Link))!.ComplexType
+            .FindComplexProperty(nameof(ComplexForeignKeyLink.Inner))!.ComplexType
+            .FindProperty(nameof(ComplexForeignKeyValue.Value))!;
+        var nestedPrincipalKey = principalType.FindComplexProperty(nameof(ComplexForeignKeyIdBase.Link))!.ComplexType
+            .FindComplexProperty(nameof(ComplexForeignKeyIdLink.Inner))!.ComplexType
+            .FindProperty(nameof(ComplexForeignKeyPrincipal.Id))!;
+
+        Assert.Equal(unique, foreignKey.IsUnique);
+        Assert.Same(principalType, foreignKey.PrincipalEntityType);
+        Assert.Equal(
+            composite ? [dependentType.FindProperty(nameof(ComplexForeignKeyDependent.Id))!, nestedForeignKey] : [nestedForeignKey],
+            foreignKey.Properties);
+        Assert.Equal(
+            composite ? [principalType.FindProperty(nameof(ComplexForeignKeyIdBase.Id))!, nestedPrincipalKey] : [nestedPrincipalKey],
+            foreignKey.PrincipalKey.Properties);
+        Assert.Equal(ConfigurationSource.Explicit, ((ForeignKey)foreignKey).GetPropertiesConfigurationSource());
+        Assert.Equal(ConfigurationSource.Explicit, ((ForeignKey)foreignKey).GetPrincipalKeyConfigurationSource());
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Cannot_ignore_complex_property_containing_higher_source_foreign_key(bool nested)

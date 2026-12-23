@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Metadata.Conventions.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -114,8 +115,17 @@ public class ReferenceCollectionBuilder : RelationshipBuilderBase
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    protected virtual InternalForeignKeyBuilder HasForeignKeyBuilder(IReadOnlyList<MemberInfo> foreignKeyMembers)
-        => Builder.HasForeignKey(foreignKeyMembers, (EntityType)DependentEntityType, ConfigurationSource.Explicit)!;
+    protected virtual InternalForeignKeyBuilder HasForeignKeyBuilder(IReadOnlyList<IReadOnlyList<MemberInfo>> foreignKeyMembers)
+    {
+        using var batch = Builder.Metadata.DeclaringEntityType.Model.DelayConventions();
+        var dependentEntityType = (EntityType)DependentEntityType;
+        var builder = Builder.HasForeignKey(
+            dependentEntityType.Builder.GetOrCreateProperties(foreignKeyMembers, ConfigurationSource.Explicit),
+            dependentEntityType,
+            ConfigurationSource.Explicit)!;
+
+        return batch.Run(builder)!;
+    }
 
     /// <summary>
     ///     Configures the unique property(s) that this relationship targets. Typically you would only call this
@@ -148,8 +158,15 @@ public class ReferenceCollectionBuilder : RelationshipBuilderBase
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    protected virtual InternalForeignKeyBuilder HasPrincipalKeyBuilder(IReadOnlyList<MemberInfo> keyMembers)
-        => Builder.HasPrincipalKey(keyMembers, ConfigurationSource.Explicit)!;
+    protected virtual InternalForeignKeyBuilder HasPrincipalKeyBuilder(IReadOnlyList<IReadOnlyList<MemberInfo>> keyMembers)
+    {
+        using var batch = Builder.Metadata.DeclaringEntityType.Model.DelayConventions();
+        var builder = Builder.HasPrincipalKey(
+            Builder.Metadata.PrincipalEntityType.Builder.GetOrCreateProperties(keyMembers, ConfigurationSource.Explicit),
+            ConfigurationSource.Explicit)!;
+
+        return batch.Run(builder)!;
+    }
 
     /// <summary>
     ///     Configures whether this is a required relationship (i.e. whether the foreign key property(s) can
