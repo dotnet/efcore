@@ -322,7 +322,8 @@ public sealed class ToolingTestProject : IAsyncDisposable
         startInfo.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en-US";
         startInfo.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
         startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
-        startInfo.Environment["NUGET_PACKAGES"] = _fixture.Property("NuGetPackageRoot");
+        startInfo.Environment["NUGET_PACKAGES"] = Path.Combine(DirectoryPath, ".packages");
+        startInfo.Environment["NUGET_FALLBACK_PACKAGES"] = _fixture.Property("NuGetPackageRoot");
         startInfo.Environment["EF_TEST_DATABASE"] = DatabasePath;
         startInfo.Environment["EF_TEST_FACTORY_OUTPUT"] = FactoryArgumentsPath;
 

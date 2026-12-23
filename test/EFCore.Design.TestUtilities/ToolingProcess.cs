@@ -25,7 +25,7 @@ public static class ToolingProcess
         var command = startInfo.FileName + " " + string.Join(" ", startInfo.ArgumentList.Select(a => $"\"{a}\""));
         var environment = new[]
         {
-            "DOTNET_ROOT", "DOTNET_CLI_HOME", "NUGET_PACKAGES", "EF_TEST_DATABASE", "EF_TEST_FACTORY_OUTPUT"
+            "DOTNET_ROOT", "DOTNET_CLI_HOME", "NUGET_PACKAGES", "NUGET_FALLBACK_PACKAGES", "EF_TEST_DATABASE", "EF_TEST_FACTORY_OUTPUT"
         };
         await File.WriteAllTextAsync(
             logPath + ".command.json",

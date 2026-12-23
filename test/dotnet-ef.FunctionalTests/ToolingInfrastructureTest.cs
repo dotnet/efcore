@@ -32,6 +32,12 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
         Assert.True(File.Exists(coreAssembly), coreAssembly);
         var originalWrite = File.GetLastWriteTimeUtc(coreAssembly);
         await project.RestoreAsync();
+        using var assets = JsonDocument.Parse(
+            File.ReadAllText(project.ProjectPath(project.StartupProject, "obj", "project.assets.json")));
+        var packageFolders = assets.RootElement.GetProperty("packageFolders").EnumerateObject()
+            .Select(folder => Path.TrimEndingDirectorySeparator(folder.Name)).ToArray();
+        Assert.Equal(Path.Combine(project.DirectoryPath, ".packages"), packageFolders[0]);
+        Assert.Contains(Path.TrimEndingDirectorySeparator(fixture.Property("NuGetPackageRoot")), packageFolders);
         (await project.BuildAsync()).EnsureSuccess();
         using var runtimeConfig = JsonDocument.Parse(
             File.ReadAllText(project.OutputPath(Path.GetFileNameWithoutExtension(project.StartupProject) + ".runtimeconfig.json")));
@@ -96,7 +102,13 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
     public async Task Timeout_bounds_output_held_open_by_orphaned_descendant()
     {
         await using var project = await CreateProbeAsync(nameof(Timeout_bounds_output_held_open_by_orphaned_descendant));
-        var run = project.RunDotNetAsync([project.OutputPath("Probe.dll"), "orphan"], TimeSpan.FromSeconds(5));
+        // Windows can keep the assembly mapped after the orphan exits. Keep it outside the sandbox being deleted.
+        foreach (var fileName in new[] { "Probe.dll", "Probe.deps.json", "Probe.runtimeconfig.json" })
+        {
+            File.Copy(project.OutputPath(fileName), Path.Combine(project.LogDirectory, fileName));
+        }
+
+        var run = project.RunDotNetAsync([Path.Combine(project.LogDirectory, "Probe.dll"), "orphan"], TimeSpan.FromSeconds(5));
         try
         {
             var exception = await Assert.ThrowsAsync<TimeoutException>(() => run.WaitAsync(TimeSpan.FromMinutes(1)));
@@ -106,7 +118,8 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
         {
             using var orphan = Process.GetProcessById(ReportedProcessId(project, "orphan:"));
             orphan.Kill();
-            await orphan.WaitForExitAsync();
+            using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await orphan.WaitForExitAsync(cleanupTimeout.Token);
         }
 
         project.MarkSuccessful();

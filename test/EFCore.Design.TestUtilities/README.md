@@ -25,7 +25,7 @@ Runtime and design-time configuration select the same migrations assembly. There
 
 ## xUnit v3 and deployment targets
 
-Managed hosts share immutable assets through an assembly fixture, use async lifetimes, typed theory rows with labels/traits/skips, cancellation from `TestContext`, attachments, and bounded parallelism via `Xunit.v3.Parallelization`. Registration uses the non-generic assembly-fixture attribute to remain compatible with the repository's pinned analyzer.
+Managed hosts share immutable assets through an assembly fixture and use xUnit's default parallelism. Each sandbox has a writable NuGet package folder; the checkout's package cache is used only as a fallback. Registration uses the non-generic assembly-fixture attribute to remain compatible with the repository's pinned analyzer.
 
 Deployment test projects are [templates](TestAssets), not extra solution-level runners. Native targets use `xunit.v3.aot.mtp-v2` at the repository's xUnit version. The source generator discovers real EF facts; the host publishes and directly executes the resulting executable, checks executed/failed counts, and retains its TRX report. An unpublished `dotnet test` run is not native validation.
 
