@@ -381,7 +381,7 @@ LIMIT max(min(@p, @p1), 0)
         await base.Select_Collection_Select_First_Select_Select(async);
 
         AssertSql(
-"""
+            """
 SELECT "c"."CustomerID", "o2"."ProductID", "o2"."OrderID", "o4"."c"
 FROM "Customers" AS "c"
 LEFT JOIN (
@@ -404,12 +404,152 @@ ORDER BY "c"."CustomerID", "o2"."OrderID", "o2"."ProductID"
 """);
     }
 
+    public override async Task Select_Collection_Select_Last_Select_Select(bool async)
+    {
+        await base.Select_Collection_Select_Last_Select_Select(async);
+
+        AssertSql(
+            """
+SELECT "c"."CustomerID", "o2"."ProductID", "o2"."OrderID", "o4"."c"
+FROM "Customers" AS "c"
+LEFT JOIN (
+    SELECT "o3"."c", "o3"."OrderID", "o3"."CustomerID"
+    FROM (
+        SELECT 1 AS "c", "o1"."OrderID", "o1"."CustomerID", ROW_NUMBER() OVER(PARTITION BY "o1"."CustomerID" ORDER BY "o1"."OrderID" DESC) AS "row"
+        FROM "Orders" AS "o1"
+    ) AS "o3"
+    WHERE "o3"."row" <= 1
+) AS "o4" ON "c"."CustomerID" = "o4"."CustomerID"
+LEFT JOIN "Order Details" AS "o2" ON "o4"."OrderID" = "o2"."OrderID"
+WHERE EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID" AND EXISTS (
+        SELECT 1
+        FROM "Order Details" AS "o0"
+        WHERE "o"."OrderID" = "o0"."OrderID"))
+ORDER BY "c"."CustomerID", "o2"."OrderID", "o2"."ProductID"
+""");
+    }
+
+    public override async Task Select_Collection_Select_Single_Select_Select(bool async)
+    {
+        await base.Select_Collection_Select_Single_Select_Select(async);
+
+        AssertSql(
+            """
+SELECT "c"."CustomerID", "o2"."ProductID", "o2"."OrderID", "o4"."c"
+FROM "Customers" AS "c"
+LEFT JOIN (
+    SELECT "o3"."c", "o3"."OrderID", "o3"."CustomerID"
+    FROM (
+        SELECT 1 AS "c", "o1"."OrderID", "o1"."CustomerID", ROW_NUMBER() OVER(PARTITION BY "o1"."CustomerID" ORDER BY "o1"."OrderID") AS "row"
+        FROM "Orders" AS "o1"
+    ) AS "o3"
+    WHERE "o3"."row" <= 1
+) AS "o4" ON "c"."CustomerID" = "o4"."CustomerID"
+LEFT JOIN "Order Details" AS "o2" ON "o4"."OrderID" = "o2"."OrderID"
+WHERE EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID" AND EXISTS (
+        SELECT 1
+        FROM "Order Details" AS "o0"
+        WHERE "o"."OrderID" = "o0"."OrderID"))
+ORDER BY "c"."CustomerID", "o2"."OrderID", "o2"."ProductID"
+""");
+    }
+
+    public override async Task Select_Collection_Select_First_Select_Select_Expanding_Selector(bool async)
+    {
+        await base.Select_Collection_Select_First_Select_Select_Expanding_Selector(async);
+
+        AssertSql(
+            """
+SELECT "c"."CustomerID", "s"."ProductName", "s"."OrderID", "s"."ProductID", "o4"."c"
+FROM "Customers" AS "c"
+LEFT JOIN (
+    SELECT "o3"."c", "o3"."OrderID", "o3"."CustomerID"
+    FROM (
+        SELECT 1 AS "c", "o1"."OrderID", "o1"."CustomerID", ROW_NUMBER() OVER(PARTITION BY "o1"."CustomerID" ORDER BY "o1"."OrderID") AS "row"
+        FROM "Orders" AS "o1"
+    ) AS "o3"
+    WHERE "o3"."row" <= 1
+) AS "o4" ON "c"."CustomerID" = "o4"."CustomerID"
+LEFT JOIN (
+    SELECT "p"."ProductName", "o2"."OrderID", "o2"."ProductID"
+    FROM "Order Details" AS "o2"
+    INNER JOIN "Products" AS "p" ON "o2"."ProductID" = "p"."ProductID"
+) AS "s" ON "o4"."OrderID" = "s"."OrderID"
+WHERE EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID" AND EXISTS (
+        SELECT 1
+        FROM "Order Details" AS "o0"
+        WHERE "o"."OrderID" = "o0"."OrderID"))
+ORDER BY "c"."CustomerID", "s"."OrderID", "s"."ProductID"
+""");
+    }
+
+    public override async Task Select_Collection_Select_First_Select_Select_Count(bool async)
+    {
+        await base.Select_Collection_Select_First_Select_Select_Count(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT (
+        SELECT COUNT(*)
+        FROM "Order Details" AS "o2"
+        WHERE "o1"."OrderID" = "o2"."OrderID")
+    FROM "Orders" AS "o1"
+    WHERE "c"."CustomerID" = "o1"."CustomerID"
+    ORDER BY "o1"."OrderID"
+    LIMIT 1)
+FROM "Customers" AS "c"
+WHERE EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID" AND EXISTS (
+        SELECT 1
+        FROM "Order Details" AS "o0"
+        WHERE "o"."OrderID" = "o0"."OrderID"))
+""");
+    }
+
+    public override async Task Select_Collection_Select_First_Select_Where_Count(bool async)
+    {
+        await base.Select_Collection_Select_First_Select_Where_Count(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT (
+        SELECT COUNT(*)
+        FROM "Order Details" AS "o2"
+        WHERE "o1"."OrderID" = "o2"."OrderID" AND "o2"."ProductID" > 10)
+    FROM "Orders" AS "o1"
+    WHERE "c"."CustomerID" = "o1"."CustomerID"
+    ORDER BY "o1"."OrderID"
+    LIMIT 1)
+FROM "Customers" AS "c"
+WHERE EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID" AND EXISTS (
+        SELECT 1
+        FROM "Order Details" AS "o0"
+        WHERE "o"."OrderID" = "o0"."OrderID"))
+""");
+    }
+
     public override async Task Select_Collection_First_Select_Select(bool async)
     {
         await base.Select_Collection_First_Select_Select(async);
 
         AssertSql(
-"""
+            """
 SELECT "c"."CustomerID", "o2"."ProductID", "o2"."OrderID", "o4"."c"
 FROM "Customers" AS "c"
 LEFT JOIN (
@@ -437,7 +577,7 @@ ORDER BY "c"."CustomerID", "o2"."OrderID", "o2"."ProductID"
         await base.Select_Collection_Select_First_Select(async);
 
         AssertSql(
-"""
+            """
 SELECT "c"."CustomerID", "o2"."ProductID", "o2"."OrderID", "o4"."c"
 FROM "Customers" AS "c"
 LEFT JOIN (
@@ -465,7 +605,7 @@ ORDER BY "c"."CustomerID", "o2"."OrderID", "o2"."ProductID"
         await base.Select_Collection_Select_First_Select_ToList(async);
 
         AssertSql(
-"""
+            """
 SELECT "c"."CustomerID", "o2"."ProductID", "o2"."OrderID", "o4"."c"
 FROM "Customers" AS "c"
 LEFT JOIN (
@@ -493,7 +633,7 @@ ORDER BY "c"."CustomerID", "o2"."OrderID", "o2"."ProductID"
         await base.Select_Collection_Select_First_Select_ToArray(async);
 
         AssertSql(
-"""
+            """
 SELECT "c"."CustomerID", "o2"."ProductID", "o2"."OrderID", "o4"."c"
 FROM "Customers" AS "c"
 LEFT JOIN (
@@ -513,6 +653,64 @@ WHERE EXISTS (
         FROM "Order Details" AS "o0"
         WHERE "o"."OrderID" = "o0"."OrderID"))
 ORDER BY "c"."CustomerID", "o2"."OrderID", "o2"."ProductID"
+""");
+    }
+
+    public override async Task Select_Collection_Select_First_Count(bool async)
+    {
+        await base.Select_Collection_Select_First_Count(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT (
+        SELECT COUNT(*)
+        FROM "Order Details" AS "o2"
+        WHERE "o1"."OrderID" = "o2"."OrderID")
+    FROM "Orders" AS "o1"
+    WHERE "c"."CustomerID" = "o1"."CustomerID"
+    ORDER BY "o1"."OrderID"
+    LIMIT 1)
+FROM "Customers" AS "c"
+WHERE EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID" AND EXISTS (
+        SELECT 1
+        FROM "Order Details" AS "o0"
+        WHERE "o"."OrderID" = "o0"."OrderID"))
+""");
+    }
+
+    public override async Task Select_Collection_Select_First_Where_Order(bool async)
+    {
+        await base.Select_Collection_Select_First_Where_Order(async);
+
+        AssertSql(
+            """
+SELECT "c"."CustomerID", "o5"."OrderID", "o5"."ProductID", "o4"."c"
+FROM "Customers" AS "c"
+LEFT JOIN (
+    SELECT "o3"."c", "o3"."OrderID", "o3"."CustomerID"
+    FROM (
+        SELECT 1 AS "c", "o1"."OrderID", "o1"."CustomerID", ROW_NUMBER() OVER(PARTITION BY "o1"."CustomerID" ORDER BY "o1"."OrderID") AS "row"
+        FROM "Orders" AS "o1"
+    ) AS "o3"
+    WHERE "o3"."row" <= 1
+) AS "o4" ON "c"."CustomerID" = "o4"."CustomerID"
+LEFT JOIN (
+    SELECT "o2"."OrderID", "o2"."ProductID"
+    FROM "Order Details" AS "o2"
+    WHERE "o2"."ProductID" > 10
+) AS "o5" ON "o4"."OrderID" = "o5"."OrderID"
+WHERE EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID" AND EXISTS (
+        SELECT 1
+        FROM "Order Details" AS "o0"
+        WHERE "o"."OrderID" = "o0"."OrderID"))
+ORDER BY "c"."CustomerID", "o5"."OrderID", "o5"."ProductID"
 """);
     }
 

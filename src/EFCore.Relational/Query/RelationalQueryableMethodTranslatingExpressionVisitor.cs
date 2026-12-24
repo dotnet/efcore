@@ -2104,9 +2104,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         selectExpression.ReverseOrderings();
         ApplyLimit(selectExpression, TranslateExpression(Expression.Constant(1))!);
 
-        return source.ShaperExpression.Type != returnType
-            ? source.UpdateShaperExpression(Expression.Convert(source.ShaperExpression, returnType))
-            : source;
+        return source;
     }
 
     /// <inheritdoc />
@@ -3175,9 +3173,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         var selectExpression = (SelectExpression)source.QueryExpression;
         ApplyLimit(selectExpression, TranslateExpression(Expression.Constant(_subquery ? 1 : 2))!);
 
-        return source.ShaperExpression.Type != returnType
-            ? source.UpdateShaperExpression(Expression.Convert(source.ShaperExpression, returnType))
-            : source;
+        return source;
     }
 
     /// <inheritdoc />

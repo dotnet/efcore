@@ -338,6 +338,16 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             var firstArgument = Visit(node.Arguments[0]);
             if (firstArgument is NavigationExpansionExpression source)
             {
+                if (source.CardinalityReducingGenericMethodInfo is not null && genericMethod != QueryableMethods.AsQueryable)
+                {
+                    source = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(source);
+                    var pendingSelectorUnwrapped = UnwrapCollectionMaterialization(source.PendingSelector);
+                    var innerCall = Visit(node.Update(null, new[] { pendingSelectorUnwrapped }.Concat(node.Arguments.Skip(1))));
+                    source.ApplySelector(innerCall);
+
+                    return source;
+                }
+
                 if (source.PendingOrderings.Any()
                     && genericMethod != QueryableMethods.ThenBy
                     && genericMethod != QueryableMethods.ThenByDescending)
@@ -1507,16 +1517,11 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             var pendingSelectorUnwrapped = UnwrapCollectionMaterialization(source.PendingSelector);
 
             var selectCall = Expression.Call(
-                QueryableMethods.Select.MakeGenericMethod(
-                    pendingSelectorUnwrapped.Type.GetGenericArguments()[0], selector.ReturnType),
-                pendingSelectorUnwrapped, selector);
+                 QueryableMethods.Select.MakeGenericMethod(
+                     selector.Parameters[0].Type, selector.ReturnType),
+                 pendingSelectorUnwrapped, selector);
 
-            var currentTree = new NavigationTreeExpression(Expression.Default(selector.ReturnType));
-            var parameterName = GetParameterName(selector.Parameters[0].Name ?? "e");
-
-            var navExpansion = new NavigationExpansionExpression(selectCall, currentTree, currentTree, parameterName);
-
-            source.ApplySelector(navExpansion);
+            source.ApplySelector(Visit(selectCall));
 
             return source;
         }

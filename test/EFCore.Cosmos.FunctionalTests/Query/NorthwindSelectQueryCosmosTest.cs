@@ -2337,6 +2337,41 @@ FROM root c
         AssertSql();
     }
 
+    public override async Task Select_Collection_Select_Last_Select_Select(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_Select_Last_Select_Select(async));
+
+        AssertSql();
+    }
+
+    public override async Task Select_Collection_Select_Single_Select_Select(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_Select_Single_Select_Select(async));
+
+        AssertSql();
+    }
+
+    public override async Task Select_Collection_Select_First_Select_Select_Expanding_Selector(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_Select_First_Select_Select_Expanding_Selector(async));
+
+        AssertSql();
+    }
+
+    public override async Task Select_Collection_Select_First_Select_Select_Count(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_Select_First_Select_Select_Count(async));
+
+        AssertSql();
+    }
+
+    public override async Task Select_Collection_Select_First_Select_Where_Count(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_Select_First_Select_Where_Count(async));
+
+        AssertSql();
+    }
+
     public override async Task Select_Collection_First_Select_Select(bool async)
     {
         await AssertTranslationFailed(() => base.Select_Collection_First_Select_Select(async));
@@ -2361,6 +2396,20 @@ FROM root c
     public override async Task Select_Collection_Select_First_Select_ToArray(bool async)
     {
         await AssertTranslationFailed(() => base.Select_Collection_Select_First_Select_ToArray(async));
+
+        AssertSql();
+    }
+
+    public override async Task Select_Collection_Select_First_Count(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_Select_First_Count(async));
+
+        AssertSql();
+    }
+
+    public override async Task Select_Collection_Select_First_Where_Order(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_Select_First_Where_Order(async));
 
         AssertSql();
     }
