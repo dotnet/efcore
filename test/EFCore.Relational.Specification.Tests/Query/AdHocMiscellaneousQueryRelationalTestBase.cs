@@ -3709,6 +3709,47 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
 
         #endregion
 
+        #region 40144
+
+        [Fact]
+        public virtual async Task Set_operations_over_different_captured_unmapped_values_throws()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context40144>(seed: Seed40144);
+            using var context = contextFactory.CreateDbContext();
+
+            var a = new Version(1, 0);
+            var b = new Version(9, 0);
+
+            var concatEx = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => context.Orders.Select(_ => a).Concat(context.Orders.Select(_ => b)).ToListAsync());
+            Assert.Equal(RelationalStrings.SetOperationsNotAllowedAfterClientEvaluation, concatEx.Message);
+
+            var unionEx = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => context.Orders.Select(_ => a).Union(context.Orders.Select(_ => b)).ToListAsync());
+            Assert.Equal(RelationalStrings.SetOperationsNotAllowedAfterClientEvaluation, unionEx.Message);
+        }
+
+        private static async Task Seed40144(Context40144 context)
+        {
+            context.Orders.Add(new Context40144.Order40144 { Id = 1 });
+            await context.SaveChangesAsync();
+        }
+
+        protected class Context40144(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Order40144> Orders { get; set; } = null!;
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Order40144>().Property(e => e.Id).ValueGeneratedNever();
+
+            public class Order40144
+            {
+                public int Id { get; set; }
+            }
+        }
+
+        #endregion
+
     }
 }
 
