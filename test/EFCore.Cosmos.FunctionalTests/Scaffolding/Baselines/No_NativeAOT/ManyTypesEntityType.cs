@@ -99,7 +99,7 @@ public partial class ManyTypesEntityType
             typeof(bool),
             propertyInfo: typeof(CompiledModelTestBase.ManyTypes).GetProperty("BoolToTwoValuesConverterProperty", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
             fieldInfo: typeof(CompiledModelTestBase.ManyTypes).GetField("<BoolToTwoValuesConverterProperty>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        boolToTwoValuesConverterProperty.SetValueConverter(new ValueConverter<bool, byte>(byte (bool v, DbContext context) => ((byte)((v ? 1 : 0))), bool (byte v, DbContext context) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((byte)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((byte)(1)))), ((object)(((bool)(true))))) }, default(ProviderValueFormat), ((object)(((bool)(false))))))));
+        boolToTwoValuesConverterProperty.SetValueConverter(new ValueConverter<bool, byte>(byte (bool v, DbContext context) => ((byte)((v ? 1 : 0))), bool (byte v, DbContext context) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((byte)(0)))), ((object)(false))), new KeyValuePair<object, object>(((object)(((byte)(1)))), ((object)(true))) }, default(ProviderValueFormat), ((object)(false))))));
         boolToTwoValuesConverterProperty.SetSentinelFromProviderValue((byte)0);
 
         var boolToZeroOneConverterProperty = runtimeEntityType.AddProperty(

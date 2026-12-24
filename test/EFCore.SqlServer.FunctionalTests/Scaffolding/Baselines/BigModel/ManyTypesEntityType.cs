@@ -298,7 +298,7 @@ public partial class ManyTypesEntityType
         boolToTwoValuesConverterProperty.TypeMapping = SqlServerByteTypeMapping.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<byte>.Default,
-            converter: new ValueConverter<bool, byte>(byte (bool v, DbContext context) => ((byte)((v ? 1 : 0))), bool (byte v, DbContext context) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((byte)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((byte)(1)))), ((object)(((bool)(true))))) }, default(ProviderValueFormat), ((object)(((bool)(false))))))),
+            converter: new ValueConverter<bool, byte>(byte (bool v, DbContext context) => ((byte)((v ? 1 : 0))), bool (byte v, DbContext context) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((byte)(0)))), ((object)(false))), new KeyValuePair<object, object>(((object)(((byte)(1)))), ((object)(true))) }, default(ProviderValueFormat), ((object)(false))))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, byte>(
                 JsonByteReaderWriter.Instance,
                 new ValueConverter<bool, byte>(byte (bool v, DbContext context) => ((byte)((v ? 1 : 0))), bool (byte v, DbContext context) => v == 1)));
@@ -341,7 +341,7 @@ public partial class ManyTypesEntityType
         boolToZeroOneConverterProperty.TypeMapping = SqlServerShortTypeMapping.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<short>.Default,
-            converter: new ValueConverter<bool, short>(short (bool v, DbContext context) => ((short)((v ? 1 : 0))), bool (short v, DbContext context) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((short)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((short)(1)))), ((object)(((bool)(true))))) }, default(ProviderValueFormat), ((object)(((bool)(false))))))),
+            converter: new ValueConverter<bool, short>(short (bool v, DbContext context) => ((short)((v ? 1 : 0))), bool (short v, DbContext context) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((short)(0)))), ((object)(false))), new KeyValuePair<object, object>(((object)(((short)(1)))), ((object)(true))) }, default(ProviderValueFormat), ((object)(false))))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, short>(
                 JsonInt16ReaderWriter.Instance,
                 new ValueConverter<bool, short>(short (bool v, DbContext context) => ((short)((v ? 1 : 0))), bool (short v, DbContext context) => v == 1)));
@@ -2966,7 +2966,7 @@ public partial class ManyTypesEntityType
                 storeTypeName: "nvarchar(max)",
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v, DbContext context) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v, DbContext context) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("Default")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Default))))), new KeyValuePair<object, object>(((object)(((string)("One")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.One))))), new KeyValuePair<object, object>(((object)(((string)("Max")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Max))))), new KeyValuePair<object, object>(((object)(((string)("Min")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Min))))) }, ProviderValueFormat.InvariantText, default(object)))),
+            converter: new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v, DbContext context) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v, DbContext context) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v), default(ConverterMappingHints), ProviderValueSemanticsFactory.ForEnumAsString<CompiledModelTestBase.Enum32>()),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                 JsonStringReaderWriter.Instance,

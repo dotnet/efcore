@@ -105,7 +105,34 @@ public class ProviderValueMapFormat : ProviderValueFormat
             OtherValuesFormat?.ConstructorExpression ?? Expression.Default(typeof(ProviderValueFormat)),
             OtherValuesModelValue is null ? Expression.Default(typeof(object)) : Box(OtherValuesModelValue));
 
-    // The inner conversion keeps the type of a literal such as a byte, which generated code would otherwise box as an int.
     private static Expression Box(object value)
-        => Expression.Convert(Expression.Convert(Expression.Constant(value), value.GetType()), typeof(object));
+        => Expression.Convert(
+            value switch
+            {
+                // Generated code has no literal of these types, and would box the number as an int.
+                byte or sbyte or short or ushort => Expression.Convert(Expression.Constant(value), value.GetType()),
+
+                // Nor has it a constant of these.
+                DateTime dateTime => Expression.New(
+                    typeof(DateTime).GetConstructor([typeof(long), typeof(DateTimeKind)])!,
+                    Expression.Constant(dateTime.Ticks),
+                    Expression.Constant(dateTime.Kind)),
+                DateTimeOffset dateTimeOffset => Expression.New(
+                    typeof(DateTimeOffset).GetConstructor([typeof(long), typeof(TimeSpan)])!,
+                    Expression.Constant(dateTimeOffset.Ticks),
+                    NewFromTicks(typeof(TimeSpan), dateTimeOffset.Offset.Ticks)),
+                DateOnly dateOnly => Expression.New(
+                    typeof(DateOnly).GetConstructor([typeof(int), typeof(int), typeof(int)])!,
+                    Expression.Constant(dateOnly.Year),
+                    Expression.Constant(dateOnly.Month),
+                    Expression.Constant(dateOnly.Day)),
+                TimeOnly timeOnly => NewFromTicks(typeof(TimeOnly), timeOnly.Ticks),
+                TimeSpan timeSpan => NewFromTicks(typeof(TimeSpan), timeSpan.Ticks),
+
+                _ => Expression.Constant(value)
+            },
+            typeof(object));
+
+    private static NewExpression NewFromTicks(Type type, long ticks)
+        => Expression.New(type.GetConstructor([typeof(long)])!, Expression.Constant(ticks));
 }

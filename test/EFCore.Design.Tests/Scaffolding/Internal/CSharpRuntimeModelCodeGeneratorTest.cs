@@ -152,7 +152,14 @@ public class CSharpRuntimeModelCodeGeneratorTest
     public void Compiled_model_keeps_the_semantics_of_an_enum_with_members_named_by_keywords(bool nativeAot)
     {
         var builder = SqliteTestHelpers.Instance.CreateConventionBuilder();
-        builder.Entity<KeywordEnumOwner>().Property(e => e.Kind).HasConversion(new EnumToStringConverter<KeywordEnum>());
+        builder.Entity<KeywordEnumOwner>().Property(e => e.Kind).HasConversion(
+            (v, context) => v.ToString(),
+            (v, context) => Enum.Parse<KeywordEnum>(v),
+            new ProviderValueSemantics(
+                preservesEquality: true,
+                preservesOrder: false,
+                new ProviderValueMapFormat(
+                    Enum.GetValues<KeywordEnum>().Select(v => new KeyValuePair<object, object>(v.ToString(), v)))));
 
         // The model is compiled, so a member written as KeywordEnum.class would not build.
         var compiledType = CompileModel(builder.FinalizeModel(designTime: true), nativeAot);
@@ -166,6 +173,79 @@ public class CSharpRuntimeModelCodeGeneratorTest
         var format = Assert.IsType<ProviderValueMapFormat>(Assert.IsType<ProviderValueSemantics>(semantics).Format);
         Assert.Contains(format.Entries, e => (string)e.Key == "class" && (KeywordEnum)e.Value == KeywordEnum.@class);
         Assert.Contains(format.Entries, e => (string)e.Key == "event" && (KeywordEnum)e.Value == KeywordEnum.@event);
+    }
+
+    // The map of an enum follows from the enum, which can have hundreds of members and be the type of many properties.
+    [Theory, InlineData(false), InlineData(true)]
+    public void Compiled_model_does_not_write_the_value_map_of_an_enum_stored_as_text(bool nativeAot)
+    {
+        var builder = SqliteTestHelpers.Instance.CreateConventionBuilder();
+        builder.Entity<KeywordEnumOwner>().Property(e => e.Kind).HasConversion(new EnumToStringConverter<KeywordEnum>());
+        var model = builder.FinalizeModel(designTime: true);
+
+        Assert.DoesNotContain(
+            GenerateModel(model, nativeAot), f => f.Code.Contains(nameof(KeyValuePair<,>), StringComparison.Ordinal));
+
+        var compiledModel = (IModel)CompileModel(model, nativeAot).GetProperty("Instance")!.GetValue(null)!;
+        using var runtimeServices = new ServiceCollection().AddEntityFrameworkSqlite().BuildServiceProvider();
+        runtimeServices.GetRequiredService<IModelRuntimeInitializer>().Initialize(compiledModel);
+
+        Assert.Same(
+            EnumToStringConverter<KeywordEnum>.Instance.ProviderValueSemantics,
+            compiledModel.FindEntityType(typeof(KeywordEnumOwner))!.FindProperty(nameof(KeywordEnumOwner.Kind))!.GetTypeMapping()
+                .ProviderValueSemantics);
+    }
+
+    public static readonly TheoryData<object> MappedValues = new()
+    {
+        Guid.Parse("01020304-0506-0708-090a-0b0c0d0e0f10"),
+        new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks(7),
+        new DateTimeOffset(2020, 1, 2, 3, 4, 5, TimeSpan.FromHours(2)),
+        new DateOnly(2020, 1, 2),
+        new TimeOnly(3, 4, 5),
+        TimeSpan.FromTicks(1234567),
+        12.50m,
+        (byte)3,
+        'x'
+    };
+
+    [Theory, MemberData(nameof(MappedValues))]
+    public void Compiled_model_keeps_a_value_map_of_values(object value)
+        => GetType().GetMethod(nameof(CompiledModelKeepsValueMap), BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(value.GetType()).Invoke(null, BindingFlags.DoNotWrapExceptions, null, [value], null);
+
+    private static void CompiledModelKeepsValueMap<T>(T value)
+        where T : struct
+    {
+        var builder = SqliteTestHelpers.Instance.CreateConventionBuilder();
+        builder.Entity<MappedValueOwner<T>>(
+            b =>
+            {
+                b.ToTable("Owners");
+                b.Property(e => e.Value).HasConversion(
+                    (v, context) => v.ToString()!,
+                    (v, context) => default,
+                    new ProviderValueSemantics(
+                        preservesEquality: true,
+                        preservesOrder: false,
+                        new ProviderValueMapFormat([new KeyValuePair<object, object>("A", value)], otherValuesModelValue: value)));
+            });
+
+        var compiledType = CompileModel(builder.FinalizeModel(designTime: true), nativeAot: true);
+        var compiledModel = (IModel)compiledType.GetProperty("Instance")!.GetValue(null)!;
+
+        using var runtimeServices = new ServiceCollection().AddEntityFrameworkSqlite().BuildServiceProvider();
+        runtimeServices.GetRequiredService<IModelRuntimeInitializer>().Initialize(compiledModel);
+        var format = Assert.IsType<ProviderValueMapFormat>(
+            compiledModel.FindEntityType(typeof(MappedValueOwner<T>))!.FindProperty(nameof(MappedValueOwner<>.Value))!.GetTypeMapping()
+                .ProviderValueSemantics!.Format);
+
+        Assert.Equal(new KeyValuePair<object, object>("A", value), Assert.Single(format.Entries));
+        Assert.Equal(value, Assert.IsType<T>(format.OtherValuesModelValue));
+
+        // Neither the offset nor the kind takes part in equality.
+        Assert.Equal(value.ToString(), format.OtherValuesModelValue.ToString());
+        Assert.Equal((value as DateTime?)?.Kind, (format.OtherValuesModelValue as DateTime?)?.Kind);
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -218,7 +298,7 @@ public class CSharpRuntimeModelCodeGeneratorTest
     private static ValueConverter<Money, string> CreateMoneyConverter()
         => new((v, context) => v.Code, (v, context) => Money.Parse(v), null, CreateMoneySemantics());
 
-    private static Type CompileModel(IModel model, bool nativeAot)
+    private static IReadOnlyCollection<ScaffoldedFile> GenerateModel(IModel model, bool nativeAot)
     {
         var options = new CompiledModelCodeGenerationOptions
         {
@@ -230,9 +310,14 @@ public class CSharpRuntimeModelCodeGeneratorTest
 
         using var designServices = (ServiceProvider)SqliteTestHelpers.Instance
             .CreateDesignServiceProvider("Microsoft.EntityFrameworkCore.Sqlite");
-        var files = designServices.GetRequiredService<ICompiledModelCodeGeneratorSelector>()
+        return designServices.GetRequiredService<ICompiledModelCodeGeneratorSelector>()
             .Select(options)
             .GenerateModel(model, options);
+    }
+
+    private static Type CompileModel(IModel model, bool nativeAot)
+    {
+        var files = GenerateModel(model, nativeAot);
 
         var build = new BuildSource { Sources = files.ToDictionary(f => f.Path, f => f.Code) };
         build.References.Add(BuildReference.ByName("System.Text.Json"));
@@ -256,6 +341,13 @@ public class CSharpRuntimeModelCodeGeneratorTest
     {
         @class = 1,
         @event = 2
+    }
+
+    public class MappedValueOwner<T>
+        where T : struct
+    {
+        public int Id { get; set; }
+        public T Value { get; set; }
     }
 
     public class KeywordEnumOwner

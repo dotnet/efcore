@@ -107,7 +107,7 @@ public partial class EntityWithFlagEntityType
                 storeTypeName: "nvarchar(max)",
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "A" : "B"))), bool (string v, DbContext context) => v == "A", default(ConverterMappingHints), new ProviderValueSemantics(true, false, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("B")))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((string)("A")))), ((object)(((bool)(true))))) }, default(ProviderValueFormat), ((object)(((bool)(false))))))),
+            converter: new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "A" : "B"))), bool (string v, DbContext context) => v == "A", default(ConverterMappingHints), new ProviderValueSemantics(true, false, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)("B")), ((object)(false))), new KeyValuePair<object, object>(((object)("A")), ((object)(true))) }, default(ProviderValueFormat), ((object)(false))))),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, string>(
                 JsonStringReaderWriter.Instance,

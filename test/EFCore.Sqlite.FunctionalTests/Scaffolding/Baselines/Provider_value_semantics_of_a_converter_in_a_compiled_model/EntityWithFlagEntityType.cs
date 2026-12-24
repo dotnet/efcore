@@ -104,7 +104,7 @@ public partial class EntityWithFlagEntityType
         flag.TypeMapping = SqliteStringTypeMapping.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "A" : "B"))), bool (string v, DbContext context) => v == "A", default(ConverterMappingHints), new ProviderValueSemantics(true, false, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("B")))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((string)("A")))), ((object)(((bool)(true))))) }, default(ProviderValueFormat), ((object)(((bool)(false))))))),
+            converter: new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "A" : "B"))), bool (string v, DbContext context) => v == "A", default(ConverterMappingHints), new ProviderValueSemantics(true, false, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)("B")), ((object)(false))), new KeyValuePair<object, object>(((object)("A")), ((object)(true))) }, default(ProviderValueFormat), ((object)(false))))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "A" : "B"))), bool (string v, DbContext context) => v == "A")));

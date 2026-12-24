@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
+
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion.Internal;
 
 /// <summary>
@@ -117,15 +119,23 @@ public static class ProviderValueSemanticsFactory
         where TEnum : struct, Enum
     {
         // A combination of flags is stored as a list of names, which no finite map covers.
-        public static readonly ProviderValueSemantics Semantics = new(
-            preservesEquality: true,
-            preservesOrder: false,
+        public static readonly ProviderValueSemantics Semantics = new EnumAsStringSemantics<TEnum>(
             typeof(TEnum).IsDefined(typeof(FlagsAttribute), inherit: false)
                 ? null
                 // A value with no name is stored as the text of its number.
                 : new ProviderValueMapFormat(
                     Enum.GetNames<TEnum>().Select(n => new KeyValuePair<object, object>(n, Enum.Parse<TEnum>(n))),
                     otherValuesFormat: ProviderValueFormat.InvariantText));
+    }
+
+    private sealed class EnumAsStringSemantics<TEnum>(ProviderValueFormat? format)
+        : ProviderValueSemantics(preservesEquality: true, preservesOrder: false, format)
+        where TEnum : struct, Enum
+    {
+        // Generated code gets the map from the enum, since writing every member for every property makes a compiled model large.
+        [Experimental(EFDiagnostics.PrecompiledQueryExperimental)]
+        public override Expression ConstructorExpression
+            => Expression.Call(typeof(ProviderValueSemanticsFactory), nameof(ForEnumAsString), [typeof(TEnum)]);
     }
 
     /// <summary>
