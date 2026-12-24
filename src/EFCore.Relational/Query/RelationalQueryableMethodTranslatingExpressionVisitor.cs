@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
@@ -1396,9 +1397,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         ApplyLimit(selectExpression, one);
 
-        return source.ShaperExpression.Type != returnType
-            ? source.UpdateShaperExpression(Expression.Convert(source.ShaperExpression, returnType))
-            : source;
+        return source;
     }
 
     /// <inheritdoc />
@@ -2106,9 +2105,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         selectExpression.ReverseOrderings();
         ApplyLimit(selectExpression, TranslateExpression(Expression.Constant(1))!);
 
-        return source.ShaperExpression.Type != returnType
-            ? source.UpdateShaperExpression(Expression.Convert(source.ShaperExpression, returnType))
-            : source;
+        return source;
     }
 
     /// <inheritdoc />
@@ -3177,9 +3174,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         var selectExpression = (SelectExpression)source.QueryExpression;
         ApplyLimit(selectExpression, TranslateExpression(Expression.Constant(_subquery ? 1 : 2))!);
 
-        return source.ShaperExpression.Type != returnType
-            ? source.UpdateShaperExpression(Expression.Convert(source.ShaperExpression, returnType))
-            : source;
+        return source;
     }
 
     /// <inheritdoc />

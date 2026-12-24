@@ -338,6 +338,16 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             var firstArgument = Visit(node.Arguments[0]);
             if (firstArgument is NavigationExpansionExpression source)
             {
+                if (source.CardinalityReducingGenericMethodInfo is not null && genericMethod != QueryableMethods.AsQueryable)
+                {
+                    source = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(source);
+                    var pendingSelectorUnwrapped = UnwrapCollectionMaterialization(source.PendingSelector);
+                    var innerCall = Visit(node.Update(null, new[] { pendingSelectorUnwrapped }.Concat(node.Arguments.Skip(1))));
+                    source.ApplySelector(innerCall);
+
+                    return source;
+                }
+
                 if (source.PendingOrderings.Any()
                     && genericMethod != QueryableMethods.ThenBy
                     && genericMethod != QueryableMethods.ThenByDescending)
@@ -1485,18 +1495,36 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         return source;
     }
 
-    private static NavigationExpansionExpression ProcessSelect(NavigationExpansionExpression source, LambdaExpression selector)
+    private NavigationExpansionExpression ProcessSelect(NavigationExpansionExpression source, LambdaExpression selector)
     {
-        var selectorBody = ReplacingExpressionVisitor.Replace(
-            selector.Parameters[0],
-            source.PendingSelector,
-            selector.Body);
+        if (selector.Parameters[0].Type.IsAssignableFrom(source.PendingSelector.Type))
+        {
+            var selectorBody = ReplacingExpressionVisitor.Replace(
+                selector.Parameters[0],
+                source.PendingSelector,
+                selector.Body);
 
-        selectorBody = new NavigationTreeMemberPruningVisitor().Visit(selectorBody);
+            selectorBody = new NavigationTreeMemberPruningVisitor().Visit(selectorBody);
 
-        source.ApplySelector(selectorBody);
+            source.ApplySelector(selectorBody);
 
-        return source;
+            return source;
+        }
+        else
+        {
+            source = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(source);
+
+            var pendingSelectorUnwrapped = UnwrapCollectionMaterialization(source.PendingSelector);
+
+            var selectCall = Expression.Call(
+                 QueryableMethods.Select.MakeGenericMethod(
+                     selector.Parameters[0].Type, selector.ReturnType),
+                 pendingSelectorUnwrapped, selector);
+
+            source.ApplySelector(Visit(selectCall));
+
+            return source;
+        }
     }
 
     private NavigationExpansionExpression ProcessSelectMany(
