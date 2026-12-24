@@ -384,6 +384,9 @@ public class ModelAsserter
                     Assert.NotNull(actualConverter);
                 }
             },
+            () => AssertEqual(
+                (expected.GetValueConverter() ?? expected.FindTypeMapping()?.Converter)?.ProviderValueSemantics,
+                (actual.GetValueConverter() ?? actual.FindTypeMapping()?.Converter)?.ProviderValueSemantics),
             () =>
             {
                 var actualComparer = actual.GetValueComparer() ?? actual.FindTypeMapping()?.Comparer;
@@ -672,6 +675,31 @@ public class ModelAsserter
         return true;
     }
 
+    public virtual void AssertEqual(ProviderValueSemantics? expected, ProviderValueSemantics? actual)
+    {
+        Assert.Equal(expected?.PreservesEquality, actual?.PreservesEquality);
+        Assert.Equal(expected?.PreservesOrder, actual?.PreservesOrder);
+        AssertEqual(expected?.Format, actual?.Format);
+    }
+
+    public virtual void AssertEqual(ProviderValueFormat? expected, ProviderValueFormat? actual)
+    {
+        Assert.Equal(expected?.GetType(), actual?.GetType());
+
+        switch (expected)
+        {
+            case ProviderValueMapFormat expectedMap:
+                var actualMap = (ProviderValueMapFormat)actual!;
+                Assert.Equal(expectedMap.Entries, actualMap.Entries);
+                Assert.Equal(expectedMap.OtherValuesModelValue, actualMap.OtherValuesModelValue);
+                AssertEqual(expectedMap.OtherValuesFormat, actualMap.OtherValuesFormat);
+                break;
+            case ProviderValueFirstCharacterFormat expectedCharacter:
+                Assert.Equal(expectedCharacter.TrueCharacter, ((ProviderValueFirstCharacterFormat)actual!).TrueCharacter);
+                break;
+        }
+    }
+
     public virtual bool AssertEqual(
         IReadOnlyElementType? expected,
         IReadOnlyElementType? actual,
@@ -699,6 +727,9 @@ public class ModelAsserter
             () => Assert.Equal(expected.GetPrecision(), actual.GetPrecision()),
             () => Assert.Equal(expected.GetScale(), actual.GetScale()),
             () => Assert.Equal(expected.IsUnicode(), actual.IsUnicode()),
+            () => AssertEqual(
+                (expected.GetValueConverter() ?? expected.FindTypeMapping()?.Converter)?.ProviderValueSemantics,
+                (actual.GetValueConverter() ?? actual.FindTypeMapping()?.Converter)?.ProviderValueSemantics),
             () => Assert.Equal(expected.FindTypeMapping()?.GetType(), actual.FindTypeMapping()?.GetType()),
             () =>
             {
