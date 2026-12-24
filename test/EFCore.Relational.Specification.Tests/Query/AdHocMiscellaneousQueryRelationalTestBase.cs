@@ -3709,6 +3709,229 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
 
         #endregion
 
+        #region 40126
+
+        [Fact]
+        public virtual async Task Join_and_LeftJoin_do_not_treat_filtered_unique_index_or_non_simple_sources_as_to_one_or_prunable()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context40126>(
+                onModelCreating: mb =>
+                {
+                    mb.Entity<Context40126.Customer>(b =>
+                    {
+                        b.ComplexProperty(c => c.Address);
+                    });
+
+                    mb.Entity<Context40126.Order>(b =>
+                    {
+                        b.HasIndex(o => o.CustomerId).IsUnique().HasFilter("[IsActive] = 1");
+                        b.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.OrderId);
+                    });
+
+                    mb.Entity<Context40126.TpcBase>(b =>
+                    {
+                        b.UseTpcMappingStrategy();
+                        b.HasIndex(e => e.Code).IsUnique();
+                    });
+                    mb.Entity<Context40126.TpcSubA>();
+                    mb.Entity<Context40126.TpcSubB>();
+
+                    mb.Entity<Context40126.Parent>();
+                    mb.Entity<Context40126.Child>(b =>
+                    {
+                        b.HasOne(c => c.Parent).WithMany().HasForeignKey(c => c.ParentId).IsRequired();
+                    });
+                },
+                seed: async context =>
+                {
+                    var c1 = new Context40126.Customer
+                    {
+                        Id = 1,
+                        Name = "Alice",
+                        Address = new Context40126.AddressInfo { Id = 1, Street = "Main" }
+                    };
+                    var c2 = new Context40126.Customer
+                    {
+                        Id = 2,
+                        Name = "Bob",
+                        Address = new Context40126.AddressInfo { Id = 1, Street = "Second" }
+                    };
+                    context.Customers.AddRange(c1, c2);
+
+                    context.Orders.AddRange(
+                        new Context40126.Order
+                        {
+                            Id = 1,
+                            CustomerId = 1,
+                            Name = "A1",
+                            IsActive = false,
+                            Lines = [new Context40126.OrderLine { Id = 1, Text = "pen" }]
+                        },
+                        new Context40126.Order
+                        {
+                            Id = 2,
+                            CustomerId = 1,
+                            Name = "A2",
+                            IsActive = false,
+                            Lines = [new Context40126.OrderLine { Id = 2, Text = "ink" }]
+                        },
+                        new Context40126.Order
+                        {
+                            Id = 3,
+                            CustomerId = 2,
+                            Name = "B1",
+                            IsActive = true
+                        });
+
+                    context.Set<Context40126.TpcSubA>().Add(new Context40126.TpcSubA { Id = 1, Code = 1 });
+                    context.Set<Context40126.TpcSubB>().Add(new Context40126.TpcSubB { Id = 2, Code = 1 });
+
+                    var p1 = new Context40126.Parent { Id = 1, Name = "P1" };
+                    var p2 = new Context40126.Parent { Id = 2, Name = "P2" };
+                    context.Parents.AddRange(p1, p2);
+                    context.Children.Add(new Context40126.Child { Id = 1, ParentId = 1 });
+
+                    await context.SaveChangesAsync();
+                });
+
+            using var context = contextFactory.CreateDbContext();
+
+            // 1a. Filtered unique index with LeftJoin (unreferenced inner): must NOT prune join
+            var leftJoinFiltered = await context.Customers
+                .LeftJoin(context.Orders, c => c.Id, o => o.CustomerId, (c, o) => c.Name)
+                .OrderBy(n => n)
+                .ToListAsync();
+            Assert.Equal(["Alice", "Alice", "Bob"], leftJoinFiltered);
+
+            // 1b. Filtered unique index with Join projecting collection: must keep inner key in row identifiers
+            var joinCollection = await context.Customers
+                .Join(context.Orders, c => c.Id, o => o.CustomerId, (c, o) => new { o.Name, Lines = o.Lines.Select(l => l.Text).ToList() })
+                .OrderBy(x => x.Name)
+                .ToListAsync();
+            Assert.Equal(3, joinCollection.Count);
+            Assert.Equal(["pen"], joinCollection[0].Lines);
+            Assert.Equal(["ink"], joinCollection[1].Lines);
+            Assert.Empty(joinCollection[2].Lines);
+
+            // 1c. TPC base type unique index: must NOT treat as to-one across hierarchy
+            var tpcJoin = await context.Customers
+                .Where(c => c.Id == 1)
+                .LeftJoin(context.Set<Context40126.TpcBase>(), c => c.Id, t => t.Code, (c, t) => c.Name)
+                .ToListAsync();
+            Assert.Equal(2, tpcJoin.Count);
+
+            // 1d. Concat as inner source: must NOT treat as to-one
+            var concatJoin = await context.Customers
+                .Where(c => c.Id == 1)
+                .LeftJoin(
+                    context.Parents.Concat(context.Parents),
+                    c => c.Id,
+                    p => p.Id,
+                    (c, p) => c.Name)
+                .ToListAsync();
+            Assert.Equal(2, concatJoin.Count);
+
+            // 2. FromSql with WHERE on required FK inner source: must NOT prune INNER JOIN
+            var fromSqlJoin = await context.Children
+                .Join(
+                    context.Parents.FromSqlRaw("SELECT \"Id\", \"Name\" FROM \"Parents\" WHERE \"Id\" > 10"),
+                    c => c.ParentId,
+                    p => p.Id,
+                    (c, p) => c.Id)
+                .ToListAsync();
+            Assert.Empty(fromSqlJoin);
+
+            // 3a. ComplexProperty key selector (c => c.Address.Id) must NOT match Customer.Id
+            var complexKeyJoin = await context.Customers
+                .LeftJoin(
+                    context.Customers,
+                    c => c.Id,
+                    c => c.Address.Id,
+                    (outer, inner) => outer.Name)
+                .OrderBy(n => n)
+                .ToListAsync();
+            Assert.Equal(["Alice", "Alice", "Bob"], complexKeyJoin);
+
+            // 3b. Lossy conversion key selector (double)Id must NOT be treated as unique
+            var conversionJoin = await context.Customers
+                .Where(c => c.Id == 1)
+                .LeftJoin(
+                    context.Parents,
+                    c => (double)c.Id,
+                    p => (double)p.Id,
+                    (c, p) => c.Name)
+                .ToListAsync();
+            Assert.Single(conversionJoin);
+
+            // 4. Nullable outer from LeftJoin followed by Join on required FK: must NOT prune INNER JOIN
+            var nullableOuterJoin = await context.Parents
+                .LeftJoin(context.Children, p => p.Id, c => c.ParentId, (p, c) => c)
+                .Join(context.Parents, c => c!.ParentId, p => p.Id, (c, p) => c!.Id)
+                .ToListAsync();
+            Assert.Single(nullableOuterJoin);
+        }
+
+        protected class Context40126(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Customer> Customers { get; set; } = null!;
+            public DbSet<Order> Orders { get; set; } = null!;
+            public DbSet<Parent> Parents { get; set; } = null!;
+            public DbSet<Child> Children { get; set; } = null!;
+
+            public class Customer
+            {
+                public int Id { get; set; }
+                public string Name { get; set; } = "";
+                public AddressInfo Address { get; set; } = new();
+            }
+
+            public class AddressInfo
+            {
+                public int Id { get; set; }
+                public string Street { get; set; } = "";
+            }
+
+            public class Order
+            {
+                public int Id { get; set; }
+                public int CustomerId { get; set; }
+                public string Name { get; set; } = "";
+                public bool IsActive { get; set; }
+                public List<OrderLine> Lines { get; set; } = [];
+            }
+
+            public class OrderLine
+            {
+                public int Id { get; set; }
+                public int OrderId { get; set; }
+                public string Text { get; set; } = "";
+            }
+
+            public abstract class TpcBase
+            {
+                public int Id { get; set; }
+                public int Code { get; set; }
+            }
+
+            public class TpcSubA : TpcBase { }
+            public class TpcSubB : TpcBase { }
+
+            public class Parent
+            {
+                public int Id { get; set; }
+                public string Name { get; set; } = "";
+            }
+
+            public class Child
+            {
+                public int Id { get; set; }
+                public int ParentId { get; set; }
+                public Parent Parent { get; set; } = null!;
+            }
+        }
+
+        #endregion
+
     }
 }
 
