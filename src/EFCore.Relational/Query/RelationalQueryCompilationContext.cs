@@ -18,6 +18,29 @@ namespace Microsoft.EntityFrameworkCore.Query;
 /// </summary>
 public class RelationalQueryCompilationContext : QueryCompilationContext
 {
+    // The map behind each list of provider values that the query has as a runtime parameter, by the name of the parameter.
+    internal Dictionary<string, ProviderValueMapFormat> ProviderValueLists { get; } = [];
+
+    // The whole query as it is before translation.
+    internal Expression? RootExpression { get; set; }
+
+    // The names of the parameters of the whole query, including the parts that have not been translated yet. A runtime parameter
+    // whose name is made from the name of another parameter must not get one of these.
+    internal IReadOnlySet<string> QueryParameterNames
+    {
+        get
+        {
+            if (field is null)
+            {
+                var names = new HashSet<string>();
+                new ParameterNameCollectingExpressionVisitor(names).Visit(RootExpression);
+                field = names;
+            }
+
+            return field;
+        }
+    }
+
     /// <summary>
     ///     Creates a new instance of the <see cref="RelationalQueryCompilationContext" /> class.
     /// </summary>
@@ -115,4 +138,18 @@ public class RelationalQueryCompilationContext : QueryCompilationContext
     /// </remarks>
     [EntityFrameworkInternal]
     public virtual List<SelectExpression?> TranslationScopes { get; } = [];
+
+    private sealed class ParameterNameCollectingExpressionVisitor(HashSet<string> parameterNames) : ExpressionVisitor
+    {
+        protected override Expression VisitExtension(Expression node)
+        {
+            if (node is QueryParameterExpression parameter)
+            {
+                parameterNames.Add(parameter.Name);
+                return parameter;
+            }
+
+            return base.VisitExtension(node);
+        }
+    }
 }

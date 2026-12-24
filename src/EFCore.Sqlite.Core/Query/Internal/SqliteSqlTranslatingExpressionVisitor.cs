@@ -112,6 +112,80 @@ public class SqliteSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    protected override SqlExpression? TranslateToProviderValue(
+        SqlExpression unconvertedValue,
+        ProviderValueFormat format,
+        RelationalTypeMapping convertedTypeMapping)
+    {
+        if (format != ProviderValueFormat.Ticks
+            || unconvertedValue.Type.UnwrapNullableType() != typeof(DateTime))
+        {
+            return base.TranslateToProviderValue(unconvertedValue, format, convertedTypeMapping);
+        }
+
+        // A DateTime is text of the form 'yyyy-MM-dd HH:mm:ss[.fffffff]':
+        // (CAST(strftime('%s', x) AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr(x, 21) || '0000000', 1, 7) AS INTEGER)
+        var typeMappingSource = Dependencies.TypeMappingSource;
+        var longTypeMapping = typeMappingSource.FindMapping(typeof(long))!;
+        var intTypeMapping = typeMappingSource.FindMapping(typeof(int))!;
+        var stringTypeMapping = typeMappingSource.FindMapping(typeof(string))!;
+        var seconds = _sqlExpressionFactory.Convert(
+            _sqlExpressionFactory.Function(
+                "strftime", [_sqlExpressionFactory.Constant("%s", stringTypeMapping), unconvertedValue],
+                nullable: true, argumentsPropagateNullability: [false, true], typeof(string), stringTypeMapping),
+            typeof(long), longTypeMapping);
+        var fractionText = _sqlExpressionFactory.Function(
+            "substr",
+            [
+                _sqlExpressionFactory.Add(
+                    _sqlExpressionFactory.Function(
+                        "substr", [unconvertedValue, _sqlExpressionFactory.Constant(21, intTypeMapping)],
+                        nullable: true, argumentsPropagateNullability: [true, false], typeof(string), stringTypeMapping),
+                    _sqlExpressionFactory.Constant("0000000", stringTypeMapping), stringTypeMapping),
+                _sqlExpressionFactory.Constant(1, intTypeMapping), _sqlExpressionFactory.Constant(7, intTypeMapping)
+            ],
+            nullable: true, argumentsPropagateNullability: [true, false, false], typeof(string), stringTypeMapping);
+        var ticks = _sqlExpressionFactory.Add(
+            _sqlExpressionFactory.Multiply(
+                _sqlExpressionFactory.Add(seconds, _sqlExpressionFactory.Constant(62135596800L, longTypeMapping), longTypeMapping),
+                _sqlExpressionFactory.Constant(10000000L, longTypeMapping), longTypeMapping),
+            _sqlExpressionFactory.Convert(fractionText, typeof(long), longTypeMapping),
+            longTypeMapping);
+
+        return new ClrTypeChangeExpression(ticks, unconvertedValue.Type, convertedTypeMapping);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override SqlExpression? TranslateFromProviderValue(
+        SqlExpression providerValue,
+        ProviderValueFormat format,
+        Type modelClrType,
+        RelationalTypeMapping convertedTypeMapping)
+        // SQLite holds a decimal as text itself, so there is nothing to cast. The collation is what compares the text by value:
+        // the converter keeps the scale, where the unconverted mapping writes one spelling for each value.
+        // A DateTimeOffset is text to SQLite whether or not it is converted, and no form of it sorts by the instant. An integer
+        // holds no ulong above the largest long. Other types have not been checked.
+        => format == ProviderValueFormat.InvariantText
+            && (modelClrType.IsEnum ? modelClrType.GetEnumUnderlyingType() : modelClrType) is var valueType
+            && (valueType.IsNumeric() && valueType != typeof(ulong))
+            && FindUnconvertedTypeMapping(modelClrType, convertedTypeMapping) is { } unconvertedTypeMapping
+                ? modelClrType == typeof(decimal)
+                    ? new CollateExpression(
+                        new ClrTypeChangeExpression(providerValue, modelClrType, unconvertedTypeMapping), "EF_DECIMAL")
+                    : _sqlExpressionFactory.Convert(providerValue, modelClrType, unconvertedTypeMapping)
+                : base.TranslateFromProviderValue(providerValue, format, modelClrType, convertedTypeMapping);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override Expression VisitUnary(UnaryExpression node)
     {
         var translation = base.VisitUnary(node);
