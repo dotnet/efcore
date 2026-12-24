@@ -293,7 +293,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_Windows_SqlServer
             displayName: 'Helix Windows SQL Server'
@@ -324,7 +323,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_Windows_Arm64
             displayName: 'Helix Windows ARM64'
@@ -355,7 +353,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_Windows_Cosmos
             displayName: 'Helix Windows Cosmos'
@@ -386,7 +383,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_macOS_x64
             displayName: 'Helix macOS x64'
@@ -417,7 +413,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_macOS_ARM64
             displayName: 'Helix macOS ARM64'
@@ -448,7 +443,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_Ubuntu_SqlServer
             displayName: 'Helix Ubuntu SQL Server'
@@ -479,7 +473,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   MSSQL_SA_PASSWORD: "PLACEHOLDERPass$$w0rd"
 
           - job: Helix_Ubuntu_Cosmos
@@ -511,7 +504,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_Ubuntu
             displayName: 'Helix Azure Linux'
@@ -542,7 +534,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
     - ${{ if or(eq(parameters.jobs, '[]'), contains(parameters.jobs, '"Helix_')) }}:
       - template: /eng/common/core-templates/job/helix-job-monitor.yml
         parameters:
