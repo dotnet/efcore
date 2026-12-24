@@ -144,7 +144,7 @@ public class JsonQueryExpression : Expression, IPrintableExpression
             [.. Path, new PathSegment(element.PropertyName!)],
             property.ClrType.UnwrapNullableType(),
             element.StoreTypeMapping!,
-            IsNullable || property.IsNullable);
+            IsNullable || property.IsNullable || element.IsNullable);
     }
 
     /// <summary>

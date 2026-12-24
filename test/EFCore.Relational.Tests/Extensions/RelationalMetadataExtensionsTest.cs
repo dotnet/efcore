@@ -30,6 +30,50 @@ public class RelationalMetadataExtensionsTest
         Assert.Null(property.IsFixedLength());
     }
 
+#pragma warning disable EF1001 // Internal EF Core API usage.
+    [Fact]
+    public void Converter_that_converts_nulls_decides_whether_column_is_nullable()
+    {
+        var modelBuilder = new ModelBuilder();
+        var entityTypeBuilder = modelBuilder.Entity<Customer>();
+        entityTypeBuilder.HasKey(e => e.Id);
+        entityTypeBuilder.HasAlternateKey(e => e.AlternateId);
+        var table = StoreObjectIdentifier.Table("Customer");
+
+        var nullable = entityTypeBuilder.Property(e => e.EnumValue);
+        AssertNullable(true, nullable.Metadata);
+
+        nullable.HasConversion(new ValueConverter<MyEnum?, int>(v => v == null ? -1 : (int)v, v => v == -1 ? null : (MyEnum)v));
+        AssertNullable(true, nullable.Metadata);
+
+        nullable.HasConversion(
+            new ValueConverter<MyEnum?, int>(v => v == null ? -1 : (int)v, v => v == -1 ? null : (MyEnum)v, convertsNulls: true));
+        AssertNullable(false, nullable.Metadata);
+
+        var required = entityTypeBuilder.Property(e => e.Name).IsRequired();
+        AssertNullable(false, required.Metadata);
+
+        required.HasConversion(new ValueConverter<string, string?>(v => v == "" ? null : v, v => v ?? "", convertsNulls: true));
+        AssertNullable(true, required.Metadata);
+
+        // A key is never nullable.
+        var key = entityTypeBuilder.Property(e => e.Id);
+        key.HasConversion(new ValueConverter<int, int?>(v => v == 0 ? null : v, v => v ?? 0, convertsNulls: true));
+        AssertNullable(false, key.Metadata);
+
+        var alternateKey = entityTypeBuilder.Property(e => e.AlternateId);
+        alternateKey.HasConversion(
+            new ValueConverter<Guid, Guid?>(v => v == Guid.Empty ? null : v, v => v ?? Guid.Empty, convertsNulls: true));
+        AssertNullable(false, alternateKey.Metadata);
+
+        void AssertNullable(bool expected, IReadOnlyProperty property)
+        {
+            Assert.Equal(expected, property.IsColumnNullable());
+            Assert.Equal(expected, property.IsColumnNullable(table));
+        }
+    }
+#pragma warning restore EF1001
+
     [Fact]
     public void Can_get_and_set_index_filter()
     {

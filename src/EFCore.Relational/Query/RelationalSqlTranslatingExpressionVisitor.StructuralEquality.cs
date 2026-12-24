@@ -7,6 +7,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Query;
 
@@ -549,7 +550,9 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
                     // If we have a required property and one of the sides is a constant null,
                     // we can use just that property and skip comparing the rest of properties.
+                    // That isn't so if a value of the property may be stored as null too.
                     if (!property.IsNullable
+                        && !property.IsProviderValueNullable()
                         && (leftTranslation is SqlConstantExpression { Value: null }
                             || rightTranslation is SqlConstantExpression { Value: null }))
                     {

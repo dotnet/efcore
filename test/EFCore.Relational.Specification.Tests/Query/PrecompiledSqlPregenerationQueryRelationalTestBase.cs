@@ -5,6 +5,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Query.Internal;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Microsoft.EntityFrameworkCore.Query;
 
@@ -208,6 +209,17 @@ var blogs = await context.Blogs.Where(b => b.Name == name1 || b.Name == name2 ||
 """,
             interceptorCodeAsserter: code => Assert.Contains(nameof(RelationalCommandCache), code));
 
+    // The SQL depends on whether the value is stored as null, so the converter must not be called before there is a value.
+    // The converter itself isn't supported yet: issue #33541.
+    [Fact]
+    public virtual Task Parameter_that_may_be_stored_as_null_is_not_converted_by_pregeneration()
+        => Test(
+            """
+var tag = new Microsoft.EntityFrameworkCore.Query.PrecompiledSqlPregenerationQueryRelationalTestBase.PetTag("");
+var pets = await context.Pets.Where(p => p.Tag == tag).ToListAsync();
+""",
+            errorAsserter: errors => Assert.IsType<NotSupportedException>(Assert.Single(errors).Exception));
+
     [Fact]
     public virtual Task Many_non_nullable_parameters_do_not_prevent_pregeneration()
         => Test(
@@ -311,6 +323,10 @@ var blogs = await context.Blogs
     public class PrecompiledQueryContext(DbContextOptions options) : DbContext(options)
     {
         public DbSet<Blog> Blogs { get; set; } = null!;
+        public DbSet<Pet> Pets { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Pet>().Property(p => p.Tag).HasConversion<PetTagConverter>();
     }
 
     protected PrecompiledSqlPregenerationQueryRelationalFixture Fixture { get; }
@@ -371,6 +387,22 @@ await using var context = new Microsoft.EntityFrameworkCore.Query.PrecompiledSql
 
         public List<Post> Posts { get; set; } = [];
     }
+
+    public class Pet
+    {
+        [DatabaseGenerated(DatabaseGeneratedOption.None)]
+        public int Id { get; set; }
+
+        public PetTag Tag { get; set; } = null!;
+    }
+
+    public record PetTag(string Text);
+
+    // An empty tag is stored as null.
+#pragma warning disable EF1001 // Internal EF Core API usage.
+    public class PetTagConverter() : ValueConverter<PetTag, string?>(
+        v => v.Text == "" ? null : v.Text, v => new PetTag(v ?? ""), convertsNulls: true);
+#pragma warning restore EF1001
 
     public class Post
     {

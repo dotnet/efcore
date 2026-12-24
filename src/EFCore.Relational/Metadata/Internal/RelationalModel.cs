@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Metadata.Internal;
 
@@ -807,7 +808,7 @@ public class RelationalModel : Annotatable, IRelationalModel
                 {
                     jsonProperty = new RelationalJsonScalar(
                         propertyJsonName, jsonObject,
-                        property.IsNullable);
+                        property.IsNullable || property.IsProviderValueNullable());
                     jsonObject.AddProperty(jsonProperty);
                 }
 

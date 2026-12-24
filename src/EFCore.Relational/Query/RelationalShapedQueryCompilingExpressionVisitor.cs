@@ -650,6 +650,13 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                     return false;
                 }
 
+                // Whether the value is stored as null isn't known before there is a value to convert.
+                if (parameter.TypeMapping?.Converter.MayConvertToNull() == true)
+                {
+                    resolver = null;
+                    return false;
+                }
+
                 if (parameter.IsNullable)
                 {
                     nullableParameterList.Add(parameter);

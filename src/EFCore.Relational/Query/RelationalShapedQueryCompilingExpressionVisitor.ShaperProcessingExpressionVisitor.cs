@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using static System.Linq.Expressions.Expression;
 
@@ -3047,7 +3048,9 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             => _selectExpression.GetProjection(projectionBindingExpression).GetConstantValue<object>();
 
         private static bool IsNullableProjection(ProjectionExpression projection)
-            => projection.Expression is not ColumnExpression column || column.IsNullable;
+            => projection.Expression is not ColumnExpression column
+                || column.IsNullable
+                || column.TypeMapping?.Converter.MayConvertToNull() == true;
 
         private Expression CreateGetValueExpression(
             ParameterExpression dbDataReader,
@@ -3285,7 +3288,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 && nullable)
             {
                 Expression replaceExpression;
-                if (converter?.ConvertsNulls == true)
+                if (converter.ConvertsNullTo(type))
                 {
                     // we potentially have to repeat logic from above here. We can check if we computed converterExpression before
                     // if so, it means there are liftable constants in the ConvertFromProvider expression
@@ -3410,13 +3413,13 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 property.ClrType);
 #pragma warning restore EF1001 // Internal EF Core API usage.
 
-            if (property.IsNullable)
+            if (property.IsNullable || property.GetTypeMapping().Converter.MayConvertToNull())
             {
                 // in case of null value we can't just use the JsonReader method, but rather check the current token type
                 // if it's JsonTokenType.Null means value is null, only if it's not we are safe to read the value
                 var converter = property.GetTypeMapping().Converter;
                 Expression nullExpression;
-                if (converter?.ConvertsNulls == true)
+                if (converter.ConvertsNullTo(property.ClrType))
                 {
                     var typeMappingExpression = Call(
                         Convert(

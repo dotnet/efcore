@@ -524,7 +524,7 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
                     [new PathSegment(jsonPropertyName)],
                     property.ClrType.UnwrapNullableType(),
                     element.StoreTypeMapping!,
-                    property.IsNullable)));
+                    property.IsNullable || element.IsNullable)));
             }
         }
 

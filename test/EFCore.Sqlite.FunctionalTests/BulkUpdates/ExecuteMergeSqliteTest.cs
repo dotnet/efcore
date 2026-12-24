@@ -1145,20 +1145,18 @@ RETURNING "Score";
         AssertSql(
             """
 @p1='1'
-@p2=NULL
 
 INSERT INTO "Labeled" ("Id", "Label")
-VALUES (@p1, @p2)
+VALUES (@p1, NULL)
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Label";
 """,
             //
             """
 @p1='2'
-@p2=NULL
 
 INSERT INTO "Labeled" ("Id", "Label")
-VALUES (@p1, @p2)
+VALUES (@p1, NULL)
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Label";
 """);

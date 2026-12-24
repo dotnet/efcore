@@ -160,6 +160,13 @@ WHERE [b].[Name] = @name1 OR [b].[Name] = @name2 OR [b].[Name] = @name3 OR [b].[
 """);
     }
 
+    public override async Task Parameter_that_may_be_stored_as_null_is_not_converted_by_pregeneration()
+    {
+        await base.Parameter_that_may_be_stored_as_null_is_not_converted_by_pregeneration();
+
+        AssertSql();
+    }
+
     public override async Task Many_non_nullable_parameters_do_not_prevent_pregeneration()
     {
         await base.Many_non_nullable_parameters_do_not_prevent_pregeneration();

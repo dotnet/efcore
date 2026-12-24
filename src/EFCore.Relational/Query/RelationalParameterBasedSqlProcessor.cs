@@ -47,9 +47,9 @@ public class RelationalParameterBasedSqlProcessor
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    public virtual Expression Process(Expression queryExpression, Dictionary<string, object?> parameters, out bool canCache)
+    public virtual Expression Process(Expression queryExpression, Dictionary<string, object?> parameters, out bool canCache, DbContext? context = null)
     {
-        var parametersFacade = new ParametersCacheDecorator(parameters);
+        var parametersFacade = new ParametersCacheDecorator(parameters, context);
         var result = Process(queryExpression, parametersFacade);
         canCache = parametersFacade.CanCache;
 

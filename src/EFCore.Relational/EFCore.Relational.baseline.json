@@ -8889,6 +8889,9 @@
         },
         {
           "Member": "bool IsNull(string parameterName);"
+        },
+        {
+          "Member": "bool IsNull(string parameterName, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? typeMapping);"
         }
       ]
     },
