@@ -512,6 +512,15 @@ public class SqlServerQuerySqlGenerator(
                     }
                 }
 
+                // COALESCE is expanded to a CASE that evaluates its argument twice, and SQL Server rejects two aggregate functions
+                // which are ordered by anything other than a column. An empty string is never truncated to the type of the aggregate.
+                if (!canRewrite
+                    && result is SqlServerAggregateFunctionExpression { Orderings.Count: > 0 }
+                    && arguments is [_, SqlConstantExpression { Value: "" }])
+                {
+                    canRewrite = true;
+                }
+
                 if (!canRewrite)
                 {
                     var type = sqlFunctionExpression.Type;

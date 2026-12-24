@@ -1674,7 +1674,25 @@ GROUP BY [b].[Int]
 
         AssertSql(
             """
-SELECT [b].[Int] AS [Key], COALESCE(STRING_AGG([b].[String], N'|') WITHIN GROUP (ORDER BY [b].[Id] DESC), N'') AS [Strings]
+SELECT [b].[Int] AS [Key], ISNULL(STRING_AGG([b].[String], N'|') WITHIN GROUP (ORDER BY [b].[Id] DESC), N'') AS [Strings]
+FROM [BasicTypesEntities] AS [b]
+GROUP BY [b].[Int]
+""");
+    }
+
+    public override async Task Join_with_ordering_by_computed_value()
+    {
+        if (!SqlServerTestEnvironment.IsFunctions2017Supported)
+
+        {
+            throw SkipException.ForSkip("Requires IsFunctions2017Supported");
+        }
+
+        await base.Join_with_ordering_by_computed_value();
+
+        AssertSql(
+            """
+SELECT [b].[Int] AS [Key], ISNULL(STRING_AGG([b].[String], N'|') WITHIN GROUP (ORDER BY [b].[Id] * 2 DESC), N'') AS [Strings]
 FROM [BasicTypesEntities] AS [b]
 GROUP BY [b].[Int]
 """);

@@ -1434,6 +1434,9 @@ WHERE ((IIF((c["String"] = "Seattle"), 0, IIF((c["String"] > "Seattle"), 1, IIF(
     public override Task Join_with_ordering()
         => AssertTranslationFailed(base.Join_with_ordering);
 
+    public override Task Join_with_ordering_by_computed_value()
+        => AssertTranslationFailed(base.Join_with_ordering_by_computed_value);
+
     public override Task Join_over_nullable_column()
         => AssertTranslationFailed(base.Join_over_nullable_column);
 
