@@ -4,6 +4,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -168,21 +169,35 @@ public class CSharpRuntimeModelCodeGeneratorTest
     }
 
     [Theory, InlineData(false), InlineData(true)]
-    public void Compiled_model_is_generated_when_a_value_map_has_a_model_value_that_cannot_be_written(bool nativeAot)
+    public void Compiled_model_is_not_generated_when_a_value_map_has_a_model_value_that_cannot_be_written(bool nativeAot)
     {
         var builder = SqliteTestHelpers.Instance.CreateConventionBuilder();
-        builder.Entity<MoneyOwner>().Property(e => e.Price).HasConversion(
-            new ValueConverter<Money, string>(
-                (v, context) => v.Code,
-                (v, context) => Money.Parse(v),
-                null,
-                new ProviderValueSemantics(
-                    preservesEquality: true,
-                    preservesOrder: false,
-                    new ProviderValueMapFormat([new KeyValuePair<object, object>("USD", Money.Usd)]))));
+        builder.Entity<MoneyOwner>().Property(e => e.Price).HasConversion(CreateMoneyConverter());
 
-        // A class instance is not a constant that generated code can write, so the model is generated as before,
-        // without the semantics, and not with a failure that names neither the property nor the converter.
+        Assert.Equal(
+            DesignStrings.CompiledModelProviderValueSemantics(
+                nameof(MoneyOwner), nameof(MoneyOwner.Price), "ValueConverter<Money, string>"),
+            Assert.Throws<InvalidOperationException>(() => CompileModel(builder.FinalizeModel(designTime: true), nativeAot)).Message);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Compiled_model_is_not_generated_when_a_value_map_of_an_element_cannot_be_written(bool nativeAot)
+    {
+        var builder = SqliteTestHelpers.Instance.CreateConventionBuilder();
+        builder.Entity<MoneyListOwner>().PrimitiveCollection(e => e.Prices).ElementType().HasConversion(CreateMoneyConverter());
+
+        Assert.Equal(
+            DesignStrings.CompiledModelProviderValueSemantics(
+                nameof(MoneyListOwner), nameof(MoneyListOwner.Prices), "ValueConverter<Money, string>"),
+            Assert.Throws<InvalidOperationException>(() => CompileModel(builder.FinalizeModel(designTime: true), nativeAot)).Message);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Compiled_model_keeps_a_value_map_that_cannot_be_written_when_the_converter_has_an_instance_property(bool nativeAot)
+    {
+        var builder = SqliteTestHelpers.Instance.CreateConventionBuilder();
+        builder.Entity<MoneyOwner>().Property(e => e.Price).HasConversion(MoneyConverter.Instance);
+
         var compiledType = CompileModel(builder.FinalizeModel(designTime: true), nativeAot);
         var compiledModel = (IModel)compiledType.GetProperty("Instance")!.GetValue(null)!;
 
@@ -190,10 +205,18 @@ public class CSharpRuntimeModelCodeGeneratorTest
         runtimeServices.GetRequiredService<IModelRuntimeInitializer>().Initialize(compiledModel);
         var mapping = compiledModel.FindEntityType(typeof(MoneyOwner))!.FindProperty(nameof(MoneyOwner.Price))!.GetTypeMapping();
 
-        Assert.Null(mapping.ProviderValueSemantics);
-        Assert.Equal("USD", mapping.Converter!.ConvertToProvider(Money.Usd, null));
-        Assert.Same(Money.Usd, mapping.Converter.ConvertFromProvider("USD", null));
+        Assert.Same(MoneyConverter.Instance.ProviderValueSemantics, mapping.ProviderValueSemantics);
     }
+
+    // A class instance is not a constant that generated code can write.
+    private static ProviderValueSemantics CreateMoneySemantics()
+        => new(
+            preservesEquality: true,
+            preservesOrder: false,
+            new ProviderValueMapFormat([new KeyValuePair<object, object>("USD", Money.Usd)]));
+
+    private static ValueConverter<Money, string> CreateMoneyConverter()
+        => new((v, context) => v.Code, (v, context) => Money.Parse(v), null, CreateMoneySemantics());
 
     private static Type CompileModel(IModel model, bool nativeAot)
     {
@@ -259,6 +282,18 @@ public class CSharpRuntimeModelCodeGeneratorTest
     {
         public int Id { get; set; }
         public Money Price { get; set; } = null!;
+    }
+
+    public class MoneyListOwner
+    {
+        public int Id { get; set; }
+        public List<Money> Prices { get; set; } = [];
+    }
+
+    public sealed class MoneyConverter() : ValueConverter<Money, string>(
+        v => v.Code, v => Money.Parse(v), null, CreateMoneySemantics())
+    {
+        public static MoneyConverter Instance { get; } = new();
     }
 
     public class PrivateSetterEntity
