@@ -267,7 +267,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_Windows_SqlServer
             displayName: 'Helix Windows SQL Server'
@@ -297,7 +296,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_Windows_Arm64
             displayName: 'Helix Windows ARM64'
@@ -327,7 +325,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_Windows_Cosmos
             displayName: 'Helix Windows Cosmos'
@@ -357,7 +354,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_macOS_x64
             displayName: 'Helix macOS x64'
@@ -387,7 +383,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_macOS_ARM64
             displayName: 'Helix macOS ARM64'
@@ -417,7 +412,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_Ubuntu_SqlServer
             displayName: 'Helix Ubuntu SQL Server'
@@ -447,7 +441,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   MSSQL_SA_PASSWORD: "PLACEHOLDERPass$$w0rd"
 
           - job: Helix_Ubuntu_Cosmos
@@ -478,7 +471,6 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
           - job: Helix_Ubuntu
             displayName: 'Helix Ubuntu'
@@ -508,7 +500,9 @@ stages:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+    - template: /eng/common/core-templates/job/helix-job-monitor.yml
+      parameters:
+        continueOnError: true
 - stage: validate
   displayName: Validate
   dependsOn: build
@@ -533,15 +527,28 @@ stages:
       HelixMacOsArm64Result: $[ stageDependencies.build.Helix_macOS_ARM64.result ]
       HelixWindowsArm64Result: $[ stageDependencies.build.Helix_Windows_Arm64.result ]
       HelixUbuntuCosmosResult: $[ stageDependencies.build.Helix_Ubuntu_Cosmos.result ]
+      HelixJobMonitorResult: $[ stageDependencies.build.HelixJobMonitor.result ]
     steps:
       - pwsh: |
+          # Helix submission jobs finish without waiting for their work items. The Helix Job Monitor
+          # publishes the work item results, so a Helix job only counts as successful if the monitor succeeded.
+          $helixJobMonitorResult = "$(HelixJobMonitorResult)"
+          function Get-HelixResult([string]$result)
+          {
+              if ($result -eq 'Succeeded' -and $helixJobMonitorResult -ne 'Succeeded')
+              {
+                  return 'Failed'
+              }
+              return $result
+          }
+
           $groupResults = @{
-              Windows = @("$(WindowsResult)", "$(HelixWindowsResult)")
-              Linux = @("$(LinuxResult)", "$(HelixUbuntuResult)")
-              MacOS = @("$(MacOsResult)", "$(HelixMacOsX64Result)")
-              Arm64 = @("$(HelixWindowsArm64Result)", "$(HelixMacOsArm64Result)")
-              Cosmos = @("$(HelixWindowsCosmosResult)", "$(HelixUbuntuCosmosResult)")
-              SqlServer = @("$(WindowsSqlServerResult)", "$(HelixWindowsSqlServerResult)", "$(HelixUbuntuSqlServerResult)")
+              Windows = @("$(WindowsResult)", (Get-HelixResult "$(HelixWindowsResult)"))
+              Linux = @("$(LinuxResult)", (Get-HelixResult "$(HelixUbuntuResult)"))
+              MacOS = @("$(MacOsResult)", (Get-HelixResult "$(HelixMacOsX64Result)"))
+              Arm64 = @((Get-HelixResult "$(HelixWindowsArm64Result)"), (Get-HelixResult "$(HelixMacOsArm64Result)"))
+              Cosmos = @((Get-HelixResult "$(HelixWindowsCosmosResult)"), (Get-HelixResult "$(HelixUbuntuCosmosResult)"))
+              SqlServer = @("$(WindowsSqlServerResult)", (Get-HelixResult "$(HelixWindowsSqlServerResult)"), (Get-HelixResult "$(HelixUbuntuSqlServerResult)"))
           }
 
           $failedGroups = @()
