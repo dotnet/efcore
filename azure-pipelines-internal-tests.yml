@@ -337,7 +337,6 @@ extends:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   DotNetBuildsInternalReadSasToken: $(dotnetbuilds-internal-container-read-token)
 
           - job: Helix_Windows_SqlServer
@@ -379,7 +378,6 @@ extends:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   DotNetBuildsInternalReadSasToken: $(dotnetbuilds-internal-container-read-token)
 
           - job: Helix_Windows_Arm64
@@ -421,7 +419,6 @@ extends:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   DotNetBuildsInternalReadSasToken: $(dotnetbuilds-internal-container-read-token)
 
           - job: Helix_Windows_Cosmos
@@ -463,7 +460,6 @@ extends:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   DotNetBuildsInternalReadSasToken: $(dotnetbuilds-internal-container-read-token)
 
           - job: Helix_macOS_x64
@@ -505,7 +501,6 @@ extends:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   DotNetBuildsInternalReadSasToken: $(dotnetbuilds-internal-container-read-token)
 
           - job: Helix_macOS_ARM64
@@ -547,7 +542,6 @@ extends:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   DotNetBuildsInternalReadSasToken: $(dotnetbuilds-internal-container-read-token)
 
           - job: Helix_Ubuntu_SqlServer
@@ -589,7 +583,6 @@ extends:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   MSSQL_SA_PASSWORD: "PLACEHOLDERPass$$w0rd"
                   DotNetBuildsInternalReadSasToken: $(dotnetbuilds-internal-container-read-token)
 
@@ -632,7 +625,6 @@ extends:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   DotNetBuildsInternalReadSasToken: $(dotnetbuilds-internal-container-read-token)
 
           - job: Helix_Ubuntu
@@ -674,8 +666,11 @@ extends:
                 displayName: Send tests to helix
                 env:
                   HelixAccessToken: $(_HelixAccessToken)
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   DotNetBuildsInternalReadSasToken: $(dotnetbuilds-internal-container-read-token)
+      - template: /eng/common/core-templates/job/helix-job-monitor.yml@self
+        parameters:
+          helixAccessToken: $(HelixApiAccessToken)
+          continueOnError: true
     - stage: validate
       displayName: Validate
       dependsOn: build
@@ -701,15 +696,28 @@ extends:
           HelixMacOsArm64Result: $[ stageDependencies.build.Helix_macOS_ARM64.result ]
           HelixWindowsArm64Result: $[ stageDependencies.build.Helix_Windows_Arm64.result ]
           HelixUbuntuCosmosResult: $[ stageDependencies.build.Helix_Ubuntu_Cosmos.result ]
+          HelixJobMonitorResult: $[ stageDependencies.build.HelixJobMonitor.result ]
         steps:
           - pwsh: |
+              # Helix submission jobs finish without waiting for their work items. The Helix Job Monitor
+              # publishes the work item results, so a Helix job only counts as successful if the monitor succeeded.
+              $helixJobMonitorResult = "$(HelixJobMonitorResult)"
+              function Get-HelixResult([string]$result)
+              {
+                  if ($result -eq 'Succeeded' -and $helixJobMonitorResult -ne 'Succeeded')
+                  {
+                      return 'Failed'
+                  }
+                  return $result
+              }
+
               $groupResults = @{
-                  Windows = @("$(WindowsResult)", "$(HelixWindowsResult)")
-                  Linux = @("$(LinuxResult)", "$(HelixUbuntuResult)")
-                  MacOS = @("$(MacOsResult)", "$(HelixMacOsX64Result)")
-                  Arm64 = @("$(HelixWindowsArm64Result)", "$(HelixMacOsArm64Result)")
-                  Cosmos = @("$(HelixWindowsCosmosResult)", "$(HelixUbuntuCosmosResult)")
-                  SqlServer = @("$(WindowsSqlServerResult)", "$(HelixWindowsSqlServerResult)", "$(HelixUbuntuSqlServerResult)")
+                  Windows = @("$(WindowsResult)", (Get-HelixResult "$(HelixWindowsResult)"))
+                  Linux = @("$(LinuxResult)", (Get-HelixResult "$(HelixUbuntuResult)"))
+                  MacOS = @("$(MacOsResult)", (Get-HelixResult "$(HelixMacOsX64Result)"))
+                  Arm64 = @((Get-HelixResult "$(HelixWindowsArm64Result)"), (Get-HelixResult "$(HelixMacOsArm64Result)"))
+                  Cosmos = @((Get-HelixResult "$(HelixWindowsCosmosResult)"), (Get-HelixResult "$(HelixUbuntuCosmosResult)"))
+                  SqlServer = @("$(WindowsSqlServerResult)", (Get-HelixResult "$(HelixWindowsSqlServerResult)"), (Get-HelixResult "$(HelixUbuntuSqlServerResult)"))
               }
 
               $failedGroups = @()
