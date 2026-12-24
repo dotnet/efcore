@@ -5,6 +5,7 @@ using System.Numerics;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.TestUtilities.Xunit;
 
 namespace Microsoft.EntityFrameworkCore.Design.Internal;
@@ -80,6 +81,23 @@ public class CSharpHelperTest
     {
         var literal = new CSharpHelper(TypeMappingSource).UnknownLiteral(value);
         Assert.Equal(expected, literal);
+    }
+
+    // The converter is only used to convert, so what it says of its provider values is not repeated.
+    [Fact]
+    public void Expression_writes_the_converter_of_a_JSON_reader_writer_for_conversion_only()
+    {
+        var readerWriter = new JsonConvertedValueReaderWriter<bool, string>(
+            JsonStringReaderWriter.Instance, new BoolToTwoValuesConverter<string>("N", "Y"));
+
+#pragma warning disable EF9100 // Type is for evaluation purposes only and is subject to change or removal in future updates.
+        var code = new CSharpHelper(TypeMappingSource).Expression(
+            readerWriter.ConstructorExpression, new HashSet<string>(), new HashSet<string>(),
+            constantReplacements: null, memberAccessReplacements: null);
+#pragma warning restore EF9100
+
+        Assert.Contains("new ValueConverter<bool, string>(", code);
+        Assert.DoesNotContain(nameof(ProviderValueSemantics), code);
     }
 
     [Fact]

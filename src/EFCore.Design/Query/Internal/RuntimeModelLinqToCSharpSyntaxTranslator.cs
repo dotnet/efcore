@@ -143,7 +143,7 @@ public class RuntimeModelLinqToCSharpSyntaxTranslator : LinqToCSharpSyntaxTransl
             && node.Type.GetGenericTypeDefinition() == typeof(JsonConvertedValueReaderWriter<,>)
             && node.Arguments[1] is ConstantExpression { Value: ValueConverter converter })
         {
-            node = node.Update([node.Arguments[0], converter.ConstructorExpression]);
+            node = node.Update([node.Arguments[0], converter.ConstructorExpressionForConversionOnly]);
         }
 
         return base.VisitNew(node);

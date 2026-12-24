@@ -44,6 +44,10 @@ public class CollectionToJsonStringConverter<TElement> : ValueConverter<IEnumera
     public override Expression ConstructorExpressionWithoutMappingHints
         => ConstructorExpression;
 
+    /// <inheritdoc />
+    public override Expression ConstructorExpressionForConversionOnly
+        => ConstructorExpression;
+
     private static Expression<Func<IEnumerable<TElement>, DbContext?, string>> ToJsonString(JsonValueReaderWriter jsonReaderWriter)
     {
         var value = Parameter(typeof(IEnumerable<TElement>), "v");

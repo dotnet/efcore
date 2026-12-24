@@ -236,6 +236,25 @@ public abstract class CoreTypeMapping
         => Parameters.Converter;
 
     /// <summary>
+    ///     How the values this mapping stores relate to the model values for equality and ordering, which query translation uses
+    ///     to compare and order by the model values. <see langword="null" /> if nothing is known, in which case queries compare
+    ///     and order by the provider values.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         By default this is what the <see cref="Converter" /> says, and nothing for a converter that converts nulls: what
+    ///         a converter says is about values, and such a converter also decides what <see langword="null" /> is in the
+    ///         database.
+    ///     </para>
+    ///     <para>
+    ///         See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information
+    ///         and examples.
+    ///     </para>
+    /// </remarks>
+    public virtual ProviderValueSemantics? ProviderValueSemantics
+        => Converter is { ConvertsNulls: false } converter ? converter.ProviderValueSemantics : null;
+
+    /// <summary>
     ///     A <see cref="ValueComparer" /> adds custom value snapshotting and comparison for
     ///     CLR types that cannot be compared with <see cref="object.Equals(object, object)" />
     ///     and/or need a deep copy when taking a snapshot.

@@ -39,7 +39,8 @@ public class EnumToStringConverter<TEnum> : StringEnumConverter<TEnum, string, T
         : base(
             ToString(),
             ToEnum(),
-            mappingHints)
+            mappingHints,
+            ProviderValueSemanticsFactory.ForEnumAsString<TEnum>())
     {
     }
 

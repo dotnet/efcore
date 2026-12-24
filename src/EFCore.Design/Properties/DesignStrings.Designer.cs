@@ -162,6 +162,14 @@ namespace Microsoft.EntityFrameworkCore.Internal
                 optionsCall);
 
         /// <summary>
+        ///     The property '{entityType}.{property}' uses the value converter '{converter}', whose provider value map contains a value that can't be written as code. A compiled model can't be generated, because its queries would compare and order by the provider values instead of the model values. Expose the converter as a public static 'Instance' property on its own type and configure the property with that instance, or remove the map from the converter.
+        /// </summary>
+        public static string CompiledModelProviderValueSemantics(object? entityType, object? property, object? converter)
+            => string.Format(
+                GetString("CompiledModelProviderValueSemantics", nameof(entityType), nameof(property), nameof(converter)),
+                entityType, property, converter);
+
+        /// <summary>
         ///     The entity type '{entityType}' has a query filter configured. Compiled model can't be generated, because query filters are not supported.
         /// </summary>
         public static string CompiledModelQueryFilter(object? entityType)

@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion.Internal;
+
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 /// <summary>
@@ -52,7 +54,11 @@ public class NumberToBytesConverter<TNumber> : ValueConverter<TNumber, byte[]>
     ///     facets for the converted data.
     /// </param>
     public NumberToBytesConverter(ConverterMappingHints? mappingHints)
-        : base(ToBytes(), ToNumber(), DefaultHints.With(mappingHints))
+        : base(
+            ToBytes(),
+            ToNumber(),
+            DefaultHints.With(mappingHints),
+            ProviderValueSemanticsFactory.ForNumberAsBytes(typeof(TNumber)))
     {
     }
 
