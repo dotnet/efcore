@@ -320,6 +320,30 @@ private static int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__priv
     }
 
     [Fact]
+    public void Private_instance_field_accessor_names_are_unique()
+    {
+        var (translator, _) = CreateTranslator();
+        var unsafeAccessors = new HashSet<MethodDeclarationSyntax>();
+        var entity = Parameter(typeof(EntityWithCollidingFieldNames), "entity");
+
+        translator.TranslateExpression(
+            NewArrayInit(
+                typeof(int),
+                Field(entity, GetField("Value")),
+                Field(entity, GetField("Value_Get")),
+                Field(entity, GetField("value"))),
+            constantReplacements: null,
+            new HashSet<string>(),
+            unsafeAccessors);
+
+        Assert.Equal(6, unsafeAccessors.Count);
+        Assert.Equal(6, unsafeAccessors.Select(a => a.Identifier.Text).Distinct().Count());
+
+        static FieldInfo GetField(string name)
+            => typeof(EntityWithCollidingFieldNames).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
+    }
+
+    [Fact]
     public void Private_instance_field_read_globally_qualified()
         => AssertExpression(
             Field(
@@ -2827,6 +2851,19 @@ catch
 
         public static int Static_method_on_nested_type()
             => 3;
+    }
+
+    private class EntityWithCollidingFieldNames
+    {
+#pragma warning disable CS0169
+#pragma warning disable IDE0044 // Add readonly modifier
+#pragma warning disable IDE0051 // Remove unused private members
+        private int Value;
+        private int Value_Get;
+        private int value;
+#pragma warning restore IDE0051 // Remove unused private members
+#pragma warning restore IDE0044 // Add readonly modifier
+#pragma warning restore CS0169
     }
 
     public class BlogDetails

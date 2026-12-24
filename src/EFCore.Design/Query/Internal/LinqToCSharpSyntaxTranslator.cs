@@ -95,6 +95,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     private readonly Dictionary<MethodBase, MethodDeclarationSyntax> _methodUnsafeAccessors = [];
     private readonly Dictionary<FieldInfo, MethodDeclarationSyntax> _fieldUnsafeAccessors = [];
     private readonly Dictionary<FieldInfo, MethodDeclarationSyntax> _fieldReadAccessors = [];
+    private readonly HashSet<string> _fieldUnsafeAccessorNames = [];
     private bool _unsafeAccessorsFullyQualifyTypes;
 
     private static MethodInfo? _mathPowMethod;
@@ -170,6 +171,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             _fieldUnsafeAccessors.Clear();
             _fieldReadAccessors.Clear();
             _methodUnsafeAccessors.Clear();
+            _fieldUnsafeAccessorNames.Clear();
             _unsafeAccessorsFullyQualifyTypes = FullyQualifyTypes;
         }
 
@@ -1874,9 +1876,11 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         // support ref return. So the read accessor is an ordinary method which returns the value through the ref-returning accessor:
         // private static int UnsafeAccessor_Foo_Bar_Get(Foo instance) { return UnsafeAccessor_Foo_Bar(instance); }
         var refAccessorName = GetUnsafeAccessorDeclaration(field).Identifier.Text;
+        var readAccessorName = Uniquifier.Uniquify(refAccessorName + "_Get", _fieldUnsafeAccessorNames, int.MaxValue);
+        _fieldUnsafeAccessorNames.Add(readAccessorName);
 
         readAccessorDeclaration = (MethodDeclarationSyntax)_g.MethodDeclaration(
-            refAccessorName + "_Get",
+            readAccessorName,
             accessibility: Accessibility.Private,
             modifiers: DeclarationModifiers.Static,
             returnType: Generate(field.FieldType),
@@ -1940,6 +1944,11 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             });
 
         var unsafeAccessorName = _stringBuilder.ToString();
+        if (member is FieldInfo)
+        {
+            unsafeAccessorName = Uniquifier.Uniquify(unsafeAccessorName, _fieldUnsafeAccessorNames, int.MaxValue);
+            _fieldUnsafeAccessorNames.Add(unsafeAccessorName);
+        }
 
         switch (member)
         {
