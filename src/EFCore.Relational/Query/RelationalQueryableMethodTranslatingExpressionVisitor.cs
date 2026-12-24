@@ -137,7 +137,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 var arguments = new List<SqlExpression>();
                 foreach (var arg in tableValuedFunctionQueryRootExpression.Arguments)
                 {
-                    var sqlArgument = TranslateExpression(arg);
+                    var sqlArgument = TranslateExpression(arg, applyDefaultTypeMapping: false);
                     if (sqlArgument == null)
                     {
                         string call;
@@ -168,7 +168,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
                 var entityType = tableValuedFunctionQueryRootExpression.EntityType;
                 var alias = _sqlAliasManager.GenerateTableAlias(function);
-                var translation = new TableValuedFunctionExpression(alias, function, arguments);
+                var translation = new TableValuedFunctionExpression(
+                    alias, function,
+                    _sqlExpressionFactory.ApplyParameterTypeMappings(arguments, tableValuedFunctionQueryRootExpression.DbFunction));
                 var queryExpression = CreateSelect(entityType, translation);
 
                 return CreateShapedQueryExpression(entityType, queryExpression);

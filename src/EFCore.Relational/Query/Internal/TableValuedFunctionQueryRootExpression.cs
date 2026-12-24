@@ -21,10 +21,12 @@ public sealed class TableValuedFunctionQueryRootExpression : EntityQueryRootExpr
     public TableValuedFunctionQueryRootExpression(
         IEntityType entityType,
         IStoreFunction function,
+        IDbFunction dbFunction,
         IReadOnlyCollection<Expression> arguments)
         : base(entityType)
     {
         Function = function;
+        DbFunction = dbFunction;
         Arguments = arguments;
     }
 
@@ -35,6 +37,14 @@ public sealed class TableValuedFunctionQueryRootExpression : EntityQueryRootExpr
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public IStoreFunction Function { get; }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public IDbFunction DbFunction { get; }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -62,7 +72,7 @@ public sealed class TableValuedFunctionQueryRootExpression : EntityQueryRootExpr
         }
 
         return changed
-            ? new TableValuedFunctionQueryRootExpression(EntityType, Function, arguments)
+            ? new TableValuedFunctionQueryRootExpression(EntityType, Function, DbFunction, arguments)
             : this;
     }
 
@@ -76,7 +86,7 @@ public sealed class TableValuedFunctionQueryRootExpression : EntityQueryRootExpr
         => entityType.ClrType != EntityType.ClrType
             || entityType.Name != EntityType.Name
                 ? throw new InvalidOperationException(CoreStrings.QueryRootDifferentEntityType(entityType.DisplayName()))
-                : new TableValuedFunctionQueryRootExpression(entityType, Function, Arguments);
+                : new TableValuedFunctionQueryRootExpression(entityType, Function, DbFunction, Arguments);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -107,6 +117,7 @@ public sealed class TableValuedFunctionQueryRootExpression : EntityQueryRootExpr
     private bool Equals(TableValuedFunctionQueryRootExpression queryRootExpression)
         => base.Equals(queryRootExpression)
             && Equals(Function, queryRootExpression.Function)
+            && Equals(DbFunction, queryRootExpression.DbFunction)
             && Arguments.SequenceEqual(queryRootExpression.Arguments, ExpressionEqualityComparer.Instance);
 
     /// <summary>
