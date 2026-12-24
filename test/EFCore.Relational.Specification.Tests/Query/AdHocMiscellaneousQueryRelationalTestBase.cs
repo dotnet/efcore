@@ -3709,6 +3709,185 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
 
         #endregion
 
+        #region 40032
+
+        [Fact]
+        public virtual async Task LeftJoin_constant_projected_on_nullable_side()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context40032>(seed: Seed40032);
+            using var context = contextFactory.CreateDbContext();
+
+            var result = await context.LeftItems
+                .LeftJoin(
+                    context.RightItems.Select(_ => "c"),
+                    l => l.Key,
+                    r => r,
+                    (l, r) => new { l.Id, Value = r })
+                .OrderBy(x => x.Id)
+                .ToListAsync();
+
+            Assert.Equal(2, result.Count);
+            Assert.Equal((1, "c"), (result[0].Id, result[0].Value));
+            Assert.Equal((2, (string?)null), (result[1].Id, result[1].Value));
+        }
+
+        [Fact]
+        public virtual async Task RightJoin_constant_projected_on_nullable_side()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context40032>(seed: Seed40032);
+            using var context = contextFactory.CreateDbContext();
+
+            var result = await context.RightItems
+                .Select(_ => "c")
+                .RightJoin(
+                    context.LeftItems,
+                    r => r,
+                    l => l.Key,
+                    (r, l) => new { l.Id, Value = r })
+                .OrderBy(x => x.Id)
+                .ToListAsync();
+
+            Assert.Equal(2, result.Count);
+            Assert.Equal((1, "c"), (result[0].Id, result[0].Value));
+            Assert.Equal((2, (string?)null), (result[1].Id, result[1].Value));
+        }
+
+        [Fact]
+        public virtual async Task LeftJoin_outer_row_column_projected_on_nullable_side()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context40032>(seed: Seed40032);
+            using var context = contextFactory.CreateDbContext();
+
+            var result = await context.Parents
+                .OrderBy(p => p.Id)
+                .Select(p => new
+                {
+                    p.Id,
+                    MatchedLabel = context.LeftItems
+                        .Where(l => l.Id == 1)
+                        .LeftJoin(
+                            context.RightItems.Select(_ => p.Label),
+                            l => l.Key,
+                            r => r,
+                            (l, r) => r)
+                        .FirstOrDefault(),
+                    UnmatchedLabel = context.LeftItems
+                        .Where(l => l.Id == 2)
+                        .LeftJoin(
+                            context.RightItems.Select(_ => p.Label),
+                            l => l.Key,
+                            r => r,
+                            (l, r) => r)
+                        .FirstOrDefault()
+                })
+                .ToListAsync();
+
+            Assert.Single(result);
+            Assert.Equal("c", result[0].MatchedLabel);
+            Assert.Null(result[0].UnmatchedLabel);
+        }
+
+        [Fact]
+        public virtual async Task RightJoin_outer_row_column_projected_on_nullable_side()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context40032>(seed: Seed40032);
+            using var context = contextFactory.CreateDbContext();
+
+            var result = await context.Parents
+                .OrderBy(p => p.Id)
+                .Select(p => new
+                {
+                    p.Id,
+                    MatchedLabel = context.RightItems
+                        .Select(_ => p.Label)
+                        .RightJoin(
+                            context.LeftItems.Where(l => l.Id == 1),
+                            r => r,
+                            l => l.Key,
+                            (r, l) => r)
+                        .OrderBy(r => r)
+                        .FirstOrDefault(),
+                    UnmatchedLabel = context.RightItems
+                        .Select(_ => p.Label)
+                        .RightJoin(
+                            context.LeftItems.Where(l => l.Id == 2),
+                            r => r,
+                            l => l.Key,
+                            (r, l) => r)
+                        .OrderBy(r => r)
+                        .FirstOrDefault()
+                })
+                .ToListAsync();
+
+            Assert.Single(result);
+            Assert.Equal("c", result[0].MatchedLabel);
+            Assert.Null(result[0].UnmatchedLabel);
+        }
+
+        [Fact]
+        public virtual async Task LeftJoin_joined_row_column_projected_on_nullable_side()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context40032>(seed: Seed40032);
+            using var context = contextFactory.CreateDbContext();
+
+            var result = await context.LeftItems
+                .LeftJoin(
+                    context.RightItems.Select(r => r.Value),
+                    l => l.Key,
+                    r => r,
+                    (l, r) => new { l.Id, Value = r })
+                .OrderBy(x => x.Id)
+                .ToListAsync();
+
+            Assert.Equal(2, result.Count);
+            Assert.Equal((1, "c"), (result[0].Id, result[0].Value));
+            Assert.Equal((2, (string?)null), (result[1].Id, result[1].Value));
+        }
+
+        private static async Task Seed40032(Context40032 context)
+        {
+            context.Parents.Add(new Context40032.Parent40032 { Id = 1, Label = "c" });
+            context.LeftItems.AddRange(
+                new Context40032.LeftItem40032 { Id = 1, Key = "c" },
+                new Context40032.LeftItem40032 { Id = 2, Key = "other" });
+            context.RightItems.Add(new Context40032.RightItem40032 { Id = 1, Value = "c" });
+            await context.SaveChangesAsync();
+        }
+
+        protected class Context40032(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Parent40032> Parents { get; set; } = null!;
+            public DbSet<LeftItem40032> LeftItems { get; set; } = null!;
+            public DbSet<RightItem40032> RightItems { get; set; } = null!;
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+            {
+                modelBuilder.Entity<Parent40032>().Property(e => e.Id).ValueGeneratedNever();
+                modelBuilder.Entity<LeftItem40032>().Property(e => e.Id).ValueGeneratedNever();
+                modelBuilder.Entity<RightItem40032>().Property(e => e.Id).ValueGeneratedNever();
+            }
+
+            public class Parent40032
+            {
+                public int Id { get; set; }
+                public string Label { get; set; } = "";
+            }
+
+            public class LeftItem40032
+            {
+                public int Id { get; set; }
+                public string Key { get; set; } = "";
+            }
+
+            public class RightItem40032
+            {
+                public int Id { get; set; }
+                public string Value { get; set; } = "";
+            }
+        }
+
+        #endregion
+
     }
 }
 

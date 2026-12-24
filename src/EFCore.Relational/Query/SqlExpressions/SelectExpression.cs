@@ -3422,20 +3422,40 @@ public sealed partial class SelectExpression : TableExpressionBase
         // row (see GateNonEntityOnNullabilityMarker). Constructor-bound value types (positional record structs, ValueTuple) are
         // also NewExpressions and so match here, but they fail to translate at an earlier point, so their marker is injected yet
         // never consumed -- harmless dead weight we do not bother to exclude, since detecting it would duplicate that later gate.
+        var outerMarkerColumn = outerNullable ? FindNonNullableMarkerColumn(this) : null;
+        var innerMarkerColumn = innerNullable ? FindNonNullableMarkerColumn(innerSelect) : null;
+
         var recordNullabilityMarker = innerNullable
             && innerShaper is NewExpression or MemberInitExpression;
+        var gateScalarInnerShaper = innerNullable
+            && innerMarkerColumn is not null
+            && innerShaper is not (StructuralTypeShaperExpression or NewExpression or MemberInitExpression)
+            && !ReferencesSelectExpression(innerShaper, innerSelect);
         Expression? markerBinding = recordNullabilityMarker
             ? InjectNullabilityMarker(innerSelect)
-            : null;
+            : gateScalarInnerShaper
+                ? InjectColumnNullabilityMarker(innerSelect, innerMarkerColumn!)
+                : null;
 
         // The same applies to the OUTER side of a RIGHT/FULL join, which becomes the nullable side. The marker is injected into
         // this select before the join below pushes it into a subquery (which happens for the cases that can be fixed, such as a
         // GroupBy or a Limit/Offset/Distinct outer); it is then remapped alongside the outer shaper in each branch.
-        Expression? outerMarkerBinding = outerNullable && (outerShaper is NewExpression or MemberInitExpression)
+        var recordOuterNullabilityMarker = outerNullable
+            && outerShaper is NewExpression or MemberInitExpression;
+        var gateScalarOuterShaper = outerNullable
+            && outerMarkerColumn is not null
+            && outerShaper is not (StructuralTypeShaperExpression or NewExpression or MemberInitExpression)
+            && !ReferencesSelectExpression(outerShaper, this);
+        Expression? outerMarkerBinding = recordOuterNullabilityMarker
             ? InjectNullabilityMarker(this)
-            : null;
+            : gateScalarOuterShaper
+                ? InjectColumnNullabilityMarker(this, outerMarkerColumn!)
+                : null;
 
         AddJoin(joinType, ref innerSelect, out _, joinPredicate, isToOneJoin, isPrunableJoin);
+
+        var outerTableAliases = outerNullable ? GetTableAliases(_tables, _tables.Count - 1) : null;
+        var innerTableAliases = innerNullable ? GetTableAliases(innerSelect._tables, innerSelect._tables.Count) : null;
 
         var transparentIdentifierType = TransparentIdentifierFactory.Create(outerShaper.Type, innerShaper.Type);
         var outerMemberInfo = transparentIdentifierType.GetTypeInfo().GetDeclaredField("Outer")!;
@@ -3449,7 +3469,7 @@ public sealed partial class SelectExpression : TableExpressionBase
             {
                 for (var i = 0; i < _clientProjections.Count; i++)
                 {
-                    _clientProjections[i] = MakeNullable(_clientProjections[i], true);
+                    _clientProjections[i] = MakeNullable(_clientProjections[i], true, outerMarkerColumn, outerTableAliases);
                 }
             }
 
@@ -3461,7 +3481,7 @@ public sealed partial class SelectExpression : TableExpressionBase
                 for (var i = 0; i < innerSelect._clientProjections.Count; i++)
                 {
                     var projectionToAdd = innerSelect._clientProjections[i];
-                    projectionToAdd = MakeNullable(projectionToAdd, innerNullable);
+                    projectionToAdd = MakeNullable(projectionToAdd, innerNullable, innerMarkerColumn, innerTableAliases);
                     _clientProjections.Add(projectionToAdd);
                     _aliasForClientProjections.Add(innerSelect._aliasForClientProjections[i]);
                     indexMap[i] = _clientProjections.Count - 1;
@@ -3477,7 +3497,8 @@ public sealed partial class SelectExpression : TableExpressionBase
             else
             {
                 // Apply inner projection mapping and convert projection member binding to indexes
-                var mapping = ConvertProjectionMappingToClientProjections(innerSelect._projectionMapping, innerNullable);
+                var mapping = ConvertProjectionMappingToClientProjections(
+                    innerSelect._projectionMapping, innerNullable, innerMarkerColumn, innerTableAliases);
                 var memberToIndexConverter = new ProjectionMemberToIndexConvertingExpressionVisitor(this, mapping);
                 innerShaper = memberToIndexConverter.Visit(innerShaper);
                 markerBinding = markerBinding is null ? null : memberToIndexConverter.Visit(markerBinding);
@@ -3489,7 +3510,8 @@ public sealed partial class SelectExpression : TableExpressionBase
             if (innerClientEval)
             {
                 // Since inner projections are populated, we need to populate outer also
-                var mapping = ConvertProjectionMappingToClientProjections(_projectionMapping, outerNullable);
+                var mapping = ConvertProjectionMappingToClientProjections(
+                    _projectionMapping, outerNullable, outerMarkerColumn, outerTableAliases);
                 var outerToIndexConverter = new ProjectionMemberToIndexConvertingExpressionVisitor(this, mapping);
                 outerShaper = outerToIndexConverter.Visit(outerShaper);
                 outerMarkerBinding = outerMarkerBinding is null ? null : outerToIndexConverter.Visit(outerMarkerBinding);
@@ -3498,7 +3520,7 @@ public sealed partial class SelectExpression : TableExpressionBase
                 for (var i = 0; i < innerSelect._clientProjections.Count; i++)
                 {
                     var projectionToAdd = innerSelect._clientProjections[i];
-                    projectionToAdd = MakeNullable(projectionToAdd, innerNullable);
+                    projectionToAdd = MakeNullable(projectionToAdd, innerNullable, innerMarkerColumn, innerTableAliases);
                     _clientProjections.Add(projectionToAdd);
                     _aliasForClientProjections.Add(innerSelect._aliasForClientProjections[i]);
                     indexMap[i] = _clientProjections.Count - 1;
@@ -3520,7 +3542,7 @@ public sealed partial class SelectExpression : TableExpressionBase
                 {
                     var remappedProjectionMember = projectionMember.Prepend(outerMemberInfo);
                     mapping[projectionMember] = remappedProjectionMember;
-                    projectionMapping[remappedProjectionMember] = MakeNullable(expression, outerNullable);
+                    projectionMapping[remappedProjectionMember] = MakeNullable(expression, outerNullable, outerMarkerColumn, outerTableAliases);
                 }
 
                 var outerRemapper = new ProjectionMemberRemappingExpressionVisitor(this, mapping);
@@ -3537,7 +3559,7 @@ public sealed partial class SelectExpression : TableExpressionBase
                 {
                     var remappedProjectionMember = projectionMember.Prepend(innerMemberInfo);
                     mapping[projectionMember] = remappedProjectionMember;
-                    projectionMapping[remappedProjectionMember] = MakeNullable(expression, innerNullable);
+                    projectionMapping[remappedProjectionMember] = MakeNullable(expression, innerNullable, innerMarkerColumn, innerTableAliases);
                 }
 
                 var memberRemapper = new ProjectionMemberRemappingExpressionVisitor(this, mapping);
@@ -3558,8 +3580,31 @@ public sealed partial class SelectExpression : TableExpressionBase
             innerShaper = new EntityShaperNullableMarkingExpressionVisitor().Visit(innerShaper);
         }
 
-        TryRecordNonEntityNullabilityMarker(innerShaper, markerBinding);
-        TryRecordNonEntityNullabilityMarker(outerShaper, outerMarkerBinding);
+        if (gateScalarInnerShaper && markerBinding is not null)
+        {
+            innerShaper = Expression.Condition(
+                Expression.Equal(markerBinding, Expression.Constant(null, markerBinding.Type)),
+                Expression.Default(innerShaper.Type),
+                innerShaper);
+        }
+
+        if (gateScalarOuterShaper && outerMarkerBinding is not null)
+        {
+            outerShaper = Expression.Condition(
+                Expression.Equal(outerMarkerBinding, Expression.Constant(null, outerMarkerBinding.Type)),
+                Expression.Default(outerShaper.Type),
+                outerShaper);
+        }
+
+        if (recordNullabilityMarker)
+        {
+            TryRecordNonEntityNullabilityMarker(innerShaper, markerBinding);
+        }
+
+        if (recordOuterNullabilityMarker)
+        {
+            TryRecordNonEntityNullabilityMarker(outerShaper, outerMarkerBinding);
+        }
 
         return New(
             transparentIdentifierType.GetTypeInfo().DeclaredConstructors.Single(),
@@ -3635,6 +3680,51 @@ public sealed partial class SelectExpression : TableExpressionBase
 
         nullableSideSelect._projectionMapping[NullabilityMarkerProjectionMember] = marker;
         return new ProjectionBindingExpression(nullableSideSelect, NullabilityMarkerProjectionMember, typeof(int?));
+    }
+
+    private static ProjectionBindingExpression InjectColumnNullabilityMarker(
+        SelectExpression nullableSideSelect,
+        ColumnExpression markerColumn)
+    {
+        var markerType = markerColumn.Type.MakeNullable();
+        if (nullableSideSelect._clientProjections.Count > 0)
+        {
+            nullableSideSelect._clientProjections.Add(markerColumn);
+            nullableSideSelect._aliasForClientProjections.Add(NullabilityMarkerAlias);
+            return new ProjectionBindingExpression(nullableSideSelect, nullableSideSelect._clientProjections.Count - 1, markerType);
+        }
+
+        nullableSideSelect._projectionMapping[NullabilityMarkerProjectionMember] = markerColumn;
+        return new ProjectionBindingExpression(nullableSideSelect, NullabilityMarkerProjectionMember, markerType);
+    }
+
+    private static bool ReferencesSelectExpression(Expression expression, SelectExpression selectExpression)
+    {
+        var finder = new SelectExpressionReferenceFindingExpressionVisitor(selectExpression);
+        finder.Visit(expression);
+        return finder.Found;
+    }
+
+    private sealed class SelectExpressionReferenceFindingExpressionVisitor(SelectExpression selectExpression) : ExpressionVisitor
+    {
+        public bool Found { get; private set; }
+
+        public override Expression? Visit(Expression? node)
+        {
+            if (Found || node is null)
+            {
+                return node;
+            }
+
+            if (node is ProjectionBindingExpression projectionBinding
+                && ReferenceEquals(projectionBinding.QueryExpression, selectExpression))
+            {
+                Found = true;
+                return node;
+            }
+
+            return base.Visit(node);
+        }
     }
 
     private void AddJoin(
@@ -4993,7 +5083,9 @@ public sealed partial class SelectExpression : TableExpressionBase
 
     private Dictionary<ProjectionMember, int> ConvertProjectionMappingToClientProjections(
         Dictionary<ProjectionMember, Expression> projectionMapping,
-        bool makeNullable = false)
+        bool makeNullable = false,
+        ColumnExpression? markerColumn = null,
+        HashSet<string>? localTableAliases = null)
     {
         var mapping = new Dictionary<ProjectionMember, int>();
         var typeProjectionCache = new Dictionary<StructuralTypeProjectionExpression, int>(ReferenceEqualityComparer.Instance);
@@ -5022,7 +5114,7 @@ public sealed partial class SelectExpression : TableExpressionBase
             }
             else
             {
-                projectionToAdd = MakeNullable(projectionToAdd, makeNullable);
+                projectionToAdd = MakeNullable(projectionToAdd, makeNullable, markerColumn, localTableAliases);
                 var existingIndex = _clientProjections.FindIndex(e => e.Equals(projectionToAdd));
                 if (existingIndex == -1)
                 {
@@ -5040,16 +5132,103 @@ public sealed partial class SelectExpression : TableExpressionBase
         return mapping;
     }
 
-    private static SqlExpression MakeNullable(SqlExpression expression, bool nullable)
-        => nullable && expression is ColumnExpression column ? column.MakeNullable() : expression;
+    private static ColumnExpression? FindNonNullableMarkerColumn(SelectExpression select)
+    {
+        foreach (var (column, _) in select._identifier)
+        {
+            if (!column.IsNullable)
+            {
+                return column;
+            }
+        }
 
-    private static Expression MakeNullable(Expression expression, bool nullable)
+        foreach (var tableBase in select._tables)
+        {
+            var unwrapped = tableBase is JoinExpressionBase join ? join.Table : tableBase;
+            if (unwrapped is TableExpression tableExpression)
+            {
+                foreach (var column in tableExpression.Table.Columns)
+                {
+                    if (!column.IsNullable)
+                    {
+                        return new ColumnExpression(
+                            column.Name,
+                            tableExpression.Alias,
+                            column,
+                            column.ProviderClrType,
+                            column.StoreTypeMapping,
+                            nullable: false);
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static HashSet<string> GetTableAliases(IReadOnlyList<TableExpressionBase> tables, int count)
+    {
+        var aliases = new HashSet<string>();
+        for (var i = 0; i < count; i++)
+        {
+            var table = tables[i] is JoinExpressionBase join ? join.Table : tables[i];
+            if (table.Alias is not null)
+            {
+                aliases.Add(table.Alias);
+            }
+        }
+
+        return aliases;
+    }
+
+    private static SqlExpression MakeNullable(
+        SqlExpression expression,
+        bool nullable,
+        ColumnExpression? markerColumn = null,
+        HashSet<string>? localTableAliases = null)
+    {
+        if (!nullable)
+        {
+            return expression;
+        }
+
+        if (expression is ColumnExpression column)
+        {
+            if (localTableAliases is null || localTableAliases.Contains(column.TableAlias))
+            {
+                return column.MakeNullable();
+            }
+        }
+
+        if (markerColumn is not null && expression is not SqlConstantExpression { Value: null })
+        {
+            return new CaseExpression(
+                [
+                    new CaseWhenClause(
+                        new SqlUnaryExpression(
+                            ExpressionType.NotEqual,
+                            markerColumn.MakeNullable(),
+                            typeof(bool),
+                            typeMapping: null),
+                        expression)
+                ],
+                elseResult: null);
+        }
+
+        return expression;
+    }
+
+    private static Expression MakeNullable(
+        Expression expression,
+        bool nullable,
+        ColumnExpression? markerColumn = null,
+        HashSet<string>? localTableAliases = null)
         => nullable
             ? expression switch
             {
                 StructuralTypeProjectionExpression projection => projection.MakeNullable(),
-                ColumnExpression column => column.MakeNullable(),
                 JsonQueryExpression jsonQueryExpression => jsonQueryExpression.MakeNullable(),
+                SqlExpression sqlExpression => MakeNullable(sqlExpression, nullable: true, markerColumn, localTableAliases),
                 _ => expression
             }
             : expression;
