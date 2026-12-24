@@ -1818,10 +1818,27 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             return null;
         }
 
+        // Expanding a body also processes the subqueries in it (o.OrderDetails.Any()), which binds their references to
+        // the parent's element to the parent's parameter at that point. A join applied while expanding a later body
+        // replaces that parameter, so remember where each one sits in the navigation tree, to rebind it to the final
+        // parameter (#40074).
+        var expansionParameters = new List<Expression>();
+        var expansionTrees = new List<NavigationTreeNode>();
+        Expression ExpandOnParent(LambdaExpression lambda, FilteredPrincipalRelaxation? relaxation = null)
+        {
+            if (!expansionParameters.Contains(parent.CurrentParameter))
+            {
+                expansionParameters.Add(parent.CurrentParameter);
+                expansionTrees.Add(parent.CurrentTree);
+            }
+
+            return ExpandNavigationsForSource(parent, RemapLambdaExpression(parent, lambda), relaxation);
+        }
+
         // Expand every body on the parent first (this applies the joins and may widen the parent's
         // element shape), then generate all lambdas over the final parameter. Re-expanding the key
         // selector is idempotent with respect to joins already applied by ProcessGroupBy.
-        var keyBody = ExpandNavigationsForSource(parent, RemapLambdaExpression(parent, originalKeySelector));
+        var keyBody = ExpandOnParent(originalKeySelector);
         var aggregateBodies = new Expression?[scanner.Aggregates.Count][];
 
         // Guard bodies are generated into lambdas below, with the selectors, once every expansion has been
@@ -1848,7 +1865,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             {
                 if (elementLambdas[j] is { } elementLambda)
                 {
-                    bodies[j] = ExpandNavigationsForSource(parent, RemapLambdaExpression(parent, elementLambda), relaxation);
+                    bodies[j] = ExpandOnParent(elementLambda, relaxation);
                 }
             }
 
@@ -1869,7 +1886,12 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             }
         }
 
-        var keySelector = GenerateLambda(keyBody, parent.CurrentParameter);
+        var parameterRebinder = new ReplacingExpressionVisitor(
+            expansionParameters, expansionTrees.Select(tree => tree.GetExpression()).ToList());
+        LambdaExpression GenerateOnParent(Expression body)
+            => (LambdaExpression)parameterRebinder.Visit(GenerateLambda(body, parent.CurrentParameter));
+
+        var keySelector = GenerateOnParent(keyBody);
         var elementType = parent.CurrentParameter.Type;
         var groupByCall = Expression.Call(
             QueryableMethods.GroupByWithKeySelector.MakeGenericMethod(elementType, keySelector.ReturnType),
@@ -1902,11 +1924,11 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             var newLambdas = aggregateBodies[i]
                 .Select(body => body == null
                     ? null
-                    : (LambdaExpression)keyRebinder.Visit(GenerateLambda(body, parent.CurrentParameter)))
+                    : (LambdaExpression)keyRebinder.Visit(GenerateOnParent(body)))
                 .ToList();
             var guard = aggregateGuardBodies[i] == null
                 ? null
-                : GenerateLambda(aggregateGuardBodies[i]!, parent.CurrentParameter);
+                : GenerateOnParent(aggregateGuardBodies[i]!);
 
             var placeholder = Expression.Parameter(aggregate.Call.Type, GetParameterName("a"));
             aggregatePlaceholders[aggregate.Call] = placeholder;

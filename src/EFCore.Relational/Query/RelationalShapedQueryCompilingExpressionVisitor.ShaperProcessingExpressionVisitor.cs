@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
@@ -353,6 +354,9 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             {
                 relatedDataLoaders = null;
                 _collectionId = collectionId;
+                var jsonEntityTypes = new JsonEntityTypeFindingExpressionVisitor();
+                jsonEntityTypes.Visit(shaperExpression);
+                _parentVisitor.PrepareOwnedEntityTracking(shaperExpression, jsonEntityTypes.EntityTypes);
 
                 if (_indexMapParameter != null)
                 {
@@ -614,12 +618,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                         {
                             case JsonProjectionInfo jsonProjectionInfo:
                             {
-                                // Disallow tracking queries to project owned entities (but not complex types)
-                                if (shaper.StructuralType is IEntityType && _isTracking)
-                                {
-                                    // TODO: Update
-                                    throw new InvalidOperationException(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner);
-                                }
+                                ReportOwnedEntitiesWithoutOwner(shaper.StructuralType);
 
                                 // json entity at the root
                                 var (jsonReaderDataVariable, keyValuesParameter) = JsonShapingPreProcess(
@@ -649,11 +648,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
                             case QueryableJsonProjectionInfo queryableJsonEntityProjectionInfo:
                             {
-                                // Disallow tracking queries to project owned entities (but not complex types)
-                                if (shaper.StructuralType is IEntityType && _isTracking)
-                                {
-                                    throw new InvalidOperationException(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner);
-                                }
+                                ReportOwnedEntitiesWithoutOwner(shaper.StructuralType);
 
                                 // json entity converted to query root and projected
                                 var entityParameter = Parameter(shaper.Type);
@@ -775,11 +770,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                         _ => throw new UnreachableException()
                     };
 
-                    // Disallow tracking queries to project owned entities (but not complex types)
-                    if (relatedStructuralType is IEntityType && _isTracking)
-                    {
-                        throw new InvalidOperationException(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner);
-                    }
+                    ReportOwnedEntitiesWithoutOwner(relatedStructuralType);
 
                     // json entity collection at the root
                     var (jsonReaderDataVariable, keyValuesParameter) = JsonShapingPreProcess(
@@ -974,7 +965,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                         LiftableConstantExpressionHelpers.BuildClrCollectionAccessorLambda(navigation),
                                         navigation.Name + "NavigationCollectionAccessor",
                                         typeof(IClrCollectionAccessor)),
-                                Constant(_isTracking),
+                                Constant(ShouldTrackEntity(navigation.DeclaringEntityType)),
 #pragma warning disable EF1001 // Internal EF Core API usage.
                                 Constant(includeExpression.SetLoaded)));
 #pragma warning restore EF1001 // Internal EF Core API usage.
@@ -1032,7 +1023,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                     (inverseNavigation?.Name ?? "null") + "InverseNavigation",
                                     typeof(INavigationBase)),
                                 GenerateFixup(includingEntityClrType, relatedEntityClrType, navigation, inverseNavigation),
-                                Constant(_isTracking)));
+                                Constant(ShouldTrackEntity(navigation.DeclaringEntityType))));
                     }
                     else if (includeExpression.NavigationExpression is RelationalSplitCollectionShaperExpression
                              relationalSplitCollectionShaperExpression)
@@ -1110,7 +1101,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                     LiftableConstantExpressionHelpers.BuildClrCollectionAccessorLambda(navigation),
                                     navigation.Name + "NavigationCollectionAccessor",
                                     typeof(IClrCollectionAccessor)),
-                                Constant(_isTracking),
+                                Constant(ShouldTrackEntity(navigation.DeclaringEntityType)),
 #pragma warning disable EF1001 // Internal EF Core API usage.
                                 Constant(includeExpression.SetLoaded)));
 #pragma warning restore EF1001 // Internal EF Core API usage.
@@ -1155,7 +1146,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                     (inverseNavigation?.Name ?? "null") + "InverseNavigation",
                                     typeof(INavigationBase)),
                                 GenerateFixup(includingEntityClrType, relatedEntityClrType, navigation, inverseNavigation),
-                                Constant(_isTracking)));
+                                Constant(ShouldTrackEntity(navigation.DeclaringEntityType))));
                     }
                     else
                     {
@@ -1218,7 +1209,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                 (inverseNavigation?.Name ?? "null") + "InverseNavigation",
                                 typeof(INavigation)),
                             GenerateFixup(includingType, relatedEntityType, navigation, inverseNavigation),
-                            Constant(_isTracking));
+                            Constant(ShouldTrackEntity(navigation.DeclaringEntityType)));
 
                         _includeExpressions.Add(updatedExpression);
                     }
@@ -1610,6 +1601,17 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             return base.VisitMethodCall(node);
         }
 
+        private void ReportOwnedEntitiesWithoutOwner(ITypeBase structuralType)
+        {
+            if (_isTracking && structuralType is IEntityType)
+            {
+                _parentVisitor.ReportOwnedEntitiesWithoutOwner();
+            }
+        }
+
+        private bool ShouldTrackEntity(IEntityType entityType)
+            => _isTracking && _parentVisitor.ShouldTrackEntity(entityType);
+
         private Expression CreateJsonShapers(
             ITypeBase structuralType,
             Type clrType,
@@ -1638,6 +1640,11 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
             var structuralTypeShaperMaterializer =
                 (BlockExpression)_parentVisitor.InjectStructuralTypeMaterializers(structuralTypeShaperExpression);
+
+            var trackingAllowed = structuralType is IEntityType trackedEntityType
+                && _parentVisitor.ShouldTrackEntity(trackedEntityType);
+            var entityTracking = _isTracking && trackingAllowed;
+            var queryStateManager = _queryStateManager && (trackingAllowed || structuralType is IComplexType);
 
             var innerShapersMap = new Dictionary<string, Expression>();
             var innerFixupMap = new Dictionary<string, LambdaExpression>();
@@ -1798,7 +1805,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
             var rewrittenEntityShaperMaterializer = new JsonEntityMaterializerRewriter(
                 structuralType,
-                _queryStateManager,
+                queryStateManager,
                 jsonReaderDataShaperLambdaParameter,
                 innerShapersMap,
                 innerFixupMap,
@@ -1868,7 +1875,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             fixup,
                             // Perform fixup only for non-tracking queries - for tracking queries the change tracker does fixup.
                             // Note that for complex JSON types we also perform fixup, even for tracking queries.
-                            Constant(!_isTracking || structuralType is IComplexType),
+                            Constant(!entityTracking),
                             // A nullable collection distinguishes a stored null from an empty collection
                             Constant(structuralProperty is INavigation { ForeignKey.IsRequiredDependent: false }
                                 && !structuralProperty.IsShadowProperty()));
@@ -1891,7 +1898,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                         fixup,
                         // Perform fixup only for non-tracking queries - for tracking queries the change tracker does fixup.
                         // Note that for complex JSON types we also perform fixup, even for tracking queries.
-                        Constant(!_isTracking || structuralType is IComplexType));
+                        Constant(!entityTracking));
 
                 return declaringClrType.IsAssignableFrom(containerEntityExpression.Type)
                     ? includeJsonEntityReferenceMethodCall
@@ -1998,72 +2005,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                     var valueBufferTryReadValueMethodsToProcess =
                         new ValueBufferTryReadValueMethodsFinder(structuralType).FindValueBufferTryReadValueMethods(body);
 
-                    BlockExpression jsonEntityTypeInitializerBlock;
-                    //sometimes we have shadow snapshot and sometimes not, but type initializer always comes last
-                    switch (body.Expressions[^1])
-                    {
-                        case UnaryExpression
-                        {
-                            Operand: BlockExpression innerBlock,
-                            NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked
-                        } jsonEntityTypeInitializerUnary:
-                        {
-                            // in case of proxies, the entity initializer block is wrapped around Convert node
-                            // that converts from the proxy type to the actual entity type.
-                            // We normalize that into a block by pushing the convert inside the inner block. Rather than:
-                            //
-                            // return (MyEntity)
-                            // {
-                            //     ProxyEntity instance;
-                            //     (...)
-                            //     return instance;
-                            // }
-                            //
-                            // we produce:
-                            // return
-                            // {
-                            //     ProxyEntity instance;
-                            //     MyEntity actualInstance;
-                            //     (...)
-                            //     actualInstance = (MyEntity)instance;
-                            //     return actualInstance;
-                            // }
-                            var newVariables = innerBlock.Variables.ToList();
-                            var proxyConversionVariable = Variable(jsonEntityTypeInitializerUnary.Type);
-                            newVariables.Add(proxyConversionVariable);
-                            var newExpressions = innerBlock.Expressions.ToList()[..^1];
-                            newExpressions.Add(
-                                Assign(proxyConversionVariable, jsonEntityTypeInitializerUnary.Update(innerBlock.Expressions[^1])));
-                            newExpressions.Add(proxyConversionVariable);
-                            jsonEntityTypeInitializerBlock = Block(newVariables, newExpressions);
-                            break;
-                        }
-
-                        case BlockExpression b:
-                            jsonEntityTypeInitializerBlock = b;
-                            break;
-                        // case where we don't use block but rather return construction directly, as in:
-                        // return new MyEntity(...)
-                        //
-                        // rather than:
-                        // return
-                        // {
-                        //    MyEntity instance;
-                        //    instance = new MyEntity(...)
-                        //    (...)
-                        // }
-                        // we normalize this into block, since we are going to be adding extra statements (i.e. loop extracting JSON
-                        // property values) there anyway
-                        case NewExpression jsonEntityTypeInitializerCtor:
-                            var newInstanceVariable = Variable(jsonEntityTypeInitializerCtor.Type, "instance");
-                            jsonEntityTypeInitializerBlock = Block(
-                                [newInstanceVariable],
-                                Assign(newInstanceVariable, jsonEntityTypeInitializerCtor),
-                                newInstanceVariable);
-                            break;
-                        default:
-                            throw new UnreachableException();
-                    }
+                    var jsonEntityTypeInitializerBlock = body.Expressions[^1].NormalizeStructuralTypeInitializerBlock();
 
                     var managerVariable = Variable(typeof(Utf8JsonReaderManager), "jsonReaderManager");
                     var tokenTypeVariable = Variable(typeof(JsonTokenType), "tokenType");
@@ -2634,9 +2576,16 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
         }
 
         /// <summary>
-        ///     Injects JSON shaper code for JSON-mapped complex properties.
+        ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+        ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+        ///     any release. You should only use it directly in your code with extreme caution and knowing that
+        ///     doing so can result in application failures when updating to a new Entity Framework Core release.
         /// </summary>
-        internal void ProcessTopLevelComplexJsonProperties(
+        /// <remarks>
+        ///     Injects JSON shaper code for JSON-mapped complex properties.
+        /// </remarks>
+        [EntityFrameworkInternal]
+        public void ProcessTopLevelComplexJsonProperties(
             StructuralTypeShaperExpression shaper,
             ParameterExpression instanceVariable,
             List<Expression> expressions)
@@ -2672,7 +2621,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             }
         }
 
-        internal ParameterExpression GenerateJsonReader(int jsonColumnIndex, ITypeBase structuralType, IColumnBase? jsonColumn = null)
+        private ParameterExpression GenerateJsonReader(int jsonColumnIndex, ITypeBase structuralType, IColumnBase? jsonColumn = null)
         {
             Check.DebugAssert(structuralType.IsMappedToJson());
 
@@ -3566,6 +3515,41 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             }
 
             return resultExpression;
+        }
+
+        private sealed class JsonEntityTypeFindingExpressionVisitor : ExpressionVisitor
+        {
+            public HashSet<IEntityType> EntityTypes { get; } = [];
+
+            protected override Expression VisitExtension(Expression node)
+            {
+                var entityType = node switch
+                {
+                    StructuralTypeShaperExpression { StructuralType: IEntityType type } => type,
+                    CollectionResultExpression { StructuralProperty: INavigation navigation } => navigation.TargetEntityType,
+                    _ => null
+                };
+                if (entityType?.IsMappedToJson() == true)
+                {
+                    AddJsonEntityTypes(entityType);
+                }
+
+                return base.VisitExtension(node);
+            }
+
+            private void AddJsonEntityTypes(IEntityType entityType)
+            {
+                if (EntityTypes.Add(entityType))
+                {
+                    foreach (var navigation in entityType.GetNavigations()
+                                 .Where(n => n.TargetEntityType.IsMappedToJson()
+                                     && n.ForeignKey.IsOwnership
+                                     && !n.IsOnDependent))
+                    {
+                        AddJsonEntityTypes(navigation.TargetEntityType);
+                    }
+                }
+            }
         }
 
         private sealed class CollectionShaperFindingExpressionVisitor : ExpressionVisitor

@@ -960,6 +960,40 @@ public abstract class StringTranslationsTestBase<TFixture>(TFixture fixture) : Q
                 .Select(g => new { g.Key, Strings = string.Join("|", g.OrderByDescending(e => e.Id).Select(e => e.String)) }),
             elementSorter: x => x.Key);
 
+    [Fact] // #40102
+    public virtual Task Join_over_non_string_column()
+        => AssertQuery(
+            ss => ss.Set<BasicTypesEntity>()
+                .GroupBy(c => c.Int)
+                .Select(g => new { g.Key, Ids = string.Join("|", g.Select(e => e.Id)) }),
+            elementSorter: x => x.Key,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Key, a.Key);
+
+                // Ordering inside the string isn't specified server-side, split and reorder
+                Assert.Equal(
+                    e.Ids.Split("|").OrderBy(id => id).ToArray(),
+                    a.Ids.Split("|").OrderBy(id => id).ToArray());
+            });
+
+    [Fact] // #40102
+    public virtual Task Join_with_char_separator()
+        => AssertQuery(
+            ss => ss.Set<BasicTypesEntity>()
+                .GroupBy(c => c.Int)
+                .Select(g => new { g.Key, Strings = string.Join('|', g.Select(e => e.String)) }),
+            elementSorter: x => x.Key,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Key, a.Key);
+
+                // Ordering inside the string isn't specified server-side, split and reorder
+                Assert.Equal(
+                    e.Strings.Split("|").OrderBy(id => id).ToArray(),
+                    a.Strings.Split("|").OrderBy(id => id).ToArray());
+            });
+
     [Fact]
     public virtual Task Join_non_aggregate()
     {
@@ -993,6 +1027,19 @@ public abstract class StringTranslationsTestBase<TFixture>(TFixture fixture) : Q
                 // The best we can do for Concat without server-side ordering is sort the characters (concatenating without ordering
                 // and without a delimiter is somewhat dubious anyway).
                 Assert.Equal(e.BasicTypesEntitys.OrderBy(c => c).ToArray(), a.BasicTypesEntitys.OrderBy(c => c).ToArray());
+            });
+
+    [Fact] // #40102
+    public virtual Task Concat_aggregate_over_non_string_column()
+        => AssertQuery(
+            ss => ss.Set<BasicTypesEntity>()
+                .GroupBy(c => c.Int)
+                .Select(g => new { g.Key, Ids = string.Concat(g.Select(e => e.Id)) }),
+            elementSorter: x => x.Key,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Key, a.Key);
+                Assert.Equal(e.Ids.OrderBy(c => c).ToArray(), a.Ids.OrderBy(c => c).ToArray());
             });
 
     [Fact] // #31917

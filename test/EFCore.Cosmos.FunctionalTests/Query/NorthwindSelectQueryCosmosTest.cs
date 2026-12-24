@@ -701,9 +701,9 @@ ORDER BY c["OrderID"]
                     """
 SELECT VALUE
 {
-    "Order" : c["OrderID"],
     "LongOrder" : c["OrderID"],
-    "ShortOrder" : c["OrderID"]
+    "ShortOrder" : c["OrderID"],
+    "Order" : c["OrderID"]
 }
 FROM root c
 WHERE ((c["$type"] = "Order") AND (c["CustomerID"] = "ALFKI"))
@@ -1976,7 +1976,7 @@ WHERE ((c["Discriminator"] = "Order") AND STARTSWITH(c["CustomerID"], "A"))
 
                 AssertSql(
                     """
-SELECT c["OrderID"], c["CustomerID"], (c["CustomerID"] = "ALFKI") AS c, LENGTH(c["CustomerID"]) AS c0
+SELECT c["CustomerID"], (c["CustomerID"] = "ALFKI") AS c, c["OrderID"], LENGTH(c["CustomerID"]) AS c0
 FROM root c
 WHERE (c["$type"] = "Order")
 """);

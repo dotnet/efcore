@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
@@ -56,7 +57,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     // The queries the SQL being translated may end up in, outermost first; see RelationalQueryCompilationContext.TranslationScopes.
     private readonly List<SelectExpression?> _translationScopes;
 
-    // The scope a caller of the internal scoped overloads passes on to the public virtual entry point they dispatch through.
+    // The scope a caller of the scoped overloads passes on to the public virtual entry point they dispatch through.
     private SelectExpression? _pendingTranslationScope;
 
     private bool _throwForNotTranslatedEfProperty;
@@ -133,11 +134,18 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     }
 
     /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
     ///     Translates an expression whose SQL will be placed into <paramref name="scope" />, or into a query the caller doesn't
     ///     know when it is <see langword="null" />, in which case no aggregate over an enclosing grouping is folded into it.
     ///     Dispatches through <see cref="Translate(Expression, bool)" />, so that a provider override of it still runs.
-    /// </summary>
-    internal SqlExpression? Translate(Expression expression, SelectExpression? scope, bool applyDefaultTypeMapping = true)
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public virtual SqlExpression? Translate(Expression expression, SelectExpression? scope, bool applyDefaultTypeMapping = true)
     {
         _pendingTranslationScope = scope;
         try
@@ -160,13 +168,27 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     }
 
     /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
     ///     Records that SQL translated until the matching <see cref="PopTranslationScope" /> is placed into
     ///     <paramref name="scope" />, or into a query the caller doesn't know when it is <see langword="null" />.
-    /// </summary>
-    internal void PushTranslationScope(SelectExpression? scope)
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public virtual void PushTranslationScope(SelectExpression? scope)
         => _translationScopes.Add(scope);
 
-    internal void PopTranslationScope()
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual void PopTranslationScope()
         => _translationScopes.RemoveAt(_translationScopes.Count - 1);
 
     /// <summary>
@@ -222,11 +244,18 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     }
 
     /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
     ///     Translates a projection whose SQL will be placed into <paramref name="scope" />, or into a query the caller doesn't
     ///     know when it is <see langword="null" />. Dispatches through <see cref="TranslateProjection(Expression, bool)" />, so that
     ///     a provider override of it still runs.
-    /// </summary>
-    internal Expression? TranslateProjection(Expression expression, SelectExpression? scope, bool applyDefaultTypeMapping = true)
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public virtual Expression? TranslateProjection(Expression expression, SelectExpression? scope, bool applyDefaultTypeMapping = true)
     {
         _pendingTranslationScope = scope;
         try
@@ -2099,9 +2128,18 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         }
     }
 
-    // Whether the selector of an aggregate over the given query references columns, but none of the query's own, so that SQL would
-    // evaluate the aggregate in an enclosing query rather than over this one's rows.
-    internal static bool ReferencesOnlyOuterColumns(SqlExpression selector, SelectExpression query)
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Whether the selector of an aggregate over the given query references columns, but none of the query's own, so that SQL would
+    ///     evaluate the aggregate in an enclosing query rather than over this one's rows.
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public static bool ReferencesOnlyOuterColumns(SqlExpression selector, SelectExpression query)
     {
         var referencedAliases = ReferencedTableAliasCollector.Collect(selector);
 
@@ -2111,14 +2149,29 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     private static bool ContainsTable(SelectExpression query, string alias)
         => query.Tables.Any(t => t.UnwrapJoin().Alias == alias);
 
-    // Collects the aliases of the tables whose columns an expression references, leaving out tables of subqueries nested inside the
-    // expression. Mirrors how SelectExpressionCorrelationFindingExpressionVisitor and SqlServerAggregateArgumentPostprocessor
-    // decide whether a subquery is correlated.
-    internal sealed class ReferencedTableAliasCollector : ExpressionVisitor
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Collects the aliases of the tables whose columns an expression references, leaving out tables of subqueries nested inside the
+    ///     expression. Mirrors how SelectExpressionCorrelationFindingExpressionVisitor and SqlServerAggregateArgumentPostprocessor
+    ///     decide whether a subquery is correlated.
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public sealed class ReferencedTableAliasCollector : ExpressionVisitor
     {
         private readonly HashSet<string> _nestedAliases = [];
         private readonly HashSet<string> _referencedAliases = [];
 
+        /// <summary>
+        ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+        ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+        ///     any release. You should only use it directly in your code with extreme caution and knowing that
+        ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+        /// </summary>
         public static HashSet<string> Collect(Expression expression)
         {
             var collector = new ReferencedTableAliasCollector();
@@ -2127,6 +2180,12 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             return collector._referencedAliases;
         }
 
+        /// <summary>
+        ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+        ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+        ///     any release. You should only use it directly in your code with extreme caution and knowing that
+        ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+        /// </summary>
         protected override Expression VisitExtension(Expression node)
         {
             switch (node)

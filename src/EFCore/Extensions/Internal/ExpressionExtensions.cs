@@ -18,7 +18,7 @@ public static class ExpressionExtensions
     /// <summary>
     ///     Creates an expression accessing the complex property chain to the given declaring type.
     /// </summary>
-    internal static Expression CreateComplexPropertyChainExpression(
+    private static Expression CreateComplexPropertyChainExpression(
         this Expression target,
         IReadOnlyTypeBase declaringType,
         bool useComplexPropertyChain = false)
@@ -57,9 +57,15 @@ public static class ExpressionExtensions
     }
 
     /// <summary>
-    ///     Creates an expression accessing the given property, optionally including the complex property chain from the entity root.
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    internal static Expression CreateEFPropertyExpression(
+    /// <remarks>
+    ///     Creates an expression accessing the given property, optionally including the complex property chain from the entity root.
+    /// </remarks>
+    public static Expression CreateEFPropertyExpression(
         this Expression target,
         IReadOnlyPropertyBase property,
         bool makeNullable,

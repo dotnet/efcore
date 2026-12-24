@@ -33,7 +33,9 @@ public class SqliteStringAggregateMethodTranslator(ISqlExpressionFactory sqlExpr
     {
         // Docs: https://sqlite.org/lang_aggfunc.html#group_concat
 
+        // The generic overloads of string.Join/Concat also accept elements which aren't strings; those are evaluated on the client.
         if (source.Selector is not SqlExpression sqlExpression
+            || sqlExpression.Type != typeof(string)
             || method.DeclaringType != typeof(string))
         {
             return null;
@@ -45,7 +47,7 @@ public class SqliteStringAggregateMethodTranslator(ISqlExpressionFactory sqlExpr
             case nameof(string.Concat) when arguments is []:
                 separator = sqlExpressionFactory.Constant(string.Empty, typeof(string));
                 break;
-            case nameof(string.Join) when arguments is [var sep]:
+            case nameof(string.Join) when arguments is [var sep] && sep.Type == typeof(string):
                 separator = sep;
                 break;
             default:

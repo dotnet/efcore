@@ -304,6 +304,27 @@ public class DbContextOperationsTest
     }
 
     [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("net12.0", true)]
+    public void CreateMSBuildWorkspaceProperties_includes_TargetFramework_when_specified(
+        string? targetFramework,
+        bool expectTargetFramework)
+    {
+        var properties = DbContextOperations.CreateMSBuildWorkspaceProperties(targetFramework);
+
+        Assert.Equal("build", properties["_EFGenerationStage"]);
+        if (expectTargetFramework)
+        {
+            Assert.Equal(targetFramework, properties["TargetFramework"]);
+        }
+        else
+        {
+            Assert.False(properties.ContainsKey("TargetFramework"));
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Optimize_fully_qualifies_type_names_only_when_requested(bool fullyQualifyTypes)

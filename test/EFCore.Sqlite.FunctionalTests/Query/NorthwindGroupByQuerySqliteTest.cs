@@ -67,13 +67,13 @@ LEFT JOIN (
         AssertSql(
             """
 SELECT "o"."CustomerID" AS "Key", COALESCE((
-    SELECT 2 IN (0) OR (2 = (
-        SELECT COUNT(*)
-        FROM "Orders" AS "o0"
-        WHERE "o"."CustomerID" = "o0"."CustomerID" OR ("o"."CustomerID" IS NULL AND "o0"."CustomerID" IS NULL)) AND (
-        SELECT COUNT(*)
-        FROM "Orders" AS "o0"
-        WHERE "o"."CustomerID" = "o0"."CustomerID" OR ("o"."CustomerID" IS NULL AND "o0"."CustomerID" IS NULL)) IS NOT NULL)
+    SELECT 2 IN (0) OR CASE
+        WHEN 2 = (
+            SELECT COUNT(*)
+            FROM "Orders" AS "o0"
+            WHERE "o"."CustomerID" = "o0"."CustomerID" OR ("o"."CustomerID" IS NULL AND "o0"."CustomerID" IS NULL)) THEN 1
+        ELSE 0
+    END
     FROM "Employees" AS "e"
     GROUP BY "o"."CustomerID"
     LIMIT 1), 0) AS "A"
@@ -255,6 +255,46 @@ GROUP BY "o"."CustomerID"
     public override Task GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(bool async)
         => AssertApplyNotSupported(
             () => base.GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(async));
+
+    public override async Task GroupBy_aggregate_over_collection_navigation_before_aggregate_through_navigation(bool async)
+    {
+        await base.GroupBy_aggregate_over_collection_navigation_before_aggregate_through_navigation(async);
+
+        AssertSql(
+            """
+SELECT "o"."EmployeeID" AS "Key", COUNT(CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM "Order Details" AS "o0"
+        WHERE "o"."OrderID" = "o0"."OrderID" AND "o0"."Quantity" > 50) THEN 1
+END) AS "WithLargeDetails", COUNT(CASE
+    WHEN "c"."City" = 'London' THEN 1
+END) AS "Londons"
+FROM "Orders" AS "o"
+LEFT JOIN "Customers" AS "c" ON "o"."CustomerID" = "c"."CustomerID"
+GROUP BY "o"."EmployeeID"
+""");
+    }
+
+    public override async Task GroupBy_aggregate_over_collection_through_navigation_before_aggregate_through_other_navigation(
+        bool async)
+    {
+        await base.GroupBy_aggregate_over_collection_through_navigation_before_aggregate_through_other_navigation(async);
+
+        AssertSql(
+            """
+SELECT "o"."ProductID" AS "Key", COUNT(CASE
+    WHEN (
+        SELECT COUNT(*)
+        FROM "Order Details" AS "o1"
+        WHERE "o0"."OrderID" = "o1"."OrderID") > 3 THEN 1
+END) AS "LargeOrders", MAX("p"."UnitsInStock") AS "MaxStock"
+FROM "Order Details" AS "o"
+INNER JOIN "Orders" AS "o0" ON "o"."OrderID" = "o0"."OrderID"
+INNER JOIN "Products" AS "p" ON "o"."ProductID" = "p"."ProductID"
+GROUP BY "o"."ProductID"
+""");
+    }
 
     public override Task GroupBy_composite_key_member_in_projected_First_ordered(bool async)
         => AssertApplyNotSupported(() => base.GroupBy_composite_key_member_in_projected_First_ordered(async));
