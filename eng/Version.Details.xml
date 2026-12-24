@@ -68,6 +68,10 @@
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>4e2a090337c5ac974a209e8910a0edcdf63cbfac</Sha>
     </Dependency>
+    <Dependency Name="Microsoft.DotNet.Helix.JobMonitor" Version="12.0.0-beta.26578.109">
+      <Uri>https://github.com/dotnet/dotnet</Uri>
+      <Sha>4e2a090337c5ac974a209e8910a0edcdf63cbfac</Sha>
+    </Dependency>
     <Dependency Name="Microsoft.DotNet.Helix.Sdk" Version="12.0.0-beta.26578.109">
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>4e2a090337c5ac974a209e8910a0edcdf63cbfac</Sha>
