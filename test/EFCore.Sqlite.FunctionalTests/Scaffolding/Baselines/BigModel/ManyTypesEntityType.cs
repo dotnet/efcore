@@ -250,7 +250,7 @@ public partial class ManyTypesEntityType
             providerValueComparer: DefaultValueComparer<string>.Default,
             mappingInfo: new RelationalTypeMappingInfo(
                 size: 1),
-            converter: new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "B" : "A"))), bool (string v, DbContext context) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])), default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("A")))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((string)("B")))), ((object)(((bool)(true))))) }, default(ProviderValueFormat), ((object)(((bool)(false))))))),
+            converter: new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "B" : "A"))), bool (string v, DbContext context) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])), default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueFirstCharacterFormat('B'))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "B" : "A"))), bool (string v, DbContext context) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])))));

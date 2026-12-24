@@ -196,11 +196,30 @@ public class ProviderValueSemanticsTest
         Assert.Null(enumTable.OtherValuesModelValue);
         Assert.Equal((DayOfWeek)42, new EnumToStringConverter<DayOfWeek>().ConvertFromProvider("42", null));
 
-        var boolTable = Assert.IsType<ProviderValueMapFormat>(new BoolToStringConverter("N", "Y").ProviderValueSemantics!.Format);
+        var boolConverter = new BoolToTwoValuesConverter<string>("N", "Y");
+        var boolTable = Assert.IsType<ProviderValueMapFormat>(boolConverter.ProviderValueSemantics!.Format);
         Assert.Null(boolTable.OtherValuesFormat);
         Assert.Equal(false, boolTable.OtherValuesModelValue);
-        Assert.Equal(false, new BoolToStringConverter("N", "Y").ConvertFromProvider("?", null));
+        Assert.Equal(false, boolConverter.ConvertFromProvider("Yes", null));
     }
+
+    [Fact]
+    public void Bool_as_string_is_read_by_the_first_character_of_the_true_value()
+    {
+        var converter = new BoolToStringConverter("Off", "Active");
+
+        var format = Assert.IsType<ProviderValueFirstCharacterFormat>(converter.ProviderValueSemantics!.Format);
+        Assert.Equal('A', format.TrueCharacter);
+        Assert.Equal(true, converter.ConvertFromProvider("act", null));
+        Assert.Equal(false, converter.ConvertFromProvider("Inactive", null));
+    }
+
+    [Theory]
+    [InlineData("%")]
+    [InlineData("_")]
+    [InlineData("")]
+    public void Bool_as_string_has_a_value_map_when_the_true_value_does_not_start_with_a_letter_or_digit(string trueValue)
+        => Assert.IsType<ProviderValueMapFormat>(new BoolToStringConverter("Off", trueValue).ProviderValueSemantics!.Format);
 
     [Theory]
     [MemberData(nameof(Converters))]
@@ -235,6 +254,9 @@ public class ProviderValueSemanticsTest
         Assert.Equal(
             (expected.Format as ProviderValueMapFormat)?.OtherValuesModelValue,
             (actual.Format as ProviderValueMapFormat)?.OtherValuesModelValue);
+        Assert.Equal(
+            (expected.Format as ProviderValueFirstCharacterFormat)?.TrueCharacter,
+            (actual.Format as ProviderValueFirstCharacterFormat)?.TrueCharacter);
     }
 
     [Fact]

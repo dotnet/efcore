@@ -458,9 +458,8 @@ WHERE "c"."DateTimeOffsetAsString" > @value
             """
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
-ORDER BY CASE "c"."BoolAsString"
-    WHEN 'Off' THEN 0
-    WHEN 'Active' THEN 1
+ORDER BY CASE
+    WHEN "c"."BoolAsString" LIKE 'A%' OR "c"."BoolAsString" LIKE 'a%' THEN 1
     ELSE 0
 END, "c"."Id"
 """);
@@ -1526,9 +1525,8 @@ WHERE CASE "c"."NullableBoolAsInt"
     ELSE CASE
         WHEN "c"."NullableBoolAsInt" IS NOT NULL THEN 0
     END
-END = CASE "c"."BoolAsString"
-    WHEN 'Off' THEN 0
-    WHEN 'Active' THEN 1
+END = CASE
+    WHEN "c"."BoolAsString" LIKE 'A%' OR "c"."BoolAsString" LIKE 'a%' THEN 1
     ELSE 0
 END
 """);
@@ -2819,9 +2817,8 @@ GROUP BY "c"."DateTimeOffsetAsString"
             """
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
-ORDER BY CASE "c"."BoolAsNeinJa"
-    WHEN 'Nein' THEN 0
-    WHEN 'ja' THEN 1
+ORDER BY CASE
+    WHEN "c"."BoolAsNeinJa" LIKE 'J%' OR "c"."BoolAsNeinJa" LIKE 'j%' THEN 1
     ELSE 0
 END, "c"."Id"
 """);
@@ -3113,6 +3110,38 @@ ORDER BY CASE "c"."OtherEnumAsString"
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
     ELSE CAST("c"."OtherEnumAsString" AS INTEGER)
+END, "c"."Id"
+""");
+    }
+
+    public override async Task OrderBy_bool_as_string_with_text_that_is_not_one_of_the_two_values()
+    {
+        await base.OrderBy_bool_as_string_with_text_that_is_not_one_of_the_two_values();
+
+        AssertSql(
+            """
+UPDATE "ConvertedValuesEntity" SET "BoolAsString" = 'act' WHERE "Id" = 1
+""",
+            //
+            """
+UPDATE "ConvertedValuesEntity" SET "BoolAsString" = 'None' WHERE "Id" = 2
+""",
+            //
+            """
+UPDATE "ConvertedValuesEntity" SET "BoolAsString" = 'A' WHERE "Id" = 3
+""",
+            //
+            """
+SELECT "c"."Id", "c"."BoolAsString"
+FROM "ConvertedValuesEntity" AS "c"
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE
+    WHEN "c"."BoolAsString" LIKE 'A%' OR "c"."BoolAsString" LIKE 'a%' THEN 1
+    ELSE 0
 END, "c"."Id"
 """);
     }

@@ -20268,6 +20268,19 @@
       ]
     },
     {
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFirstCharacterFormat : Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat",
+      "Methods": [
+        {
+          "Member": "ProviderValueFirstCharacterFormat(char trueCharacter);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual char TrueCharacter { get; }"
+        }
+      ]
+    },
+    {
       "Type": "abstract class Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat",
       "Methods": [
         {

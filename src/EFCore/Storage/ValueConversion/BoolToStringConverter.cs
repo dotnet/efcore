@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion.Internal;
 using static System.Linq.Expressions.Expression;
 
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -38,7 +39,8 @@ public class BoolToStringConverter : BoolToTwoValuesConverter<string>
             Check.NotNull(falseValue),
             Check.NotNull(trueValue),
             FromProvider(trueValue),
-            new ConverterMappingHints(size: Math.Max(falseValue.Length, trueValue.Length)).With(mappingHints))
+            new ConverterMappingHints(size: Math.Max(falseValue.Length, trueValue.Length)).With(mappingHints),
+            ProviderValueSemanticsFactory.ForBoolAsString(falseValue, trueValue))
     {
     }
 

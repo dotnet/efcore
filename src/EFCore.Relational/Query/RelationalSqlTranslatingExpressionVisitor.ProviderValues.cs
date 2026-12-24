@@ -75,6 +75,31 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
                 return _sqlExpressionFactory.Case(providerValue, whenClauses, elseResult);
 
+            // Another character could be a wildcard in the pattern.
+            case ProviderValueFirstCharacterFormat { TrueCharacter: var character } when char.IsLetterOrDigit(character):
+                // Whether the pattern matches text in the other case depends on the database and the collation.
+                var upper = char.ToUpperInvariant(character);
+                var lower = char.ToLowerInvariant(character);
+                var isTrue = StartsWith(upper);
+                if (lower != upper)
+                {
+                    isTrue = _sqlExpressionFactory.OrElse(isTrue, StartsWith(lower));
+                }
+
+                // Every other value is false, but not null, which is no value.
+                return _sqlExpressionFactory.Case(
+                    [
+                        new CaseWhenClause(isTrue, _sqlExpressionFactory.Constant(true, modelClrType, unconvertedTypeMapping)),
+                        new CaseWhenClause(
+                            _sqlExpressionFactory.IsNotNull(providerValue),
+                            _sqlExpressionFactory.Constant(false, modelClrType, unconvertedTypeMapping))
+                    ],
+                    elseResult: null);
+
+                SqlExpression StartsWith(char start)
+                    => _sqlExpressionFactory.Like(
+                        providerValue, _sqlExpressionFactory.Constant(start + "%", providerValue.TypeMapping));
+
             // What a cast makes of text differs from one database to another, so a provider that has checked that its cast
             // reads the invariant format translates it. Until it does, the provider value is compared as it is.
             default:

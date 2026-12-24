@@ -161,4 +161,24 @@ public static class ProviderValueSemanticsFactory
                 [new KeyValuePair<object, object>(falseValue, false), new KeyValuePair<object, object>(trueValue, true)],
                 otherValuesModelValue: false));
     }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static ProviderValueSemantics? ForBoolAsString(string falseValue, string trueValue)
+    {
+        var semantics = ForTwoValues(falseValue, trueValue);
+
+        // The converter reads text by its first character only. A character that a database could give a meaning of its own when
+        // it looks for text starting with it, such as a wildcard, keeps the map of the two values that the converter writes.
+        return semantics is not null
+            && trueValue.Length > 0
+            && char.IsLetterOrDigit(trueValue[0])
+                ? new ProviderValueSemantics(
+                    semantics.PreservesEquality, semantics.PreservesOrder, new ProviderValueFirstCharacterFormat(trueValue[0]))
+                : semantics;
+    }
 }

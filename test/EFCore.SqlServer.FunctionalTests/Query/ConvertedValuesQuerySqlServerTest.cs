@@ -451,9 +451,8 @@ WHERE TRY_CONVERT(datetimeoffset, [c].[DateTimeOffsetAsString]) > @value
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-ORDER BY CASE [c].[BoolAsString]
-    WHEN N'Off' THEN CAST(0 AS bit)
-    WHEN N'Active' THEN CAST(1 AS bit)
+ORDER BY CASE
+    WHEN [c].[BoolAsString] LIKE N'A%' OR [c].[BoolAsString] LIKE N'a%' THEN CAST(1 AS bit)
     ELSE CAST(0 AS bit)
 END, [c].[Id]
 """);
@@ -1536,9 +1535,8 @@ WHERE CASE [c].[NullableBoolAsInt]
     ELSE CASE
         WHEN [c].[NullableBoolAsInt] IS NOT NULL THEN CAST(0 AS bit)
     END
-END = CASE [c].[BoolAsString]
-    WHEN N'Off' THEN CAST(0 AS bit)
-    WHEN N'Active' THEN CAST(1 AS bit)
+END = CASE
+    WHEN [c].[BoolAsString] LIKE N'A%' OR [c].[BoolAsString] LIKE N'a%' THEN CAST(1 AS bit)
     ELSE CAST(0 AS bit)
 END
 """);
@@ -3006,9 +3004,8 @@ GROUP BY [c0].[Key]
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-ORDER BY CASE [c].[BoolAsNeinJa]
-    WHEN N'Nein' THEN CAST(0 AS bit)
-    WHEN N'ja' THEN CAST(1 AS bit)
+ORDER BY CASE
+    WHEN [c].[BoolAsNeinJa] LIKE N'J%' OR [c].[BoolAsNeinJa] LIKE N'j%' THEN CAST(1 AS bit)
     ELSE CAST(0 AS bit)
 END, [c].[Id]
 """);
@@ -3303,6 +3300,38 @@ ORDER BY CASE [c].[OtherEnumAsString]
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
     ELSE TRY_CONVERT(int, [c].[OtherEnumAsString])
+END, [c].[Id]
+""");
+    }
+
+    public override async Task OrderBy_bool_as_string_with_text_that_is_not_one_of_the_two_values()
+    {
+        await base.OrderBy_bool_as_string_with_text_that_is_not_one_of_the_two_values();
+
+        AssertSql(
+            """
+UPDATE [ConvertedValuesEntity] SET [BoolAsString] = 'act' WHERE [Id] = 1
+""",
+            //
+            """
+UPDATE [ConvertedValuesEntity] SET [BoolAsString] = 'None' WHERE [Id] = 2
+""",
+            //
+            """
+UPDATE [ConvertedValuesEntity] SET [BoolAsString] = 'A' WHERE [Id] = 3
+""",
+            //
+            """
+SELECT [c].[Id], [c].[BoolAsString]
+FROM [ConvertedValuesEntity] AS [c]
+""",
+            //
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE
+    WHEN [c].[BoolAsString] LIKE N'A%' OR [c].[BoolAsString] LIKE N'a%' THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
 END, [c].[Id]
 """);
     }

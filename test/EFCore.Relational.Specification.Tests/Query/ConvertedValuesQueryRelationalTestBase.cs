@@ -1930,6 +1930,33 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             });
     }
 
+    [Fact]
+    public virtual async Task OrderBy_bool_as_string_with_text_that_is_not_one_of_the_two_values()
+    {
+        await ExecuteInTransactionAsync(
+            async context =>
+            {
+                // The converter reads any text that starts like the value for true as true, whatever its case.
+                var helper = context.GetService<ISqlGenerationHelper>();
+                var entityType = context.Model.FindEntityType(typeof(ConvertedValuesEntity))!;
+                foreach (var (id, text) in new[] { (1, "act"), (2, "None"), (3, "A") })
+                {
+                    await context.Database.ExecuteSqlRawAsync(
+                        "UPDATE " + helper.DelimitIdentifier(entityType.GetTableName()!, entityType.GetSchema())
+                        + " SET " + helper.DelimitIdentifier(nameof(ConvertedValuesEntity.BoolAsString)) + " = '" + text + "'"
+                        + " WHERE " + helper.DelimitIdentifier(nameof(ConvertedValuesEntity.Id)) + " = " + id);
+                }
+
+                var read = await context.Set<ConvertedValuesEntity>().Select(e => new { e.Id, e.BoolAsString }).ToListAsync();
+                Assert.Equal([true, false, true], read.OrderBy(e => e.Id).Take(3).Select(e => e.BoolAsString));
+
+                var ids = await context.Set<ConvertedValuesEntity>().OrderBy(e => e.BoolAsString).ThenBy(e => e.Id)
+                    .Select(e => e.Id).ToListAsync();
+
+                Assert.Equal(read.OrderBy(e => e.BoolAsString).ThenBy(e => e.Id).Select(e => e.Id), ids);
+            });
+    }
+
     // The text that is no name is no value, and sorts first.
     protected virtual int[] IdsOrderedByEnumAsStringWithTextThatIsNotAName
         => [6, 4, 1, 2, 5, 3];

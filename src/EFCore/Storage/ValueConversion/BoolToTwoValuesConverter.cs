@@ -45,6 +45,16 @@ public class BoolToTwoValuesConverter<TProvider> : ValueConverter<bool, TProvide
     {
     }
 
+    private protected BoolToTwoValuesConverter(
+        TProvider falseValue,
+        TProvider trueValue,
+        Expression<Func<TProvider, bool>> fromProvider,
+        ConverterMappingHints? mappingHints,
+        ProviderValueSemantics? providerValueSemantics)
+        : base(ToProvider(falseValue, trueValue), fromProvider, mappingHints, providerValueSemantics)
+    {
+    }
+
     private static Expression<Func<bool, TProvider>> ToProvider(TProvider falseValue, TProvider trueValue)
     {
         var param = Expression.Parameter(typeof(bool), "v");
