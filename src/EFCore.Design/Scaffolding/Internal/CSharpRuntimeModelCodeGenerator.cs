@@ -1622,6 +1622,22 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 out var getClrValueExpression,
                 out var hasSentinelValueExpression);
 
+            SentinelConstantReplacingExpressionVisitor? sentinelReplacer = null;
+            if (property is IProperty concreteProperty
+                && concreteProperty.Sentinel != null
+                && concreteProperty.FindTypeMapping()?.Converter != null)
+            {
+                var sentinelReplacement = Expression.Convert(
+                    Expression.Property(
+                        Expression.Constant(concreteProperty),
+                        typeof(IReadOnlyPropertyBase).GetProperty(nameof(IReadOnlyPropertyBase.Sentinel))!),
+                    concreteProperty.ClrType);
+                sentinelReplacer = new SentinelConstantReplacingExpressionVisitor(
+                    concreteProperty.Sentinel, concreteProperty.ClrType, sentinelReplacement);
+                hasSentinelValueUsingContainingEntityExpression = sentinelReplacer.Visit(hasSentinelValueUsingContainingEntityExpression);
+                hasSentinelValueExpression = sentinelReplacer.Visit(hasSentinelValueExpression);
+            }
+
             mainBuilder
                 .Append(variableName).AppendLine(".SetGetter(")
                 .IncrementIndent();
@@ -1751,6 +1767,27 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 out var preStoreGeneratedCurrentValueGetter,
                 out var originalValueGetter,
                 out var relationshipSnapshotGetter);
+
+            if (property is IProperty prop
+                && prop.Sentinel != null
+                && prop.FindTypeMapping()?.Converter != null)
+            {
+                var sentinelReplacement = Expression.Convert(
+                    Expression.Property(
+                        Expression.Constant(prop),
+                        typeof(IReadOnlyPropertyBase).GetProperty(nameof(IReadOnlyPropertyBase.Sentinel))!),
+                    prop.ClrType);
+                var sentinelReplacer = new SentinelConstantReplacingExpressionVisitor(
+                    prop.Sentinel, prop.ClrType, sentinelReplacement);
+                currentValueGetter = sentinelReplacer.Visit(currentValueGetter);
+                preStoreGeneratedCurrentValueGetter = sentinelReplacer.Visit(preStoreGeneratedCurrentValueGetter);
+                if (originalValueGetter is not null)
+                {
+                    originalValueGetter = sentinelReplacer.Visit(originalValueGetter);
+                }
+
+                relationshipSnapshotGetter = sentinelReplacer.Visit(relationshipSnapshotGetter);
+            }
 
             mainBuilder
                 .Append(variableName).AppendLine(".SetAccessors(")
@@ -3339,4 +3376,16 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
     private static void AddNamespace(Type type, ISet<string> namespaces)
         => CSharpRuntimeAnnotationCodeGenerator.AddNamespace(type, namespaces);
+
+    private sealed class SentinelConstantReplacingExpressionVisitor(
+        object sentinel,
+        Type sentinelType,
+        Expression replacement)
+        : ExpressionVisitor
+    {
+        protected override Expression VisitConstant(ConstantExpression node)
+            => node.Type == sentinelType && Equals(node.Value, sentinel)
+                ? replacement
+                : base.VisitConstant(node);
+    }
 }

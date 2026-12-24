@@ -986,7 +986,7 @@ public static class RelationalPropertyExtensions
 
         if (annotation != null)
         {
-            defaultValue = annotation.Value;
+            defaultValue = ConvertCompiledDefaultValueIfNeeded(property, annotation.Value);
             return defaultValue != null;
         }
 
@@ -1021,7 +1021,7 @@ public static class RelationalPropertyExtensions
         var annotation = property.FindAnnotation(RelationalAnnotationNames.DefaultValue);
         if (annotation != null)
         {
-            defaultValue = annotation.Value;
+            defaultValue = ConvertCompiledDefaultValueIfNeeded(property, annotation.Value);
             return defaultValue != null;
         }
 
@@ -1034,6 +1034,15 @@ public static class RelationalPropertyExtensions
         defaultValue = property.ClrType.GetDefaultValue();
         return false;
     }
+
+    private static object? ConvertCompiledDefaultValueIfNeeded(IReadOnlyProperty property, object? defaultValue)
+        => defaultValue != null
+            && defaultValue != DBNull.Value
+            && property is RuntimeProperty
+            && !property.ClrType.UnwrapNullableType().IsInstanceOfType(defaultValue)
+            && (property.GetValueConverter() ?? property.FindTypeMapping()?.Converter) is { } converter
+                ? converter.ConvertFromProvider(defaultValue, null)
+                : defaultValue;
 
     /// <summary>
     ///     Sets the object that is used as the default value for the column this property is mapped to.
