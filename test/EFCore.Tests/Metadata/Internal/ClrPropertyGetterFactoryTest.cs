@@ -279,6 +279,90 @@ public class ClrPropertyGetterFactoryTest
         }
     }
 
+    [Fact]
+    public void Delegate_getter_works_for_deeply_nested_complex_collections_with_detailed_errors()
+    {
+        var modelBuilder = CreateModelBuilder();
+        modelBuilder.Entity<DeepRoot>().ComplexCollection(
+            e => e.Items, b1 => b1.ComplexCollection(
+                e => e.Items, b2 => b2.ComplexCollection(
+                    e => e.Items, b3 => b3.ComplexCollection(
+                        e => e.Items, b4 => b4.ComplexCollection(
+                            e => e.Items, b5 => b5.ComplexCollection(
+                                e => e.Items, b6 => b6.Property(e => e.Name)))))));
+
+        var model = modelBuilder.FinalizeModel();
+        model.SetRuntimeAnnotation(CoreAnnotationNames.DetailedErrorsEnabled, true);
+
+        var property = model.FindEntityType(typeof(DeepRoot))!
+            .FindComplexProperty(nameof(DeepRoot.Items))!.ComplexType
+            .FindComplexProperty(nameof(DeepLevel1.Items))!.ComplexType
+            .FindComplexProperty(nameof(DeepLevel2.Items))!.ComplexType
+            .FindComplexProperty(nameof(DeepLevel3.Items))!.ComplexType
+            .FindComplexProperty(nameof(DeepLevel4.Items))!.ComplexType
+            .FindComplexProperty(nameof(DeepLevel5.Items))!.ComplexType
+            .FindProperty(nameof(DeepLevel6.Name))!;
+
+        var getter = ClrPropertyGetterFactory.Instance.Create(property);
+        var root = new DeepRoot
+        {
+            Items =
+            [
+                new DeepLevel1
+                {
+                    Items =
+                    [
+                        new DeepLevel2
+                        {
+                            Items =
+                            [
+                                new DeepLevel3
+                                {
+                                    Items =
+                                    [
+                                        new DeepLevel4
+                                        {
+                                            Items =
+                                            [
+                                                new DeepLevel5
+                                                {
+                                                    Items = [new DeepLevel6 { Name = "ok" }]
+                                                }
+                                            ]
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        };
+
+        Assert.Equal("ok", getter.GetClrValueUsingContainingEntity(root, [0, 0, 0, 0, 0, 0]));
+        Assert.False(getter.HasSentinelValueUsingContainingEntity(root, [0, 0, 0, 0, 0, 0]));
+
+        var complexProperty = ((IComplexType)property.DeclaringType).ComplexProperty;
+        Assert.Equal(
+            CoreStrings.ComplexCollectionOrdinalOutOfRange(
+                1, complexProperty.DeclaringType.ShortNameChain(), complexProperty.Name, 1),
+            Assert.Throws<InvalidOperationException>(
+                () => getter.GetClrValueUsingContainingEntity(root, [0, 0, 0, 0, 0, 1])).Message);
+    }
+
+    private class DeepRoot
+    {
+        public int Id { get; set; }
+        public List<DeepLevel1> Items { get; set; } = [];
+    }
+
+    private class DeepLevel1 { public List<DeepLevel2> Items { get; set; } = []; }
+    private class DeepLevel2 { public List<DeepLevel3> Items { get; set; } = []; }
+    private class DeepLevel3 { public List<DeepLevel4> Items { get; set; } = []; }
+    private class DeepLevel4 { public List<DeepLevel5> Items { get; set; } = []; }
+    private class DeepLevel5 { public List<DeepLevel6> Items { get; set; } = []; }
+    private class DeepLevel6 { public string Name { get; set; } = ""; }
+
     private class Blog
     {
         public int Id { get; set; }
