@@ -114,6 +114,7 @@ public class ProviderValueSemanticsTest
         },
         { new TimeOnlyToTicksConverter(), new[] { TimeOnly.MinValue, new TimeOnly(9, 0), new TimeOnly(10, 0, 0, 5), TimeOnly.MaxValue } },
         { new TimeSpanToTicksConverter(), TimeSpans },
+        { new TimeSpanToTicksConverter().ComposeWith(new NumberToBytesConverter<long>()), TimeSpans },
         { new GuidToStringConverter(), Guids },
         { new GuidToBytesConverter(), Guids },
         { new CharToStringConverter(), new[] { 'A', 'Z', 'a', 'z', '0', 'é', '￿' } },
