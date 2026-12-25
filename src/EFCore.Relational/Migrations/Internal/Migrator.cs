@@ -143,6 +143,11 @@ public class Migrator : IMigrator
                         successful: s.Migrator.VerifyMigrationSucceeded(s.TargetMigration, s.State),
                         result: true));
             }
+            catch
+            {
+                ReleaseDatabaseLockAfterFailure(state);
+                throw;
+            }
             finally
             {
                 state.DatabaseLock?.Dispose();
@@ -251,6 +256,11 @@ public class Migrator : IMigrator
             state.SeedingCompleted |= seeded;
             return state.AnyOperationPerformed;
         }
+        catch
+        {
+            ReleaseDatabaseLockAfterFailure(state);
+            throw;
+        }
         finally
         {
             state.DatabaseLock?.Dispose();
@@ -323,6 +333,11 @@ public class Migrator : IMigrator
                             result: true),
                         cancellationToken)
                     .ConfigureAwait(false);
+            }
+            catch
+            {
+                await ReleaseDatabaseLockAfterFailureAsync(state).ConfigureAwait(false);
+                throw;
             }
             finally
             {
@@ -446,6 +461,11 @@ public class Migrator : IMigrator
             state.SeedingCompleted |= seeded;
             return state.AnyOperationPerformed;
         }
+        catch
+        {
+            ReleaseDatabaseLockAfterFailure(state);
+            throw;
+        }
         finally
         {
             state.DatabaseLock?.Dispose();
@@ -459,6 +479,39 @@ public class Migrator : IMigrator
 
             await _connection.CloseAsync().ConfigureAwait(false);
         }
+    }
+
+    private static void ReleaseDatabaseLockAfterFailure(MigrationExecutionState state)
+    {
+        // The lock may not be releasable when the migration failed because the connection was lost,
+        // don't let that hide the original exception
+        try
+        {
+            state.DatabaseLock?.Dispose();
+        }
+        catch
+        {
+        }
+
+        state.DatabaseLock = null;
+    }
+
+    private static async Task ReleaseDatabaseLockAfterFailureAsync(MigrationExecutionState state)
+    {
+        // The lock may not be releasable when the migration failed because the connection was lost,
+        // don't let that hide the original exception
+        try
+        {
+            if (state.DatabaseLock != null)
+            {
+                await state.DatabaseLock.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+        }
+
+        state.DatabaseLock = null;
     }
 
     private bool ExecuteWithSeparateLock(

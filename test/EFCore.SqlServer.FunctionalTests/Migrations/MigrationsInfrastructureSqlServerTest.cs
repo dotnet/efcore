@@ -934,8 +934,9 @@ BEGIN
     THROW 65536, 'Test', 0;
 END
 
-DECLARE @result int;
-EXEC @result = sp_releaseapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session';
+DECLARE @result int = 0;
+IF APPLOCK_MODE('public', '__EFMigrationsLock', 'Session') <> 'NoLock'
+    EXEC @result = sp_releaseapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session';
 SELECT @result
 
 DECLARE @result int;
@@ -969,8 +970,9 @@ VALUES (N'00000000000001_Migration1', N'7.0.0-test');
 INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
 VALUES (N'00000000000002_Migration2', N'7.0.0-test');
 
-DECLARE @result int;
-EXEC @result = sp_releaseapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session';
+DECLARE @result int = 0;
+IF APPLOCK_MODE('public', '__EFMigrationsLock', 'Session') <> 'NoLock'
+    EXEC @result = sp_releaseapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session';
 SELECT @result
 """,
                 Fixture.TestSqlLoggerFactory.Sql.Replace(ProductInfo.GetVersion(), "7.0.0-test"),
@@ -1045,8 +1047,9 @@ BEGIN
     THROW 65536, 'Test', 0;
 END
 
-DECLARE @result int;
-EXEC @result = sp_releaseapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session';
+DECLARE @result int = 0;
+IF APPLOCK_MODE('public', '__EFMigrationsLock', 'Session') <> 'NoLock'
+    EXEC @result = sp_releaseapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session';
 SELECT @result
 
 DECLARE @result int;
@@ -1080,8 +1083,9 @@ VALUES (N'00000000000001_Migration1', N'7.0.0-test');
 INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
 VALUES (N'00000000000002_Migration2', N'7.0.0-test');
 
-DECLARE @result int;
-EXEC @result = sp_releaseapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session';
+DECLARE @result int = 0;
+IF APPLOCK_MODE('public', '__EFMigrationsLock', 'Session') <> 'NoLock'
+    EXEC @result = sp_releaseapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session';
 SELECT @result
 """,
                 Fixture.TestSqlLoggerFactory.Sql.Replace(ProductInfo.GetVersion(), "7.0.0-test"),
@@ -3048,6 +3052,204 @@ namespace Microsoft.EntityFrameworkCore.Migrations
                 {
                     Failures++;
                     throw new SimulatedTransientException();
+                }
+            }
+        }
+    }
+}
+
+namespace Microsoft.EntityFrameworkCore.Migrations
+{
+    public class MigrationsLockSqlServerTest
+    {
+        [ConditionalTheory(typeof(SqlServerTestEnvironment), nameof(SqlServerTestEnvironment.IsNotAzureSql)),
+         InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+        public async Task Losing_the_session_surfaces_the_original_exception_instead_of_failing_to_release_the_lock(
+            bool async,
+            bool duringMigration)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsLockSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var interceptor = new KillSessionInterceptor(duringMigration);
+            await using var context = new SessionLossContext(
+                new DbContextOptionsBuilder()
+                    .UseSqlServer(store.ConnectionString, b => b.CommandTimeout(20))
+                    .AddInterceptors(interceptor)
+                    .Options);
+            await using var verificationContext = new SessionLossContext(
+                new DbContextOptionsBuilder()
+                    .UseSqlServer(store.ConnectionString, b => b.CommandTimeout(20))
+                    .Options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+
+            try
+            {
+                var exception = async
+                    ? await Assert.ThrowsAsync<SqlException>(() => context.Database.MigrateAsync())
+                    : Assert.Throws<SqlException>(() => context.Database.Migrate());
+
+                Assert.True(interceptor.Killed);
+                Assert.NotEqual(1223, exception.Number);
+                Assert.DoesNotContain("__EFMigrationsLock", exception.Message);
+
+                await verificationContext.Database.MigrateAsync();
+                Assert.Equal(
+                    ["20260301000001_First", "20260301000002_Second"],
+                    await verificationContext.Database.GetAppliedMigrationsAsync());
+            }
+            finally
+            {
+                await verificationContext.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [ConditionalTheory(typeof(SqlServerTestEnvironment), nameof(SqlServerTestEnvironment.IsNotAzureSql)),
+         InlineData(false), InlineData(true)]
+        public async Task Failure_to_release_the_lock_does_not_hide_the_migration_failure(bool async)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsLockSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var interceptor = new FailLockReleaseInterceptor();
+            await using var context = new FailingMigrationContext(
+                new DbContextOptionsBuilder()
+                    .UseSqlServer(store.ConnectionString, b => b.CommandTimeout(20))
+                    .AddInterceptors(interceptor)
+                    .Options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+
+            try
+            {
+                var exception = async
+                    ? await Assert.ThrowsAsync<SqlException>(() => context.Database.MigrateAsync())
+                    : Assert.Throws<SqlException>(() => context.Database.Migrate());
+
+                Assert.Equal(50000, exception.Number);
+                Assert.True(interceptor.Failures > 0);
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+
+        public class SessionLossContext(DbContextOptions options) : DbContext(options);
+
+        public class FailingMigrationContext(DbContextOptions options) : DbContext(options);
+
+        [DbContext(typeof(FailingMigrationContext)), Migration("20260301000001_Failing")]
+        public class Failing : Migration
+        {
+            protected override void Up(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("THROW 50000, 'Migration failed', 0;");
+        }
+
+        [DbContext(typeof(SessionLossContext)), Migration("20260301000001_First")]
+        public class First : Migration
+        {
+            protected override void Up(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("CREATE TABLE [First] ([Id] int NOT NULL);");
+        }
+
+        [DbContext(typeof(SessionLossContext)), Migration("20260301000002_Second")]
+        public class Second : Migration
+        {
+            protected override void Up(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("CREATE TABLE [Second] ([Id] int NOT NULL);");
+        }
+
+        private sealed class FailLockReleaseInterceptor : DbCommandInterceptor
+        {
+            public int Failures { get; private set; }
+
+            public override InterceptionResult<object> ScalarExecuting(
+                DbCommand command,
+                CommandEventData eventData,
+                InterceptionResult<object> result)
+            {
+                FailLockRelease(command);
+                return result;
+            }
+
+            public override ValueTask<InterceptionResult<object>> ScalarExecutingAsync(
+                DbCommand command,
+                CommandEventData eventData,
+                InterceptionResult<object> result,
+                CancellationToken cancellationToken = default)
+            {
+                FailLockRelease(command);
+                return new ValueTask<InterceptionResult<object>>(result);
+            }
+
+            private void FailLockRelease(DbCommand command)
+            {
+                if (command.CommandText.Contains("sp_releaseapplock"))
+                {
+                    Failures++;
+                    throw new InvalidOperationException("Lock release failed");
+                }
+            }
+        }
+
+        private sealed class KillSessionInterceptor(bool duringMigration) : IDbCommandInterceptor, IDbTransactionInterceptor
+        {
+            public bool Killed { get; private set; }
+
+            public InterceptionResult<int> NonQueryExecuting(
+                DbCommand command,
+                CommandEventData eventData,
+                InterceptionResult<int> result)
+            {
+                if (duringMigration && command.CommandText.Contains("CREATE TABLE [Second]"))
+                {
+                    KillOnce((SqlConnection)command.Connection!);
+                }
+
+                return result;
+            }
+
+            public ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+                DbCommand command,
+                CommandEventData eventData,
+                InterceptionResult<int> result,
+                CancellationToken cancellationToken = default)
+                => new(NonQueryExecuting(command, eventData, result));
+
+            public void TransactionCommitted(DbTransaction transaction, TransactionEndEventData eventData)
+            {
+                if (!duringMigration)
+                {
+                    KillOnce((SqlConnection)eventData.Context!.Database.GetDbConnection());
+                }
+            }
+
+            public Task TransactionCommittedAsync(
+                DbTransaction transaction,
+                TransactionEndEventData eventData,
+                CancellationToken cancellationToken = default)
+            {
+                TransactionCommitted(transaction, eventData);
+                return Task.CompletedTask;
+            }
+
+            private void KillOnce(SqlConnection connection)
+            {
+                if (Killed)
+                {
+                    return;
+                }
+
+                Killed = true;
+                using var master = new SqlConnection(SqlServerTestStore.CreateConnectionString("master"));
+                master.Open();
+                using var command = master.CreateCommand();
+                command.CommandText = $"KILL {connection.ServerProcessId};";
+                command.ExecuteNonQuery();
+
+                // KILL returns before the session is gone, wait for it so that the next command fails right away
+                command.CommandText = $"SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE session_id = {connection.ServerProcessId};";
+                var stopwatch = Stopwatch.StartNew();
+                while ((int)command.ExecuteScalar()! != 0
+                       && stopwatch.Elapsed < TimeSpan.FromSeconds(10))
+                {
+                    Thread.Sleep(50);
                 }
             }
         }
