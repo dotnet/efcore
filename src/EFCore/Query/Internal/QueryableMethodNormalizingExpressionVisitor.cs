@@ -242,11 +242,25 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
 
         if (visitedExpression == null)
         {
-            if (method.IsGenericMethod
-                && method.GetGenericMethodDefinition() == QueryableMethods.Select)
+            if (method.IsGenericMethod)
             {
-                var selector = node.Arguments[1].UnwrapLambdaFromQuote();
-                VerifyReturnType(selector.Body, selector.Parameters[0]);
+                var genericMethod = method.GetGenericMethodDefinition();
+                var selectorIndex = genericMethod == QueryableMethods.Select
+                    ? 1
+                    : genericMethod == QueryableMethods.SelectManyWithCollectionSelector
+                        || genericMethod == QueryableMethods.GroupByWithKeyResultSelector
+                        ? 2
+                        : genericMethod == QueryableMethods.GroupByWithKeyElementResultSelector
+                            ? 3
+                            : genericMethod == QueryableMethods.Join
+                                || genericMethod == QueryableMethods.GroupJoin
+                                ? 4
+                                : -1;
+                if (selectorIndex >= 0)
+                {
+                    var selector = node.Arguments[selectorIndex].UnwrapLambdaFromQuote();
+                    VerifyReturnType(selector.Body, selector.Parameters);
+                }
             }
 
             visitedExpression = base.VisitMethodCall(node);
@@ -279,25 +293,25 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
         }
     }
 
-    private static void VerifyReturnType(Expression expression, ParameterExpression lambdaParameter)
+    private static void VerifyReturnType(Expression expression, IReadOnlyList<ParameterExpression> lambdaParameters)
     {
         switch (expression)
         {
             case NewExpression newExpression:
                 foreach (var argument in newExpression.Arguments)
                 {
-                    VerifyReturnType(argument, lambdaParameter);
+                    VerifyReturnType(argument, lambdaParameters);
                 }
 
                 break;
 
             case MemberInitExpression memberInitExpression:
-                VerifyReturnType(memberInitExpression.NewExpression, lambdaParameter);
+                VerifyReturnType(memberInitExpression.NewExpression, lambdaParameters);
                 foreach (var memberBinding in memberInitExpression.Bindings)
                 {
                     if (memberBinding is MemberAssignment memberAssignment)
                     {
-                        VerifyReturnType(memberAssignment.Expression, lambdaParameter);
+                        VerifyReturnType(memberAssignment.Expression, lambdaParameters);
                     }
                 }
 
@@ -309,7 +323,7 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
                 {
                     throw new InvalidOperationException(
                         CoreStrings.QueryInvalidMaterializationType(
-                            new ExpressionPrinter().PrintExpression(Expression.Lambda(expression, lambdaParameter)),
+                            new ExpressionPrinter().PrintExpression(Expression.Lambda(expression, lambdaParameters)),
                             expression.Type.ShortDisplayName()));
                 }
 

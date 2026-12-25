@@ -3709,6 +3709,47 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
 
         #endregion
 
+        [Fact]
+        public virtual async Task Projecting_AsQueryable_from_Join_throws_invalid_materialization_type()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context40175>(
+                seed: c =>
+                {
+                    c.AddRange(new Context40175.Customer { Id = 1 }, new Context40175.Order { Id = 1, CustomerId = 1 });
+                    return c.SaveChangesAsync();
+                });
+
+            await using var context = contextFactory.CreateDbContext();
+            var list = new List<int> { 2, 1 };
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => context.Customers
+                    .Join(
+                        context.Orders, c => c.Id, o => o.CustomerId,
+                        (c, o) => new { o.Id, Values = list.AsQueryable() })
+                    .ToListAsync());
+
+            Assert.Contains(
+                CoreStrings.QueryInvalidMaterializationType("", typeof(IQueryable<int>).ShortDisplayName())[64..],
+                exception.Message);
+        }
+
+        private class Context40175(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Customer> Customers => Set<Customer>();
+            public DbSet<Order> Orders => Set<Order>();
+
+            public class Customer
+            {
+                public int Id { get; set; }
+            }
+
+            public class Order
+            {
+                public int Id { get; set; }
+                public int CustomerId { get; set; }
+            }
+        }
     }
 }
 
