@@ -463,41 +463,33 @@ internal class SqliteDataRecord(
     public void Dispose()
         => DisposeWithBusyHandling(timeout: -1, totalElapsedTime: default);
 
-    internal void DisposeWithBusyHandling(int timeout, TimeSpan totalElapsedTime)
+    internal void DisposeWithBusyHandling(int timeout, TimeSpan totalElapsedTime, CancellationToken cancellationToken = default)
     {
         int rc;
 
-        var timer = SharedStopwatch.StartNew();
-
-        // A write that has not been stepped to the end commits when it is reset. If that commit is busy,
-        // sqlite3_reset reports it only once: resetting again returns SQLITE_OK while the write has been
-        // rolled back. So retry by stepping, which retries the commit, and reset only once at the end.
-        if (timeout != -1
-            && !_alreadyThrown
-            && sqlite3_stmt_readonly(Handle) == 0
-            && sqlite3_stmt_busy(Handle) != 0)
+        try
         {
-            // The statement is already mid-write and so already holds the write lock, which means this commit can't
-            // fail with SQLITE_BUSY_SNAPSHOT. Hence the overload that doesn't check for it.
-            while ((rc = sqlite3_step(Handle)) == SQLITE_ROW
-                || IsBusy(rc))
+            // A write that has not been stepped to the end commits when it is reset. If that commit is busy,
+            // sqlite3_reset reports it only once: resetting again returns SQLITE_OK while the write has been
+            // rolled back. So retry by stepping, which retries the commit, and reset only once at the end.
+            if (timeout != -1
+                && !_alreadyThrown
+                && sqlite3_stmt_readonly(Handle) == 0
+                && sqlite3_stmt_busy(Handle) != 0)
             {
-                if (rc == SQLITE_ROW)
+                // The statement is already mid-write and so already holds the write lock, which means this commit can't
+                // fail with SQLITE_BUSY_SNAPSHOT. Hence the overload that doesn't check for it.
+                var retry = new BusyRetry(timeout, totalElapsedTime, cancellationToken);
+                while ((rc = sqlite3_step(Handle)) == SQLITE_ROW
+                    || retry.ShouldRetry(rc))
                 {
-                    continue;
                 }
-
-                if (timeout != 0
-                    && (totalElapsedTime + timer.Elapsed).TotalMilliseconds >= timeout * 1000L)
-                {
-                    break;
-                }
-
-                Thread.Sleep(150);
             }
         }
-
-        rc = sqlite3_reset(Handle);
+        finally
+        {
+            rc = sqlite3_reset(Handle);
+        }
 
         if (!_alreadyThrown)
         {
