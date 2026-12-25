@@ -190,7 +190,7 @@ public class RelationalSqlGenerationHelper : ISqlGenerationHelper
     /// <param name="identifier">The identifier to be escaped.</param>
     /// <returns>The generated string.</returns>
     public virtual string EscapeJsonPathElement(string identifier)
-        => JsonEncodedText.Encode(identifier).Value;
+        => JsonEncodedText.Encode(identifier, Dependencies.CoreOptions.JsonWriterOptions.Encoder).Value;
 
     /// <summary>
     ///     Writes the delimited SQL representation of an element in a JSON path.
@@ -198,16 +198,54 @@ public class RelationalSqlGenerationHelper : ISqlGenerationHelper
     /// <param name="pathElement">The JSON path element to delimit.</param>
     /// <returns>The generated string.</returns>
     public virtual string DelimitJsonPathElement(string pathElement)
+        => RequiresJsonPathDelimiting(pathElement)
+            ? $"\"{EscapeJsonPathElement(pathElement)}\""
+            : pathElement;
+
+    /// <inheritdoc />
+    public virtual void DelimitJsonPathElement(StringBuilder builder, string pathElement)
+        => builder.Append(DelimitJsonPathElement(pathElement));
+
+    private bool RequiresJsonPathDelimiting(string pathElement)
     {
-        for (var i = 0; i < pathElement.Length; i++)
+        var encoder = Dependencies.CoreOptions.JsonWriterOptions.Encoder;
+        foreach (var character in pathElement)
         {
-            if (!char.IsAsciiLetterOrDigit(pathElement[i]))
+            if (!char.IsAsciiLetterOrDigit(character) || encoder?.WillEncode(character) == true)
             {
-                return $"\"{EscapeJsonPathElement(pathElement)}\"";
+                return true;
             }
         }
 
-        return pathElement;
+        return false;
+    }
+
+    /// <inheritdoc />
+    public virtual string GenerateJsonPath(StructuredJsonPath path)
+    {
+        var builder = new StringBuilder();
+        GenerateJsonPath(builder, path);
+        return builder.ToString();
+    }
+
+    /// <inheritdoc />
+    public virtual void GenerateJsonPath(StringBuilder builder, StructuredJsonPath path)
+    {
+        builder.Append('\'');
+        path.AppendTo(
+            builder,
+            wildcardForNullIndex: null,
+            appendPropertyName: (builder, name) =>
+            {
+                var startIndex = builder.Length;
+                DelimitJsonPathElement(builder, name);
+                var length = builder.Length - startIndex;
+                if (length > 0)
+                {
+                    builder.Replace("'", "''", startIndex, length);
+                }
+            });
+        builder.Append('\'');
     }
 
     /// <summary>

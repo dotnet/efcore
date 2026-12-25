@@ -12,7 +12,8 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
 ///     any release. You should only use it directly in your code with extreme caution and knowing that
 ///     doing so can result in application failures when updating to a new Entity Framework Core release.
 /// </summary>
-public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IModel model) : ExpressionVisitor
+public class CosmosQuerySqlGenerator(
+    ITypeMappingSource typeMappingSource, IModel model, ICoreSingletonOptions coreOptions) : ExpressionVisitor
 {
     private readonly IndentedStringBuilder _sqlBuilder = new();
     private IReadOnlyDictionary<string, object?> _parameterValues = null!;
@@ -485,7 +486,7 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
                     _sqlParameters.Add(
                         value is not null && typeMappingSource.FindMapping(value.GetType(), model) is CosmosTypeMapping typeMapping
                             ? typeMapping.CreateParameter(parameterName, value, _context)
-                            : new SqlValueParameter(parameterName, value));
+                            : new SqlValueParameter(parameterName, value, coreOptions.JsonWriterOptions));
                     substitutions[i] = parameterName;
                 }
 
@@ -737,7 +738,8 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
         }
         else
         {
-            _sqlBuilder.Append(((CosmosTypeMapping)sqlConstantExpression.TypeMapping).GenerateSqlLiteral(sqlConstantExpression.Value, _context));
+            _sqlBuilder.Append(
+                ((CosmosTypeMapping)sqlConstantExpression.TypeMapping).GenerateSqlLiteral(sqlConstantExpression.Value, _context));
         }
 
         return sqlConstantExpression;

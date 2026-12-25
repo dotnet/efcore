@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Cosmos.Diagnostics.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
@@ -24,7 +25,7 @@ public class CosmosEventIdTest : EventIdTestBase
             {
                 typeof(CosmosSqlQuery), () => new CosmosSqlQuery(
                     "Some SQL...",
-                    [new SqlValueParameter("P1", "V1"), new SqlValueParameter("P2", "V2")])
+                    [new SqlValueParameter("P1", "V1", default), new SqlValueParameter("P2", "V2", default)])
             },
             { typeof(string), () => "Fake" },
             {

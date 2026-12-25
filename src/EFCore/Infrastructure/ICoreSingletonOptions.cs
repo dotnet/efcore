@@ -1,6 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Storage.Json;
+
 namespace Microsoft.EntityFrameworkCore.Infrastructure;
 
 /// <summary>
@@ -19,6 +22,18 @@ namespace Microsoft.EntityFrameworkCore.Infrastructure;
 /// </remarks>
 public interface ICoreSingletonOptions : ISingletonOptions
 {
+    /// <summary>
+    ///     Reflects the options set by <see cref="DbContextOptionsBuilder.UseJsonReaderOptions" />.
+    /// </summary>
+    JsonReaderOptions JsonReaderOptions
+        => default;
+
+    /// <summary>
+    ///     Reflects the options set by <see cref="DbContextOptionsBuilder.UseJsonWriterOptions" />.
+    /// </summary>
+    JsonWriterOptions JsonWriterOptions
+        => JsonValueReaderWriter.DefaultWriterOptions;
+
     /// <summary>
     ///     Reflects the option set by <see cref="DbContextOptionsBuilder.EnableDetailedErrors" />.
     /// </summary>

@@ -6347,10 +6347,19 @@
           "Member": "string DelimitJsonPathElement(string pathElement);"
         },
         {
+          "Member": "void DelimitJsonPathElement(System.Text.StringBuilder builder, string pathElement);"
+        },
+        {
           "Member": "string GenerateComment(string text);"
         },
         {
           "Member": "string GenerateCreateSavepointStatement(string name);"
+        },
+        {
+          "Member": "string GenerateJsonPath(Microsoft.EntityFrameworkCore.Infrastructure.StructuredJsonPath path);"
+        },
+        {
+          "Member": "void GenerateJsonPath(System.Text.StringBuilder builder, Microsoft.EntityFrameworkCore.Infrastructure.StructuredJsonPath path);"
         },
         {
           "Member": "string GenerateParameterName(string name);"
@@ -15284,6 +15293,9 @@
           "Member": "virtual string DelimitJsonPathElement(string pathElement);"
         },
         {
+          "Member": "virtual void DelimitJsonPathElement(System.Text.StringBuilder builder, string pathElement);"
+        },
+        {
           "Member": "virtual string EscapeIdentifier(string identifier);"
         },
         {
@@ -15297,6 +15309,12 @@
         },
         {
           "Member": "virtual string GenerateCreateSavepointStatement(string name);"
+        },
+        {
+          "Member": "virtual string GenerateJsonPath(Microsoft.EntityFrameworkCore.Infrastructure.StructuredJsonPath path);"
+        },
+        {
+          "Member": "virtual void GenerateJsonPath(System.Text.StringBuilder builder, Microsoft.EntityFrameworkCore.Infrastructure.StructuredJsonPath path);"
         },
         {
           "Member": "virtual string GenerateParameterName(string name);"
@@ -15352,6 +15370,11 @@
         },
         {
           "Member": "static bool operator !=(Microsoft.EntityFrameworkCore.Storage.RelationalSqlGenerationHelperDependencies? left, Microsoft.EntityFrameworkCore.Storage.RelationalSqlGenerationHelperDependencies? right);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Infrastructure.ICoreSingletonOptions CoreOptions { get; init; }"
         }
       ]
     },
@@ -16467,6 +16490,12 @@
         },
         {
           "Member": "static string JsonQueryLinqOperatorsNotSupported { get; }"
+        },
+        {
+          "Member": "static string JsonReaderCommentHandlingAllowNotSupported { get; }"
+        },
+        {
+          "Member": "static string JsonWriterIndentationNotSupported { get; }"
         },
         {
           "Member": "static string MappingFragmentMissingName { get; }"
@@ -19111,6 +19140,9 @@
         },
         {
           "Member": "virtual System.Text.StringBuilder AppendTo(System.Text.StringBuilder builder, char? wildcardForNullIndex = null);"
+        },
+        {
+          "Member": "virtual System.Text.StringBuilder AppendTo(System.Text.StringBuilder builder, char? wildcardForNullIndex, System.Action<System.Text.StringBuilder, string> appendPropertyName);"
         },
         {
           "Member": "virtual string ToString(char? wildcardForNullIndex = null);"

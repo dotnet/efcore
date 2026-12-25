@@ -716,7 +716,7 @@ RETURNING 1;
                         new ExceptionDetector(),
                         new LoggingOptions())),
                 new RelationalSqlGenerationHelper(
-                    new RelationalSqlGenerationHelperDependencies()),
+                    new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions())),
                 sqlGenerator,
                 new CurrentDbContext(new FakeDbContext()),
                 logger,

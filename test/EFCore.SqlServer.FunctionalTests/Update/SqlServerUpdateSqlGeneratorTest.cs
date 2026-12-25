@@ -18,7 +18,7 @@ public class SqlServerUpdateSqlGeneratorTest : UpdateSqlGeneratorTestBase
         return new SqlServerUpdateSqlGenerator(
             new UpdateSqlGeneratorDependencies(
                 new SqlServerSqlGenerationHelper(
-                    new RelationalSqlGenerationHelperDependencies()),
+                    new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions())),
                 new SqlServerTypeMappingSource(
                     TestServiceFactory.Instance.Create<TypeMappingSourceDependencies>(),
                     TestServiceFactory.Instance.Create<RelationalTypeMappingSourceDependencies>(),

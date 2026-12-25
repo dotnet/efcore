@@ -13,7 +13,7 @@ public class SqliteUpdateSqlGeneratorTest : UpdateSqlGeneratorTestBase
         => new SqliteUpdateSqlGenerator(
             new UpdateSqlGeneratorDependencies(
                 new SqliteSqlGenerationHelper(
-                    new RelationalSqlGenerationHelperDependencies()),
+                    new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions())),
                 TestServiceFactory.Instance.Create<SqliteTypeMappingSource>()));
 
     protected override TestHelpers TestHelpers

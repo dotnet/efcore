@@ -130,7 +130,7 @@ public abstract class BadDataJsonDeserializationTestBase
         var jsonReaderWriter = property.GetTypeMapping().JsonValueReaderWriter!;
 
         var buffer = Encoding.UTF8.GetBytes(json);
-        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(buffer), null);
+        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(buffer, default), null);
 
         try
         {

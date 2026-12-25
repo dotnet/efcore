@@ -11,7 +11,7 @@ public class UpdateSqlGeneratorTest : UpdateSqlGeneratorTestBase
         => new FakeSqlGenerator(
             new UpdateSqlGeneratorDependencies(
                 new RelationalSqlGenerationHelper(
-                    new RelationalSqlGenerationHelperDependencies()),
+                    new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions())),
                 new TestRelationalTypeMappingSource(
                     TestServiceFactory.Instance.Create<TypeMappingSourceDependencies>(),
                     TestServiceFactory.Instance.Create<RelationalTypeMappingSourceDependencies>())));

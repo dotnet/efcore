@@ -116,4 +116,15 @@ public class SqlServerSqlGenerationHelper : RelationalSqlGenerationHelper
         => !char.IsAsciiLetter(pathElement[0])
             ? $"\"{EscapeJsonPathElement(pathElement)}\""
             : base.DelimitJsonPathElement(pathElement);
+
+    /// <inheritdoc />
+    public override void GenerateJsonPath(StringBuilder builder, StructuredJsonPath path)
+    {
+        if (path.Segments.Any(segment => segment.PropertyName is { } propertyName && !Ascii.IsValid(propertyName)))
+        {
+            builder.Append('N');
+        }
+
+        base.GenerateJsonPath(builder, path);
+    }
 }

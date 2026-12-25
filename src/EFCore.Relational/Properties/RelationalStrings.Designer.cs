@@ -1648,6 +1648,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("JsonExecuteUpdateNotSupportedWithOwnedEntities");
 
         /// <summary>
+        ///     Relational providers do not support JsonReaderOptions.CommentHandling.Allow. Use JsonCommentHandling.Skip or Disallow.
+        /// </summary>
+        public static string JsonReaderCommentHandlingAllowNotSupported
+            => GetString("JsonReaderCommentHandlingAllowNotSupported");
+
+        /// <summary>
         ///     This node should be handled by provider-specific SQL generator.
         /// </summary>
         public static string JsonNodeMustBeHandledByProviderSpecificVisitor
@@ -1766,6 +1772,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => string.Format(
                 GetString("JsonValueReadWriterMissingOnTypeMapping", nameof(typeMapping), nameof(property), nameof(entityType)),
                 typeMapping, property, entityType);
+
+        /// <summary>
+        ///     Relational providers do not support JSON writer indentation. Set JsonWriterOptions.Indented to false.
+        /// </summary>
+        public static string JsonWriterIndentationNotSupported
+            => GetString("JsonWriterIndentationNotSupported");
 
         /// <summary>
         ///     The mapping strategy '{mappingStrategy}' used for '{entityType}' is not supported for keyless entity types.  See https://go.microsoft.com/fwlink/?linkid=2130430 for more information.

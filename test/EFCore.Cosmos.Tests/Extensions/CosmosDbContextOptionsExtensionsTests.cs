@@ -2,8 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net;
+using System.Text.Json;
 using Microsoft.Azure.Cosmos;
 using Microsoft.EntityFrameworkCore.Cosmos.Infrastructure;
+using Microsoft.EntityFrameworkCore.Cosmos.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
 using Microsoft.EntityFrameworkCore.TestModels.ConferencePlanner;
@@ -182,6 +184,19 @@ public class CosmosDbContextOptionsExtensionsTests
     [Fact]
     public void Throws_for_invalid_session_token_management_mode()
         => Throws<ArgumentOutOfRangeException>(o => o.SessionTokenManagementMode((SessionTokenManagementMode)42));
+
+    [Fact]
+    public void Throws_when_json_reader_options_allow_comments()
+    {
+        var options = new DbContextOptionsBuilder()
+            .UseCosmos("https://localhost:8081", "key", "database")
+            .UseJsonReaderOptions(new JsonReaderOptions { CommentHandling = JsonCommentHandling.Allow })
+            .Options;
+
+        Assert.Equal(
+            CosmosStrings.JsonCommentHandlingAllowNotSupported,
+            Assert.Throws<InvalidOperationException>(() => new DbContext(options)).Message);
+    }
 
     private void Test(
         Action<CosmosDbContextOptionsBuilder> cosmosOptionsAction,

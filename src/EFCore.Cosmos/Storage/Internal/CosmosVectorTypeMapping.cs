@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Cosmos.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 
@@ -123,7 +124,7 @@ public class CosmosVectorTypeMapping : CosmosTypeMapping
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override SqlParameter CreateParameter(string name, object? value, DbContext? context = null)
+    protected override SqlParameter CreateParameter(string name, object? value, JsonWriterOptions writerOptions, DbContext? context)
     {
         if (JsonValueReaderWriter != null)
         {
@@ -138,7 +139,7 @@ public class CosmosVectorTypeMapping : CosmosTypeMapping
                 _ => value
             };
 
-            return base.CreateParameter(name, value, context);
+            return base.CreateParameter(name, value, writerOptions, context);
         }
 
         // This is a hack to write vector types of bytes as byte arrays in queries, instead of strings
@@ -152,7 +153,7 @@ public class CosmosVectorTypeMapping : CosmosTypeMapping
         }
 
         // This is a hack to allow both arrays and ROM types without different function overloads or type mappings.
-        return new SqlValueParameter(name, value);
+        return new SqlValueParameter(name, value, writerOptions);
 
         static int[] ToIntArray(ReadOnlySpan<byte> bytes)
         {

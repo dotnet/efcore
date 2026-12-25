@@ -42,7 +42,7 @@ public class JsonCollectionReaderWriterTest
     [InlineData(true)]
     public void Collection_uses_context_aware_typed_methods(bool useContext)
     {
-        using var context = useContext ? new DbContext(new DbContextOptions<DbContext>()) : null;
+        using var context = useContext ? InMemoryTestHelpers.Instance.CreateContext() : null;
         var elementReaderWriter = new ContextAwareIntReaderWriter();
         var readerWriter = new JsonCollectionOfStructsReaderWriter<List<int>, int>(elementReaderWriter);
 
@@ -58,7 +58,7 @@ public class JsonCollectionReaderWriterTest
     public void Reading_nullable_structs_does_not_allocate_per_element()
     {
         var readerWriter = new JsonCollectionOfNullableStructsReaderWriter<List<int?>, int>(JsonInt32ReaderWriter.Instance);
-        var data = new JsonReaderData("[1,2,null,3,4,5,6,7,8,9,10]"u8.ToArray());
+        var data = new JsonReaderData("[1,2,null,3,4,5,6,7,8,9,10]"u8.ToArray(), default);
         var values = new List<int?>(11);
         Read();
 
@@ -82,7 +82,7 @@ public class JsonCollectionReaderWriterTest
     [Theory, InlineData(false), InlineData(true)]
     public void Nullable_collection_uses_context_aware_typed_methods(bool castReader)
     {
-        using var context = new DbContext(new DbContextOptions<DbContext>());
+        using var context = InMemoryTestHelpers.Instance.CreateContext();
         var elementReaderWriter = new ContextAwareIntReaderWriter();
         var readerWriter = new JsonCollectionOfNullableStructsReaderWriter<List<int?>, int>(
             castReader ? new JsonCastValueReaderWriter<int>(elementReaderWriter) : elementReaderWriter);
@@ -99,7 +99,7 @@ public class JsonCollectionReaderWriterTest
     public void Legacy_typed_methods_forward_to_context_aware_implementations()
     {
         var readerWriter = new ContextAwareIntReaderWriter();
-        var manager = new Utf8JsonReaderManager(new JsonReaderData("123"u8.ToArray()), null);
+        var manager = new Utf8JsonReaderManager(new JsonReaderData("123"u8.ToArray(), default), null);
         manager.MoveNext();
 
 #pragma warning disable CS0618 // Verify compatibility with callers of the original API.

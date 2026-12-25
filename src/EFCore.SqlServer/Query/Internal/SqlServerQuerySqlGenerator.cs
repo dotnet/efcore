@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
@@ -960,14 +961,16 @@ public class SqlServerQuerySqlGenerator(
 
     private void GenerateJsonPath(IReadOnlyList<PathSegment> path)
     {
-        Sql.Append("'$");
+        var useUnicodeLiteral = path.Any(pathSegment => pathSegment.PropertyName is { } propertyName && !Ascii.IsValid(propertyName));
+
+        Sql.Append(useUnicodeLiteral ? "N'$" : "'$");
 
         foreach (var pathSegment in path)
         {
             switch (pathSegment)
             {
                 case { PropertyName: { } propertyName }:
-                    Sql.Append(".").Append(Dependencies.SqlGenerationHelper.DelimitJsonPathElement(propertyName));
+                    Sql.Append(".").Append(Dependencies.SqlGenerationHelper.DelimitJsonPathElement(propertyName).Replace("'", "''"));
                     break;
 
                 case { ArrayIndex: { } arrayIndex }:
@@ -990,7 +993,7 @@ public class SqlServerQuerySqlGenerator(
                                 Visit(arrayIndex);
                                 Sql.Append(" AS ");
                                 Sql.Append(_typeMappingSource.GetMapping(typeof(string)).StoreType);
-                                Sql.Append(") + '");
+                                Sql.Append(useUnicodeLiteral ? ") + N'" : ") + '");
                                 break;
                             case SqlServerEngineType.SqlServer:
                                 throw new InvalidOperationException(

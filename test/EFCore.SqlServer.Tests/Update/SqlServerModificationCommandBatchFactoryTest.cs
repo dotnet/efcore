@@ -34,11 +34,11 @@ public class SqlServerModificationCommandBatchFactoryTest
                         new SqlServerExceptionDetector(),
                         new LoggingOptions())),
                 new SqlServerSqlGenerationHelper(
-                    new RelationalSqlGenerationHelperDependencies()),
+                    new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions())),
                 new SqlServerUpdateSqlGenerator(
                     new UpdateSqlGeneratorDependencies(
                         new SqlServerSqlGenerationHelper(
-                            new RelationalSqlGenerationHelperDependencies()),
+                            new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions())),
                         typeMapper)),
                 new CurrentDbContext(new FakeDbContext()),
                 logger,
@@ -72,11 +72,11 @@ public class SqlServerModificationCommandBatchFactoryTest
                         new SqlServerExceptionDetector(),
                         new LoggingOptions())),
                 new SqlServerSqlGenerationHelper(
-                    new RelationalSqlGenerationHelperDependencies()),
+                    new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions())),
                 new SqlServerUpdateSqlGenerator(
                     new UpdateSqlGeneratorDependencies(
                         new SqlServerSqlGenerationHelper(
-                            new RelationalSqlGenerationHelperDependencies()),
+                            new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions())),
                         typeMapper)),
                 new CurrentDbContext(new FakeDbContext()),
                 logger,

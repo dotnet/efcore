@@ -5,11 +5,14 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Data;
 using System.Linq.Expressions;
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
+using Microsoft.EntityFrameworkCore.Sqlite.Storage.Json.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -17,6 +20,21 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 
 public class SqliteTypeMappingTest : RelationalTypeMappingTest
 {
+    [Theory, InlineData(false), InlineData(true)]
+    public void DateTimeOffset_JSON_writer_respects_configured_encoder(bool escapeCharacters)
+    {
+        var value = new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.FromHours(2));
+        var readerWriter = SqliteJsonDateTimeOffsetReaderWriter.Instance;
+        var options = new JsonWriterOptions
+        {
+            Encoder = escapeCharacters ? JavaScriptEncoder.Default : JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+        var json = Encoding.UTF8.GetString(readerWriter.ToJsonBytes(value, options).Span);
+
+        Assert.Equal(escapeCharacters ? "\"2024-01-02 03:04:05\\u002B02:00\"" : "\"2024-01-02 03:04:05+02:00\"", json);
+        Assert.Equal(value, readerWriter.FromJsonString(json));
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public void JSON_facet_selects_structural_mapping_without_model_defaults(bool useModel)
     {

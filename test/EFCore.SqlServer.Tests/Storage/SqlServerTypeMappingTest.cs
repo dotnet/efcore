@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Data;
@@ -106,10 +106,10 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
     }
 
     [Theory]
-    [InlineData("json", "CAST('{\"value\":1}' AS json)")]
-    [InlineData("JSON", "CAST('{\"value\":1}' AS json)")]
-    [InlineData("nvarchar(max)", "'{\"value\":1}'")]
-    [InlineData("NVARCHAR(max)", "'{\"value\":1}'")]
+    [InlineData("json", "CAST(N'{\"value\":1}' AS json)")]
+    [InlineData("JSON", "CAST(N'{\"value\":1}' AS json)")]
+    [InlineData("nvarchar(max)", "N'{\"value\":1}'")]
+    [InlineData("NVARCHAR(max)", "N'{\"value\":1}'")]
     public void JSON_document_literal_preserves_store_type_case(string storeType, string expectedLiteral)
     {
         var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
@@ -117,6 +117,12 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
 
         Assert.Equal(expectedLiteral, mapping.GenerateSqlLiteral("""{"value":1}"""));
     }
+
+    [Fact]
+    public void Native_JSON_primitive_collection_literal_preserves_unicode()
+        => Assert.Equal(
+            """CAST(N'["值"]' AS json)""",
+            SqlServerJsonTypeMapping.Default.GenerateSqlLiteral("""["值"]"""));
 
     [Fact]
     public void Long_mapping_preserves_provider_value_comparer()
@@ -131,6 +137,14 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
         Assert.False(mapping.KeyComparer.Equals(1L, 11L));
         Assert.True(mapping.ProviderValueComparer.Equals(1L, 11L));
     }
+
+    [Theory]
+    [InlineData("nvarchar(max)", "{\"a\":\"\u503C'\"}", "N'{\"a\":\"\u503C''\"}'")]
+    [InlineData("json", "{\"a\":\"\u503C'\"}", "CAST(N'{\"a\":\"\u503C''\"}' AS json)")]
+    [InlineData("nvarchar(max)", "{\"a\":\"ascii\"}", "N'{\"a\":\"ascii\"}'")]
+    [InlineData("json", "{\"a\":\"ascii\"}", "CAST(N'{\"a\":\"ascii\"}' AS json)")]
+    public void Structural_json_literals_preserve_unicode(string storeType, string json, string expected)
+        => Assert.Equal(expected, new SqlServerStructuralJsonTypeMapping(storeType).GenerateSqlLiteral(json));
 
     [Fact]
     public void Quoted_JSON_mapping_preserves_scalar_parameter_configuration()

@@ -1015,7 +1015,10 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             // JsonValueReaderWriter (which doesn't handle the 'null' token). The stored value may be a JSON 'null'
             // token (e.g. the literal string "null"), which must be materialized as null for an optional property,
             // rather than letting the reader/writer throw. See issues #34881 and #38454.
-            var manager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(json)), null);
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            var manager = new Utf8JsonReaderManager(
+                new JsonReaderData(Encoding.UTF8.GetBytes(json), JsonValueReaderWriter.GetReaderOptions(context)), null);
+#pragma warning restore EF1001
             manager.MoveNext();
 
             return manager.CurrentReader.TokenType == JsonTokenType.Null

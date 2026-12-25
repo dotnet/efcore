@@ -982,8 +982,10 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 }
                 else
                 {
-                    var stream = new MemoryStream();
-                    var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = false });
+                    using var stream = new MemoryStream();
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                    using var writer = new Utf8JsonWriter(stream, JsonValueReaderWriter.GetWriterOptions(_entries[0].Context));
+#pragma warning restore EF1001
                     if (finalUpdatePathElement is { Ordinal: not null, ElementEntry: { } elementEntry })
                     {
                         // The ordinal identifies the element in the stored JSON array, so write the entry that owns that

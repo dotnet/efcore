@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace Microsoft.EntityFrameworkCore;
@@ -47,6 +48,14 @@ public class DbContextOptionsBuilder<TContext> : DbContextOptionsBuilder
     /// </summary>
     public new virtual DbContextOptions<TContext> Options
         => (DbContextOptions<TContext>)base.Options;
+
+    /// <inheritdoc cref="DbContextOptionsBuilder.UseJsonReaderOptions" />
+    public new virtual DbContextOptionsBuilder<TContext> UseJsonReaderOptions(JsonReaderOptions options)
+        => (DbContextOptionsBuilder<TContext>)base.UseJsonReaderOptions(options);
+
+    /// <inheritdoc cref="DbContextOptionsBuilder.UseJsonWriterOptions" />
+    public new virtual DbContextOptionsBuilder<TContext> UseJsonWriterOptions(JsonWriterOptions options)
+        => (DbContextOptionsBuilder<TContext>)base.UseJsonWriterOptions(options);
 
     /// <summary>
     ///     Sets the model to be used for the context. If the model is set, then <see cref="DbContext.OnModelCreating(ModelBuilder)" />

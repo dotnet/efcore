@@ -294,6 +294,12 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Internal
                 isDiscriminatorMappingComplete1, entityType1, entityType2, isDiscriminatorMappingComplete2, container);
 
         /// <summary>
+        ///     The Cosmos provider does not support JSON reader comment handling set to 'Allow'. Set it to 'Disallow' or 'Skip'.
+        /// </summary>
+        public static string JsonCommentHandlingAllowNotSupported
+            => GetString("JsonCommentHandlingAllowNotSupported");
+
+        /// <summary>
         ///     Both properties '{property1}' and '{property2}' on entity type '{entityType}' are mapped to '{storeName}'. Map one of the properties to a different JSON property.
         /// </summary>
         public static string JsonPropertyCollision(object? property1, object? property2, object? entityType, object? storeName)
