@@ -95,6 +95,27 @@ WHERE (c["Details"] = {"Value":"constant:shared"})
         Assert.Contains("[100,200,300]", GetSql(second, vector));
     }
 
+    [Fact]
+    public void Overloaded_operators_mixing_value_converted_types()
+    {
+        var options = new DbContextOptionsBuilder<FlightContext>()
+            .UseCosmos(CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, "FlightConverters")
+            .Options;
+        using var context = new FlightContext(options);
+
+        var length = new Elapsed(5);
+
+        var addParamSql = context.Flights.Where(f => f.Departure + length == f.Arrival).ToQueryString();
+        Assert.Contains("((c[\"Departure\"] + @length) = c[\"Arrival\"])", addParamSql);
+
+        var subtractProjected = context.Flights.Select(f => f.Arrival - f.Departure);
+        var subtractSql = subtractProjected.ToQueryString();
+        Assert.Contains("SELECT VALUE (c[\"Arrival\"] - c[\"Departure\"])", subtractSql);
+
+        // Ensure compiling the shaper for the Elapsed projection does not fail with coercion error.
+        _ = context.GetService<IQueryCompiler>().CreateCompiledQuery<IEnumerable<Elapsed>>(subtractProjected.Expression);
+    }
+
     private static DbContextOptions<Context> CreateOptions()
         => new DbContextOptionsBuilder<Context>()
             .UseCosmos(CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, "ContextConverters")
@@ -156,4 +177,37 @@ WHERE (c["Details"] = {"Value":"constant:shared"})
         public override Expression ConstructorExpression
             => Expression.New(typeof(ContextVectorReaderWriter));
     }
+
+    private sealed class FlightContext(DbContextOptions<FlightContext> options) : DbContext(options)
+    {
+        public DbSet<Flight> Flights => Set<Flight>();
+
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            configurationBuilder.Properties<Moment>().HaveConversion<MomentConverter>();
+            configurationBuilder.DefaultTypeMapping<Moment>().HasConversion<MomentConverter>();
+            configurationBuilder.Properties<Elapsed>().HaveConversion<ElapsedConverter>();
+            configurationBuilder.DefaultTypeMapping<Elapsed>().HasConversion<ElapsedConverter>();
+        }
+    }
+
+    private sealed class Flight
+    {
+        public string Id { get; set; } = "";
+        public Moment Departure { get; set; }
+        public Moment Arrival { get; set; }
+        public Elapsed Length { get; set; }
+    }
+
+    private readonly record struct Moment(long Ticks)
+    {
+        public static Moment operator +(Moment left, Elapsed right) => new(left.Ticks + right.Ticks);
+        public static Elapsed operator -(Moment left, Moment right) => new(left.Ticks - right.Ticks);
+    }
+
+    private readonly record struct Elapsed(long Ticks);
+
+    private sealed class MomentConverter() : ValueConverter<Moment, long>(m => m.Ticks, t => new Moment(t));
+
+    private sealed class ElapsedConverter() : ValueConverter<Elapsed, long>(e => e.Ticks, t => new Elapsed(t));
 }

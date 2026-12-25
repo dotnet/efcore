@@ -248,7 +248,33 @@ public partial class CosmosSqlTranslatingExpressionVisitor(
                     _ => node.NodeType
                 };
 
-                return TranslationFailed(node.Left, visitedLeft, out var sqlLeft) || TranslationFailed(node.Right, visitedRight, out var sqlRight) ? QueryCompilationContext.NotTranslatedExpression : sqlExpressionFactory.MakeBinary( uncheckedNodeTypeVariant, sqlLeft!, sqlRight!, typeMapping: null) ?? QueryCompilationContext.NotTranslatedExpression;
+                if (TranslationFailed(node.Left, visitedLeft, out var sqlLeft)
+                    || TranslationFailed(node.Right, visitedRight, out var sqlRight))
+                {
+                    return QueryCompilationContext.NotTranslatedExpression;
+                }
+
+                CoreTypeMapping? binaryTypeMapping = null;
+                if (node.Type.UnwrapNullableType() != sqlLeft!.Type.UnwrapNullableType()
+                    && uncheckedNodeTypeVariant is not (
+                        ExpressionType.Equal
+                        or ExpressionType.GreaterThan
+                        or ExpressionType.GreaterThanOrEqual
+                        or ExpressionType.LessThan
+                        or ExpressionType.LessThanOrEqual
+                        or ExpressionType.NotEqual
+                        or ExpressionType.AndAlso
+                        or ExpressionType.OrElse))
+                {
+                    binaryTypeMapping = typeMappingSource.FindMapping(node.Type, _model);
+                    if (binaryTypeMapping is null)
+                    {
+                        return QueryCompilationContext.NotTranslatedExpression;
+                    }
+                }
+
+                return sqlExpressionFactory.MakeBinary(
+                    uncheckedNodeTypeVariant, sqlLeft!, sqlRight!, binaryTypeMapping) ?? QueryCompilationContext.NotTranslatedExpression;
         }
 
         Expression ProcessGetType(StructuralTypeReferenceExpression typeReference, Type comparisonType, bool match)
