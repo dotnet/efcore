@@ -482,6 +482,66 @@ public class PropertyValuesTest
         Assert.Equal(10, line.Discount.Percent);
     }
 
+    [Fact]
+    public void SetValues_from_DTO_on_cloned_values_reads_nested_complex_properties_from_the_nested_object()
+    {
+        var stateManager = CreateStateManager(
+            mb => mb.Entity<Venue>(
+                b =>
+                {
+                    b.ComplexProperty(
+                        e => e.Location, lb =>
+                        {
+                            lb.ComplexProperty(l => l.Contact);
+                            lb.ComplexCollection(l => l.Rooms);
+                        });
+                    b.ComplexCollection(e => e.Rooms);
+                }));
+
+        var venue = new Venue
+        {
+            Id = 1,
+            Name = "Arena",
+            Location = new VenueLocation
+            {
+                Name = "Old Town",
+                City = "Ankara",
+                Contact = new VenueContact { Name = "Front desk", Phone = "111" },
+                Rooms = [new VenueRoom { Name = "Blue" }]
+            },
+            Rooms = [new VenueRoom { Name = "Lobby" }]
+        };
+
+        var internalEntry = stateManager.GetOrCreateEntry(venue);
+        internalEntry.SetEntityState(EntityState.Unchanged);
+        var entry = new EntityEntry<Venue>(internalEntry);
+        var values = entry.CurrentValues.Clone();
+
+        values.SetValues(
+            new VenueDto
+            {
+                Id = 1,
+                Name = "Stadium",
+                Location = new VenueLocationDto
+                {
+                    Name = "Harbor",
+                    City = "Izmir",
+                    Contact = new VenueContactDto { Name = "Box office", Phone = "222" },
+                    Rooms = [new VenueRoom { Name = "Red" }, new VenueRoom { Name = "Green" }]
+                },
+                Rooms = [new VenueRoom { Name = "Foyer" }]
+            });
+
+        var result = (Venue)values.ToObject();
+        Assert.Equal("Stadium", result.Name);
+        Assert.Equal("Harbor", result.Location.Name);
+        Assert.Equal("Izmir", result.Location.City);
+        Assert.Equal("Box office", result.Location.Contact.Name);
+        Assert.Equal("222", result.Location.Contact.Phone);
+        Assert.Equal(["Red", "Green"], result.Location.Rooms.Select(r => r.Name));
+        Assert.Equal(["Foyer"], result.Rooms.Select(r => r.Name));
+    }
+
     private static IStateManager CreateStateManager(IModel model)
     {
         var serviceProvider = InMemoryTestHelpers.Instance.CreateContextServices(model);
@@ -648,6 +708,55 @@ public class PropertyValuesTest
     {
         public string? Code { get; set; }
         public int Percent { get; set; }
+    }
+
+    private class Venue
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public required VenueLocation Location { get; set; }
+        public List<VenueRoom> Rooms { get; set; } = [];
+    }
+
+    private class VenueLocation
+    {
+        public string? Name { get; set; }
+        public string? City { get; set; }
+        public required VenueContact Contact { get; set; }
+        public List<VenueRoom> Rooms { get; set; } = [];
+    }
+
+    private class VenueContact
+    {
+        public string? Name { get; set; }
+        public string? Phone { get; set; }
+    }
+
+    private class VenueRoom
+    {
+        public string? Name { get; set; }
+    }
+
+    private class VenueDto
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public VenueLocationDto? Location { get; set; }
+        public List<VenueRoom> Rooms { get; set; } = [];
+    }
+
+    private class VenueLocationDto
+    {
+        public string? Name { get; set; }
+        public string? City { get; set; }
+        public VenueContactDto? Contact { get; set; }
+        public List<VenueRoom> Rooms { get; set; } = [];
+    }
+
+    private class VenueContactDto
+    {
+        public string? Name { get; set; }
+        public string? Phone { get; set; }
     }
 
     private class OrderDto

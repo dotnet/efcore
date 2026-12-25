@@ -194,21 +194,26 @@ public class ArrayPropertyValues : PropertyValues
         }
         else
         {
+            // The properties are flattened, so the ones declared on a complex type are read from the corresponding
+            // nested object rather than from a property with the same name on the root object.
             for (var i = 0; i < _values.Length; i++)
             {
-                var getter = obj.GetType().GetAnyProperty(Properties[i].Name)?.FindGetterProperty();
+                var property = Properties[i];
+                var container = GetDeclaringObject(obj, property.DeclaringType);
+                var getter = container?.GetType().GetAnyProperty(property.Name)?.FindGetterProperty();
                 if (getter != null)
                 {
-                    SetValue(i, getter.GetValue(obj));
+                    SetValue(i, getter.GetValue(container));
                 }
             }
 
             foreach (var complexProperty in ComplexCollectionProperties)
             {
-                var getter = obj.GetType().GetAnyProperty(complexProperty.Name)?.FindGetterProperty();
+                var container = GetDeclaringObject(obj, complexProperty.DeclaringType);
+                var getter = container?.GetType().GetAnyProperty(complexProperty.Name)?.FindGetterProperty();
                 if (getter != null)
                 {
-                    var complexCollection = (IList?)getter.GetValue(obj);
+                    var complexCollection = (IList?)getter.GetValue(container);
                     var propertyValuesList = GetComplexCollectionPropertyValues(complexProperty, complexCollection);
                     _complexCollectionValues[complexProperty.GetIndex()] = propertyValuesList;
                 }
@@ -216,6 +221,27 @@ public class ArrayPropertyValues : PropertyValues
         }
 
         UpdateNullComplexPropertyFlags(cp => IsNullAlongChain(obj, cp, isSameType));
+    }
+
+    private static object? GetDeclaringObject(object obj, ITypeBase declaringType)
+    {
+        if (declaringType is not IComplexType { ComplexProperty: { IsCollection: false } declaringProperty })
+        {
+            return obj;
+        }
+
+        var current = obj;
+        foreach (var complexProperty in declaringProperty.GetChainToComplexProperty(fromEntity: false))
+        {
+            var getter = current.GetType().GetAnyProperty(complexProperty.Name)?.FindGetterProperty();
+            current = getter?.GetValue(current);
+            if (current == null)
+            {
+                return null;
+            }
+        }
+
+        return current;
     }
 
     private void UpdateNullComplexPropertyFlags(Func<IComplexProperty, bool?> isNull)
