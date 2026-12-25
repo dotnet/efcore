@@ -2094,8 +2094,15 @@ public class RelationalModel : Annotatable, IRelationalModel
         foreach (var entityTypeMapping in ((ITable)table).EntityTypeMappings)
         {
             var entityType = (IEntityType)entityTypeMapping.TypeBase;
-            var includeInherited = entityType.GetMappingStrategy() == RelationalAnnotationNames.TpcMappingStrategy;
-            foreach (var foreignKey in includeInherited ? entityType.GetForeignKeys() : entityType.GetDeclaredForeignKeys())
+            var strategy = entityType.GetMappingStrategy();
+            var foreignKeys = strategy == RelationalAnnotationNames.TpcMappingStrategy
+                ? entityType.GetForeignKeys()
+                : strategy == RelationalAnnotationNames.TptMappingStrategy
+                    && entityType.BaseType is { } baseType
+                    && !GetTableMappings(baseType).Any()
+                    ? GetDeclaredAndUnmappedBaseForeignKeys(entityType)
+                    : entityType.GetDeclaredForeignKeys();
+            foreach (var foreignKey in foreignKeys)
             {
                 var principalMappings = GetTableMappings(foreignKey.PrincipalEntityType).Reverse();
                 // For split entities, prefer non-fragment (main) table mappings over fragment
@@ -2191,6 +2198,24 @@ public class RelationalModel : Annotatable, IRelationalModel
                     table.ForeignKeyConstraints.Add(constraint);
                     principalTable.ReferencingForeignKeyConstraints.Add(constraint);
                     break;
+                }
+            }
+        }
+
+        static IEnumerable<IForeignKey> GetDeclaredAndUnmappedBaseForeignKeys(IEntityType entityType)
+        {
+            foreach (var fk in entityType.GetDeclaredForeignKeys())
+            {
+                yield return fk;
+            }
+
+            for (var baseType = entityType.BaseType;
+                 baseType != null && !GetTableMappings(baseType).Any();
+                 baseType = baseType.BaseType)
+            {
+                foreach (var fk in baseType.GetDeclaredForeignKeys())
+                {
+                    yield return fk;
                 }
             }
         }
