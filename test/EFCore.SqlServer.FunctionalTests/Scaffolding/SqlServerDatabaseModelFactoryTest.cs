@@ -3908,42 +3908,100 @@ CREATE TABLE DefaultComputedValues (
             [
                 "CREATE DEFAULT dbo.BoundColumnDefault AS (0);",
                 "CREATE DEFAULT dbo.BoundTypeDefault AS (1);",
+                "CREATE DEFAULT dbo.BoundTextDefault AS ('default');",
                 "CREATE TYPE dbo.BoundDefaultType FROM int;",
-                "EXEC sp_bindefault N'dbo.BoundTypeDefault', N'dbo.BoundDefaultType';",
                 @"
-CREATE TABLE dbo.BoundDefaults (
-    BoundColumn int NOT NULL,
-    BoundTypeColumn dbo.BoundDefaultType NOT NULL
+CREATE TABLE dbo.BeforeBinding (
+    Id int PRIMARY KEY,
+    OldValue dbo.BoundDefaultType NOT NULL
 );
-EXEC sp_bindefault N'dbo.BoundColumnDefault', N'dbo.BoundDefaults.BoundColumn';"
+CREATE TABLE dbo.BoundDefaults (
+    Id int IDENTITY PRIMARY KEY,
+    BoundColumn int NOT NULL,
+    BoundText varchar(50) NOT NULL,
+    TypeOverride dbo.BoundDefaultType NOT NULL DEFAULT (2),
+    PlainColumn int NOT NULL
+);
+EXEC sp_bindefault N'dbo.BoundTypeDefault', N'dbo.BoundDefaultType', 'futureonly';
+ALTER TABLE dbo.BoundDefaults ADD BoundTypeColumn dbo.BoundDefaultType NOT NULL;
+EXEC sp_bindefault N'dbo.BoundColumnDefault', N'dbo.BoundDefaults.BoundColumn';
+EXEC sp_bindefault N'dbo.BoundTextDefault', N'dbo.BoundDefaults.BoundText';",
+                "CREATE VIEW dbo.BoundDefaultsView AS SELECT BoundTypeColumn FROM dbo.BoundDefaults;"
             ],
             [],
             [],
             (dbModel, scaffoldingFactory) =>
             {
-                var columns = dbModel.Tables.Single().Columns;
-                foreach (var columnName in new[] { "BoundColumn", "BoundTypeColumn" })
+                var columns = dbModel.Tables.Single(t => t.Name == "BoundDefaults").Columns;
+                foreach (var columnName in new[] { "BoundColumn", "BoundTypeColumn", "BoundText" })
                 {
                     var column = columns.Single(c => c.Name == columnName);
                     Assert.Equal(ValueGenerated.OnAdd, column.ValueGenerated);
                     Assert.Null(column.DefaultValueSql);
+                    Assert.Equal(SqlServerValueGenerationStrategy.None, column[SqlServerAnnotationNames.ValueGenerationStrategy]);
                 }
 
+                Assert.Equal(ValueGenerated.OnAdd, columns.Single(c => c.Name == "Id").ValueGenerated);
+                Assert.Null(columns.Single(c => c.Name == "Id")[SqlServerAnnotationNames.ValueGenerationStrategy]);
+                Assert.Null(columns.Single(c => c.Name == "PlainColumn").ValueGenerated);
+                Assert.Null(columns.Single(c => c.Name == "TypeOverride").ValueGenerated);
+                Assert.Equal("((2))", columns.Single(c => c.Name == "TypeOverride").DefaultValueSql);
+                Assert.Null(dbModel.Tables.Single(t => t.Name == "BeforeBinding").Columns.Single(c => c.Name == "OldValue").ValueGenerated);
+                Assert.Null(dbModel.Tables.Single(t => t.Name == "BoundDefaultsView").Columns.Single().ValueGenerated);
+
                 var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
-                foreach (var propertyName in new[] { "BoundColumn", "BoundTypeColumn" })
+                var entity = model.GetEntityTypes().Single(e => e.GetTableName() == "BoundDefaults");
+                foreach (var propertyName in new[] { "BoundColumn", "BoundTypeColumn", "BoundText" })
                 {
-                    var property = model.GetEntityTypes().Single().FindProperty(propertyName);
-                    Assert.NotNull(property);
+                    var property = entity.FindProperty(propertyName)!;
                     Assert.Equal(ValueGenerated.OnAdd, property.ValueGenerated);
                     Assert.Null(property.GetDefaultValueSql());
+                    Assert.Equal(SqlServerValueGenerationStrategy.None, property.GetValueGenerationStrategy());
                 }
+
+                Assert.Equal(ValueGenerated.OnAdd, entity.FindProperty("Id")!.ValueGenerated);
+                Assert.Equal(
+                    ValueGenerated.Never,
+                    model.GetEntityTypes().Single(e => e.GetTableName() == "BeforeBinding").FindProperty("OldValue")!.ValueGenerated);
+
+                var services = SqlServerTestHelpers.Instance.CreateDesignServiceProvider(reporter: Fixture.OperationReporter);
+                var options = new ModelCodeGenerationOptions
+                {
+                    Language = "C#",
+                    ContextName = "TestContext",
+                    ModelNamespace = "Test",
+                    ContextNamespace = "Test",
+                    ConnectionString = string.Empty,
+                    SuppressOnConfiguring = true
+                };
+                var code = services.GetRequiredService<IModelCodeGeneratorSelector>().Select(options)
+                    .GenerateModel(model, options).ContextFile.Code;
+                Assert.Matches(
+                    @"entity\.Property\(e => e\.BoundColumn\)[^;]*\.ValueGeneratedOnAdd\(\)[^;]*\.HasAnnotation\(""SqlServer:ValueGenerationStrategy"", SqlServerValueGenerationStrategy\.None\)",
+                    code);
+                Assert.Matches(@"entity\.Property\(e => e\.BoundTypeColumn\)[^;]*\.ValueGeneratedOnAdd\(\)", code);
+                Assert.Matches(@"entity\.Property\(e => e\.BoundText\)[^;]*\.ValueGeneratedOnAdd\(\)", code);
+                Assert.DoesNotMatch(@"entity\.Property\(e => e\.OldValue\)[^;]*\.ValueGeneratedOnAdd\(\)", code);
+
+                using var context = new BoundDefaultContext();
+                var runtimeEntity = context.Model.FindEntityType(typeof(BoundDefaultEntity))!;
+                Assert.Equal(SqlServerValueGenerationStrategy.IdentityColumn, runtimeEntity.FindProperty("Id")!.GetValueGenerationStrategy());
+                Assert.Equal(SqlServerValueGenerationStrategy.None, runtimeEntity.FindProperty("BoundColumn")!.GetValueGenerationStrategy());
+                var createScript = context.Database.GenerateCreateScript();
+                Assert.Contains("[Id] int NOT NULL IDENTITY", createScript);
+                Assert.Contains("[BoundColumn] int NOT NULL", createScript);
+                Assert.DoesNotContain("[BoundColumn] int NOT NULL IDENTITY", createScript);
             },
             @"
+DROP VIEW dbo.BoundDefaultsView;
 EXEC sp_unbindefault N'dbo.BoundDefaults.BoundColumn';
+EXEC sp_unbindefault N'dbo.BoundDefaults.BoundText';
 DROP TABLE dbo.BoundDefaults;
+DROP TABLE dbo.BeforeBinding;
 EXEC sp_unbindefault N'dbo.BoundDefaultType';
 DROP TYPE dbo.BoundDefaultType;
 DROP DEFAULT dbo.BoundColumnDefault;
+DROP DEFAULT dbo.BoundTextDefault;
 DROP DEFAULT dbo.BoundTypeDefault;");
 
     [Fact]
@@ -6683,6 +6741,23 @@ Id int PRIMARY KEY,
 DROP TABLE TestViewDefinition;");
 
     #endregion
+
+    private sealed class BoundDefaultEntity
+    {
+        public int Id { get; set; }
+        public int BoundColumn { get; set; }
+    }
+
+    private sealed class BoundDefaultContext : DbContext
+    {
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+            => optionsBuilder.UseSqlServer("Data Source=localhost;Initial Catalog=Unused");
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<BoundDefaultEntity>().Property(e => e.BoundColumn)
+                .ValueGeneratedOnAdd()
+                .HasAnnotation(SqlServerAnnotationNames.ValueGenerationStrategy, SqlServerValueGenerationStrategy.None);
+    }
 
     private void Test(
         string? createSql,
