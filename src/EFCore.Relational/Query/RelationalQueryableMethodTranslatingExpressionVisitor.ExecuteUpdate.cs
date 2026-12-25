@@ -760,10 +760,28 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 Expression valueSelector,
                 Type type,
                 RelationalTypeMapping typeMapping)
-                => TranslateSetterValueSelector(source, valueSelector, type) is SqlExpression translatedSelector
-                    // Apply the type mapping of the column (translated from the property selector above) to the value
-                    ? _sqlExpressionFactory.ApplyTypeMapping(translatedSelector, typeMapping)
-                    : throw new InvalidOperationException(RelationalStrings.InvalidValueInSetProperty(valueSelector.Print()));
+            {
+                if (TranslateSetterValueSelector(source, valueSelector, type) is not SqlExpression translatedSelector
+                    || (translatedSelector.TypeMapping is { } sourceMapping
+                        && !HaveSameConverters(typeMapping, sourceMapping)))
+                {
+                    throw new InvalidOperationException(RelationalStrings.InvalidValueInSetProperty(valueSelector.Print()));
+                }
+
+                // Apply the type mapping of the column (translated from the property selector above) to the value
+                return _sqlExpressionFactory.ApplyTypeMapping(translatedSelector, typeMapping);
+            }
+
+            static bool HaveSameConverters(RelationalTypeMapping targetMapping, RelationalTypeMapping sourceMapping)
+                => ExpressionEqualityComparer.Instance.Equals(
+                        targetMapping.Converter?.ConvertToProviderExpression,
+                        sourceMapping.Converter?.ConvertToProviderExpression)
+                    && ExpressionEqualityComparer.Instance.Equals(
+                        targetMapping.Converter?.ConvertFromProviderExpression,
+                        sourceMapping.Converter?.ConvertFromProviderExpression)
+                    && (targetMapping.ElementTypeMapping is not RelationalTypeMapping targetElementMapping
+                        || sourceMapping.ElementTypeMapping is not RelationalTypeMapping sourceElementMapping
+                        || HaveSameConverters(targetElementMapping, sourceElementMapping));
 
             Expression TranslateSetterValueSelector(
                 ShapedQueryExpression source,
