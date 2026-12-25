@@ -56,7 +56,9 @@ public static class RelationalQueryableExtensions
     ///     <para>
     ///         As with any API that accepts SQL it is important to parameterize any user input to protect against a SQL injection
     ///         attack. You can include parameter place holders in the SQL query string and then supply parameter values as additional
-    ///         arguments. Any parameter values you supply will automatically be converted to a <see cref="DbParameter" />.
+    ///         arguments, for example:
+    ///         <c>context.Blogs.FromSqlRaw("SELECT * FROM Blogs WHERE Name = {0}", blogName)</c>.
+    ///         Any parameter values you supply will automatically be converted to a <see cref="DbParameter" />.
     ///     </para>
     ///     <para>
     ///         However, <b>never</b> pass a concatenated or interpolated string (<c>$""</c>) with non-validated user-provided values
@@ -65,7 +67,8 @@ public static class RelationalQueryableExtensions
     ///     </para>
     ///     <para>
     ///         This overload also accepts <see cref="DbParameter" /> instances as parameter values. In addition to using positional
-    ///         placeholders as above (<c>{0}</c>), you can also use named placeholders directly in the SQL query string.
+    ///         placeholders as above (<c>{0}</c>), you can also use named placeholders directly in the SQL query string, for example:
+    ///         <c>context.Blogs.FromSqlRaw("SELECT * FROM Blogs WHERE Name = @name", new SqlParameter("name", blogName))</c>.
     ///     </para>
     ///     <para>
     ///         See <see href="https://aka.ms/efcore-docs-raw-sql">Executing raw SQL commands with EF Core</see>
