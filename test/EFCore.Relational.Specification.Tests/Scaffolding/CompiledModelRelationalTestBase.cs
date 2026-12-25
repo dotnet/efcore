@@ -1307,6 +1307,35 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
             });
 
     [Fact]
+    public virtual Task Provider_value_semantics_of_a_converter_in_a_compiled_model()
+        => Test(
+            modelBuilder => modelBuilder.Entity<EntityWithFlag>(
+                eb =>
+                {
+                    eb.Property(e => e.Id).ValueGeneratedNever();
+                    eb.Property(e => e.Flag).HasConversion(new BoolToTwoValuesConverter<string>("B", "A"));
+                }),
+            model =>
+                Assert.NotNull(
+                    model.FindEntityType(typeof(EntityWithFlag))!.FindProperty(nameof(EntityWithFlag.Flag))!.GetTypeMapping()
+                        .ProviderValueSemantics),
+            async c =>
+            {
+                c.AddRange(new EntityWithFlag { Id = 1, Flag = true }, new EntityWithFlag { Id = 2, Flag = false });
+                await c.SaveChangesAsync();
+                c.ChangeTracker.Clear();
+
+                // The values are "A" and "B", which order the other way round than false and true do.
+                Assert.Equal([2, 1], await c.Set<EntityWithFlag>().OrderBy(e => e.Flag).Select(e => e.Id).ToListAsync());
+            });
+
+    public class EntityWithFlag
+    {
+        public int Id { get; set; }
+        public bool Flag { get; set; }
+    }
+
+    [Fact]
     public virtual Task DbFunctions()
         => Test<DbFunctionContext>(
             assertModel: model =>

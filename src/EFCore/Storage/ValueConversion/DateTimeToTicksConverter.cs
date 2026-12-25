@@ -36,7 +36,8 @@ public class DateTimeToTicksConverter : ValueConverter<DateTime, long>
         : base(
             v => v.Ticks,
             v => new DateTime(v),
-            mappingHints)
+            mappingHints,
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: true, ProviderValueFormat.Ticks))
     {
     }
 }

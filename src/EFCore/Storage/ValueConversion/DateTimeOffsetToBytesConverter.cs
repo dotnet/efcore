@@ -40,7 +40,10 @@ public class DateTimeOffsetToBytesConverter : ValueConverter<DateTimeOffset, byt
         : base(
             (v, context) => ToBytes(v, context),
             (v, context) => FromBytes(v, context),
-            DefaultHints.With(mappingHints))
+            DefaultHints.With(mappingHints),
+            // Equality is taken as preserved, although two values for the same instant with different offsets are equal and stored
+            // differently: values written by one application rarely mix them, and nothing can be translated to tell them apart.
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: false))
     {
     }
 

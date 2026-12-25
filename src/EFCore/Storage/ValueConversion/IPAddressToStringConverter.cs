@@ -39,7 +39,8 @@ public class IPAddressToStringConverter : ValueConverter<IPAddress?, string?>
         : base(
             ToString(),
             ToIPAddress(),
-            DefaultHints.With(mappingHints))
+            DefaultHints.With(mappingHints),
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: false))
     {
     }
 

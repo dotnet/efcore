@@ -281,7 +281,7 @@ public partial class ManyTypesEntityType
         boolToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "B" : "A"))), bool (string v, DbContext context) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0]))),
+            converter: new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "B" : "A"))), bool (string v, DbContext context) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])), default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueFirstCharacterFormat('B'))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "B" : "A"))), bool (string v, DbContext context) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])))));
@@ -322,7 +322,7 @@ public partial class ManyTypesEntityType
         boolToTwoValuesConverterProperty.TypeMapping = CosmosTypeMapping<byte>.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<byte>.Default,
-            converter: new ValueConverter<bool, byte>(byte (bool v, DbContext context) => ((byte)((v ? 1 : 0))), bool (byte v, DbContext context) => v == 1),
+            converter: new ValueConverter<bool, byte>(byte (bool v, DbContext context) => ((byte)((v ? 1 : 0))), bool (byte v, DbContext context) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((byte)(0)))), ((object)(false))), new KeyValuePair<object, object>(((object)(((byte)(1)))), ((object)(true))) }, default(ProviderValueFormat), ((object)(false))))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, byte>(
                 JsonByteReaderWriter.Instance,
                 new ValueConverter<bool, byte>(byte (bool v, DbContext context) => ((byte)((v ? 1 : 0))), bool (byte v, DbContext context) => v == 1)));
@@ -364,7 +364,7 @@ public partial class ManyTypesEntityType
         boolToZeroOneConverterProperty.TypeMapping = CosmosTypeMapping<short>.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<short>.Default,
-            converter: new ValueConverter<bool, short>(short (bool v, DbContext context) => ((short)((v ? 1 : 0))), bool (short v, DbContext context) => v == 1),
+            converter: new ValueConverter<bool, short>(short (bool v, DbContext context) => ((short)((v ? 1 : 0))), bool (short v, DbContext context) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((short)(0)))), ((object)(false))), new KeyValuePair<object, object>(((object)(((short)(1)))), ((object)(true))) }, default(ProviderValueFormat), ((object)(false))))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, short>(
                 JsonInt16ReaderWriter.Instance,
                 new ValueConverter<bool, short>(short (bool v, DbContext context) => ((short)((v ? 1 : 0))), bool (short v, DbContext context) => v == 1)));
@@ -449,7 +449,7 @@ public partial class ManyTypesEntityType
             comparer: ValueComparer<byte[]>.Default,
             keyComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<byte[], string>(string (byte[] v, DbContext context) => Convert.ToBase64String(v), byte[] (string v, DbContext context) => Convert.FromBase64String(v)),
+            converter: new ValueConverter<byte[], string>(string (byte[] v, DbContext context) => Convert.ToBase64String(v), byte[] (string v, DbContext context) => Convert.FromBase64String(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<byte[], string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<byte[], string>(string (byte[] v, DbContext context) => Convert.ToBase64String(v), byte[] (string v, DbContext context) => Convert.FromBase64String(v))));
@@ -490,7 +490,7 @@ public partial class ManyTypesEntityType
         castingConverterProperty.TypeMapping = CosmosTypeMapping<decimal>.Default.Clone(
             comparer: DefaultValueComparer<int>.Default,
             providerValueComparer: DefaultValueComparer<decimal>.Default,
-            converter: new ValueConverter<int, decimal>(decimal (int v, DbContext context) => ((decimal)v), int (decimal v, DbContext context) => ((int)v)),
+            converter: new ValueConverter<int, decimal>(decimal (int v, DbContext context) => ((decimal)v), int (decimal v, DbContext context) => ((int)v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, decimal>(
                 CosmosJsonDecimalReaderWriter.Instance,
                 new ValueConverter<int, decimal>(decimal (int v, DbContext context) => ((decimal)v), int (decimal v, DbContext context) => ((int)v))));
@@ -655,7 +655,7 @@ public partial class ManyTypesEntityType
         charToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<char>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<char, string>(string (char v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v, DbContext context) => (v.Length < 1 ? '\0' : v[0])),
+            converter: new ValueConverter<char, string>(string (char v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v, DbContext context) => (v.Length < 1 ? '\0' : v[0]), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<char, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<char, string>(string (char v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v, DbContext context) => (v.Length < 1 ? '\0' : v[0]))));
@@ -732,7 +732,7 @@ public partial class ManyTypesEntityType
         dateOnlyToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<DateOnly>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<DateOnly, string>(string (DateOnly v, DbContext context) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v, DbContext context) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None)),
+            converter: new ValueConverter<DateOnly, string>(string (DateOnly v, DbContext context) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v, DbContext context) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateOnly, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<DateOnly, string>(string (DateOnly v, DbContext context) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v, DbContext context) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None))));
@@ -809,7 +809,7 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToBinaryConverterProperty.TypeMapping = CosmosTypeMapping<long>.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v, DbContext context) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v, DbContext context) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v)),
+            converter: new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v, DbContext context) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v, DbContext context) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, long>(
                 JsonInt64ReaderWriter.Instance,
                 new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v, DbContext context) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v, DbContext context) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v))));
@@ -851,7 +851,7 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToBytesConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => Convert.ToBase64String(DateTimeOffsetToBytesConverter.ToBytes(v, context)), DateTimeOffset (string v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(Convert.FromBase64String(v), context)),
+            converter: new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => Convert.ToBase64String(DateTimeOffsetToBytesConverter.ToBytes(v, context)), DateTimeOffset (string v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(Convert.FromBase64String(v), context), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => Convert.ToBase64String(DateTimeOffsetToBytesConverter.ToBytes(v, context)), DateTimeOffset (string v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(Convert.FromBase64String(v), context))));
@@ -893,7 +893,7 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v, DbContext context) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v, DbContext context) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v, DbContext context) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture))));
@@ -935,7 +935,7 @@ public partial class ManyTypesEntityType
         dateTimeToBinaryConverterProperty.TypeMapping = CosmosTypeMapping<long>.Default.Clone(
             comparer: DefaultValueComparer<DateTime>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<DateTime, long>(long (DateTime v, DbContext context) => v.ToBinary(), DateTime (long v, DbContext context) => DateTime.FromBinary(v)),
+            converter: new ValueConverter<DateTime, long>(long (DateTime v, DbContext context) => v.ToBinary(), DateTime (long v, DbContext context) => DateTime.FromBinary(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTime, long>(
                 JsonInt64ReaderWriter.Instance,
                 new ValueConverter<DateTime, long>(long (DateTime v, DbContext context) => v.ToBinary(), DateTime (long v, DbContext context) => DateTime.FromBinary(v))));
@@ -977,7 +977,7 @@ public partial class ManyTypesEntityType
         dateTimeToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<DateTime>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<DateTime, string>(string (DateTime v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v, DbContext context) => DateTime.Parse(v, CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<DateTime, string>(string (DateTime v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v, DbContext context) => DateTime.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTime, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<DateTime, string>(string (DateTime v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v, DbContext context) => DateTime.Parse(v, CultureInfo.InvariantCulture))));
@@ -1130,7 +1130,7 @@ public partial class ManyTypesEntityType
         decimalNumberToBytesConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<decimal>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<decimal, string>(string (decimal v, DbContext context) => Convert.ToBase64String(NumberToBytesConverter<decimal>.DecimalToBytes(v)), decimal (string v, DbContext context) => (Convert.FromBase64String(v) == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(Convert.FromBase64String(v)))),
+            converter: new ValueConverter<decimal, string>(string (decimal v, DbContext context) => Convert.ToBase64String(NumberToBytesConverter<decimal>.DecimalToBytes(v)), decimal (string v, DbContext context) => (Convert.FromBase64String(v) == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(Convert.FromBase64String(v))), default(ConverterMappingHints), new ProviderValueSemantics(false, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<decimal, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<decimal, string>(string (decimal v, DbContext context) => Convert.ToBase64String(NumberToBytesConverter<decimal>.DecimalToBytes(v)), decimal (string v, DbContext context) => (Convert.FromBase64String(v) == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(Convert.FromBase64String(v))))));
@@ -1172,7 +1172,7 @@ public partial class ManyTypesEntityType
         decimalNumberToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<decimal>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<decimal, string>(string (decimal v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v, DbContext context) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<decimal, string>(string (decimal v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v, DbContext context) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<decimal, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<decimal, string>(string (decimal v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v, DbContext context) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
@@ -1309,7 +1309,7 @@ public partial class ManyTypesEntityType
         doubleNumberToBytesConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultDoubleValueComparer.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<double, string>(string (double v, DbContext context) => Convert.ToBase64String(NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v))), double (string v, DbContext context) => (Convert.FromBase64String(v) == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(Convert.FromBase64String(v)), 0))),
+            converter: new ValueConverter<double, string>(string (double v, DbContext context) => Convert.ToBase64String(NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v))), double (string v, DbContext context) => (Convert.FromBase64String(v) == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(Convert.FromBase64String(v)), 0)), default(ConverterMappingHints), new ProviderValueSemantics(false, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<double, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<double, string>(string (double v, DbContext context) => Convert.ToBase64String(NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v))), double (string v, DbContext context) => (Convert.FromBase64String(v) == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(Convert.FromBase64String(v)), 0)))));
@@ -1351,7 +1351,7 @@ public partial class ManyTypesEntityType
         doubleNumberToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultDoubleValueComparer.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<double, string>(string (double v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v, DbContext context) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<double, string>(string (double v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v, DbContext context) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<double, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<double, string>(string (double v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v, DbContext context) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
@@ -1725,7 +1725,7 @@ public partial class ManyTypesEntityType
         enumToNumberConverterProperty.TypeMapping = CosmosTypeMapping<int>.Default.Clone(
             comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
             providerValueComparer: DefaultValueComparer<int>.Default,
-            converter: new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value, DbContext context) => ((int)value), CompiledModelTestBase.Enum32 (int value, DbContext context) => ((CompiledModelTestBase.Enum32)value)),
+            converter: new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value, DbContext context) => ((int)value), CompiledModelTestBase.Enum32 (int value, DbContext context) => ((CompiledModelTestBase.Enum32)value), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                 JsonInt32ReaderWriter.Instance,
                 new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value, DbContext context) => ((int)value), CompiledModelTestBase.Enum32 (int value, DbContext context) => ((CompiledModelTestBase.Enum32)value))));
@@ -1767,7 +1767,7 @@ public partial class ManyTypesEntityType
         enumToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v, DbContext context) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v, DbContext context) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v)),
+            converter: new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v, DbContext context) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v, DbContext context) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v), default(ConverterMappingHints), ProviderValueSemanticsFactory.ForEnumAsString<CompiledModelTestBase.Enum32>()),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v, DbContext context) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v, DbContext context) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v))));
@@ -2302,7 +2302,7 @@ public partial class ManyTypesEntityType
         guidToBytesConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<Guid>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<Guid, string>(string (Guid v, DbContext context) => Convert.ToBase64String(v.ToByteArray()), Guid (string v, DbContext context) => new Guid(Convert.FromBase64String(v))),
+            converter: new ValueConverter<Guid, string>(string (Guid v, DbContext context) => Convert.ToBase64String(v.ToByteArray()), Guid (string v, DbContext context) => new Guid(Convert.FromBase64String(v)), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Guid, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<Guid, string>(string (Guid v, DbContext context) => Convert.ToBase64String(v.ToByteArray()), Guid (string v, DbContext context) => new Guid(Convert.FromBase64String(v)))));
@@ -2344,7 +2344,7 @@ public partial class ManyTypesEntityType
         guidToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<Guid>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<Guid, string>(string (Guid v, DbContext context) => v.ToString("D"), Guid (string v, DbContext context) => new Guid(v)),
+            converter: new ValueConverter<Guid, string>(string (Guid v, DbContext context) => v.ToString("D"), Guid (string v, DbContext context) => new Guid(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Guid, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<Guid, string>(string (Guid v, DbContext context) => v.ToString("D"), Guid (string v, DbContext context) => new Guid(v))));
@@ -2426,7 +2426,7 @@ public partial class ManyTypesEntityType
         iPAddressToBytesConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<IPAddress>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<IPAddress, string>(string (IPAddress v, DbContext context) => Convert.ToBase64String(v.GetAddressBytes()), IPAddress (string v, DbContext context) => new IPAddress(Convert.FromBase64String(v))),
+            converter: new ValueConverter<IPAddress, string>(string (IPAddress v, DbContext context) => Convert.ToBase64String(v.GetAddressBytes()), IPAddress (string v, DbContext context) => new IPAddress(Convert.FromBase64String(v)), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<IPAddress, string>(string (IPAddress v, DbContext context) => Convert.ToBase64String(v.GetAddressBytes()), IPAddress (string v, DbContext context) => new IPAddress(Convert.FromBase64String(v)))));
@@ -2467,7 +2467,7 @@ public partial class ManyTypesEntityType
         iPAddressToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<IPAddress>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<IPAddress, string>(string (IPAddress v, DbContext context) => ((object)v).ToString(), IPAddress (string v, DbContext context) => IPAddress.Parse(v)),
+            converter: new ValueConverter<IPAddress, string>(string (IPAddress v, DbContext context) => ((object)v).ToString(), IPAddress (string v, DbContext context) => IPAddress.Parse(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<IPAddress, string>(string (IPAddress v, DbContext context) => ((object)v).ToString(), IPAddress (string v, DbContext context) => IPAddress.Parse(v))));
@@ -3008,7 +3008,7 @@ public partial class ManyTypesEntityType
         intNumberToBytesConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<int>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<int, string>(string (int v, DbContext context) => Convert.ToBase64String(NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v))), int (string v, DbContext context) => (Convert.FromBase64String(v) == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((Convert.FromBase64String(v).Length == 0 ? new byte[4] : Convert.FromBase64String(v))), 0))),
+            converter: new ValueConverter<int, string>(string (int v, DbContext context) => Convert.ToBase64String(NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v))), int (string v, DbContext context) => (Convert.FromBase64String(v) == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((Convert.FromBase64String(v).Length == 0 ? new byte[4] : Convert.FromBase64String(v))), 0)), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<int, string>(string (int v, DbContext context) => Convert.ToBase64String(NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v))), int (string v, DbContext context) => (Convert.FromBase64String(v) == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((Convert.FromBase64String(v).Length == 0 ? new byte[4] : Convert.FromBase64String(v))), 0)))));
@@ -3050,7 +3050,7 @@ public partial class ManyTypesEntityType
         intNumberToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<int>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<int, string>(string (int v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v, DbContext context) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<int, string>(string (int v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v, DbContext context) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(true, false, ProviderValueFormat.InvariantText)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<int, string>(string (int v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v, DbContext context) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
@@ -5449,7 +5449,7 @@ public partial class ManyTypesEntityType
         physicalAddressToBytesConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<PhysicalAddress>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v, DbContext context) => Convert.ToBase64String(v.GetAddressBytes()), PhysicalAddress (string v, DbContext context) => new PhysicalAddress(Convert.FromBase64String(v))),
+            converter: new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v, DbContext context) => Convert.ToBase64String(v.GetAddressBytes()), PhysicalAddress (string v, DbContext context) => new PhysicalAddress(Convert.FromBase64String(v)), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v, DbContext context) => Convert.ToBase64String(v.GetAddressBytes()), PhysicalAddress (string v, DbContext context) => new PhysicalAddress(Convert.FromBase64String(v)))));
@@ -5490,7 +5490,7 @@ public partial class ManyTypesEntityType
         physicalAddressToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<PhysicalAddress>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v, DbContext context) => ((object)v).ToString(), PhysicalAddress (string v, DbContext context) => PhysicalAddress.Parse(v)),
+            converter: new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v, DbContext context) => ((object)v).ToString(), PhysicalAddress (string v, DbContext context) => PhysicalAddress.Parse(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v, DbContext context) => ((object)v).ToString(), PhysicalAddress (string v, DbContext context) => PhysicalAddress.Parse(v))));
@@ -6294,7 +6294,7 @@ public partial class ManyTypesEntityType
         timeOnlyToStringConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<TimeOnly>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<TimeOnly, string>(string (TimeOnly v, DbContext context) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v, DbContext context) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None)),
+            converter: new ValueConverter<TimeOnly, string>(string (TimeOnly v, DbContext context) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v, DbContext context) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeOnly, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<TimeOnly, string>(string (TimeOnly v, DbContext context) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v, DbContext context) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None))));
@@ -6336,7 +6336,7 @@ public partial class ManyTypesEntityType
         timeOnlyToTicksConverterProperty.TypeMapping = CosmosTypeMapping<long>.Default.Clone(
             comparer: DefaultValueComparer<TimeOnly>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<TimeOnly, long>(long (TimeOnly v, DbContext context) => v.Ticks, TimeOnly (long v, DbContext context) => new TimeOnly(v)),
+            converter: new ValueConverter<TimeOnly, long>(long (TimeOnly v, DbContext context) => v.Ticks, TimeOnly (long v, DbContext context) => new TimeOnly(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, ProviderValueFormat.Ticks)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeOnly, long>(
                 JsonInt64ReaderWriter.Instance,
                 new ValueConverter<TimeOnly, long>(long (TimeOnly v, DbContext context) => v.Ticks, TimeOnly (long v, DbContext context) => new TimeOnly(v))));
@@ -6455,7 +6455,7 @@ public partial class ManyTypesEntityType
         timeSpanToTicksConverterProperty.TypeMapping = CosmosTypeMapping<long>.Default.Clone(
             comparer: DefaultValueComparer<TimeSpan>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<TimeSpan, long>(long (TimeSpan v, DbContext context) => v.Ticks, TimeSpan (long v, DbContext context) => new TimeSpan(v)),
+            converter: new ValueConverter<TimeSpan, long>(long (TimeSpan v, DbContext context) => v.Ticks, TimeSpan (long v, DbContext context) => new TimeSpan(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, ProviderValueFormat.Ticks)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeSpan, long>(
                 JsonInt64ReaderWriter.Instance,
                 new ValueConverter<TimeSpan, long>(long (TimeSpan v, DbContext context) => v.Ticks, TimeSpan (long v, DbContext context) => new TimeSpan(v))));

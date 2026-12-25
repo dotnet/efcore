@@ -1239,14 +1239,20 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     ? MemberAccessExpression(
                         SyntaxKind.SimpleMemberAccessExpression,
                         Generate(enumType),
-                        IdentifierName(next))
+                        EnumMemberName(next))
                     : BinaryExpression(
                         SyntaxKind.BitwiseOrExpression, last,
                         MemberAccessExpression(
                             SyntaxKind.SimpleMemberAccessExpression,
                             Generate(enumType),
-                            IdentifierName(next))))!;
+                            EnumMemberName(next))))!;
         }
+
+        // A member can be named with a keyword, such as @class, and then has to be written with the @.
+        static IdentifierNameSyntax EnumMemberName(string name)
+            => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None
+                ? IdentifierName(name)
+                : IdentifierName(Identifier("@" + name));
 
         ExpressionSyntax HandleValueTuple(ITuple tuple)
         {

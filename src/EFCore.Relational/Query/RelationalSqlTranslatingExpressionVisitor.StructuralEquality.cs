@@ -545,6 +545,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                         return false;
                     }
 
+                    // The properties are compared as they are when they are compared one by one: a value that is stored in a form
+                    // that does not compare like the value is converted first.
+                    (leftTranslation, rightTranslation) = AlignProviderValues(leftTranslation, rightTranslation, ordering: false);
+
                     var comparison = _sqlExpressionFactory.MakeBinary(nodeType, leftTranslation, rightTranslation, boolTypeMapping)!;
 
                     // If we have a required property and one of the sides is a constant null,

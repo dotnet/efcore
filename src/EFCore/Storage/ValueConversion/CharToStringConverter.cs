@@ -40,7 +40,8 @@ public class CharToStringConverter : StringCharConverter<char, string>
         : base(
             ToString(),
             ToChar(),
-            DefaultHints.With(mappingHints))
+            DefaultHints.With(mappingHints),
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: true))
     {
     }
 

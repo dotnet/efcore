@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion.Internal;
+
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 /// <summary>
@@ -58,7 +60,8 @@ public class CastingConverter<TModel, TProvider> : ValueConverter<TModel, TProvi
         : base(
             Convert<TModel, TProvider>(),
             Convert<TProvider, TModel>(),
-            DefaultHints?.With(mappingHints) ?? mappingHints)
+            DefaultHints?.With(mappingHints) ?? mappingHints,
+            ProviderValueSemanticsFactory.ForNumericCast(typeof(TModel), typeof(TProvider)))
     {
     }
 

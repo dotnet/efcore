@@ -37,7 +37,10 @@ public class DateTimeToBinaryConverter : ValueConverter<DateTime, long>
         : base(
             v => v.ToBinary(),
             v => DateTime.FromBinary(v),
-            mappingHints)
+            mappingHints,
+            // Equality is taken as preserved, although two values that differ only in their DateTimeKind are equal and stored
+            // differently: values written by one application rarely mix them, and nothing can be translated to tell them apart.
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: false))
     {
     }
 

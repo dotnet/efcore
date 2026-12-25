@@ -123,6 +123,65 @@ Assert.Equal(timestamp, item.Data.Timestamp);
         public sealed class ScalingLongConverter() : ValueConverter<long, long>(value => value * 10, value => value / 10);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Enum_as_string_greater_than_parameter(bool async)
+        => TestEnumAsStringGreaterThanParameter(async, precompilationErrorAsserter: null);
+
+    protected async Task TestEnumAsStringGreaterThanParameter(
+        bool async,
+        Action<List<PrecompiledQueryCodeGenerator.QueryPrecompilationError>>? precompilationErrorAsserter)
+    {
+        var factory = await InitializeNonSharedTest<PrecompiledProviderValueContext>(
+            seed: context =>
+            {
+                context.AddRange(
+                    new PrecompiledProviderValueContext.Item { Id = 1, Level = PrecompiledProviderValueContext.Level.Low },
+                    new PrecompiledProviderValueContext.Item { Id = 2, Level = PrecompiledProviderValueContext.Level.Medium },
+                    new PrecompiledProviderValueContext.Item { Id = 3, Level = PrecompiledProviderValueContext.Level.High });
+                return context.SaveChangesAsync();
+            });
+        ClearLog();
+
+        // The names do not order like the values, so the names that satisfy the comparison are found when the query is executed.
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.PrecompiledProviderValueContext(dbContextOptions);
+var level = (int)AdHocPrecompiledQueryRelationalTestBase.PrecompiledProviderValueContext.Level.Low;
+var ids = {{(async ? "await " : "")}}context.Items.Where(e => (int)e.Level > level).OrderBy(e => e.Id).Select(e => e.Id)
+    .{{(async ? "ToListAsync" : "ToList")}}();
+Assert.Equal([2, 3], ids);
+""",
+            typeof(PrecompiledProviderValueContext),
+            factory.GetOptions(),
+            precompilationErrorAsserter: precompilationErrorAsserter);
+    }
+
+    public class PrecompiledProviderValueContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Item> Items => Set<Item>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Item>(
+                b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.Level).HasConversion<string>();
+                });
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public Level Level { get; set; }
+        }
+
+        public enum Level
+        {
+            Low,
+            Medium,
+            High
+        }
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(false, false, true)]

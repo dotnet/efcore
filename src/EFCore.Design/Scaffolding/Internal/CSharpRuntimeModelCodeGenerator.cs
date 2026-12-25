@@ -912,7 +912,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
             foreach (var property in entityType.GetDeclaredProperties())
             {
-                Create(property, memberAccessReplacements, parameters);
+                CreateProperty(property, memberAccessReplacements, parameters);
             }
 
             foreach (var property in entityType.GetDeclaredServiceProperties())
@@ -1150,6 +1150,54 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                     .Append(_code.UnknownLiteral(providerValue))
                     .AppendLine(");")
                     .AppendLine();
+            }
+        }
+    }
+
+    private void CreateProperty(
+        IProperty property,
+        Dictionary<MemberInfo, QualifiedName>? memberAccessReplacements,
+        CSharpRuntimeAnnotationCodeGeneratorParameters parameters)
+    {
+        try
+        {
+            Create(property, memberAccessReplacements, parameters);
+        }
+        catch (NotSupportedException exception) when (FindConverterWithUnsupportedSemantics(property) is { } converter)
+        {
+            throw new InvalidOperationException(
+                DesignStrings.CompiledModelProviderValueSemantics(
+                    property.DeclaringType.ShortName(), property.Name, converter.GetType().ShortDisplayName()),
+                exception);
+        }
+    }
+
+    // The converter of the property, or of its elements, that describes its provider values with a value that is not a constant
+    // that code can be generated for, such as an instance of a class.
+    private ValueConverter? FindConverterWithUnsupportedSemantics(IProperty property)
+    {
+        var typeMapping = property.GetTypeMapping();
+        return IsUnsupported(typeMapping.Converter)
+            ? typeMapping.Converter
+            : IsUnsupported(typeMapping.ElementTypeMapping?.Converter)
+                ? typeMapping.ElementTypeMapping!.Converter
+                : null;
+
+        bool IsUnsupported(ValueConverter? converter)
+        {
+            if (converter?.ProviderValueSemantics is not { } semantics)
+            {
+                return false;
+            }
+
+            try
+            {
+                _code.Expression(semantics.ConstructorExpression, new HashSet<string>(), new HashSet<string>());
+                return false;
+            }
+            catch (NotSupportedException)
+            {
+                return true;
             }
         }
     }
@@ -2534,7 +2582,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
                 foreach (var property in complexType.GetProperties())
                 {
-                    Create(property, memberAccessReplacements, complexTypeParameters);
+                    CreateProperty(property, memberAccessReplacements, complexTypeParameters);
                 }
 
                 foreach (var nestedComplexProperty in complexType.GetComplexProperties())

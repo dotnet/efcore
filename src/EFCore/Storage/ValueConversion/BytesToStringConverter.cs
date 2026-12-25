@@ -36,7 +36,8 @@ public class BytesToStringConverter : ValueConverter<byte[]?, string?>
         : base(
             v => Convert.ToBase64String(v!),
             v => Convert.FromBase64String(v!),
-            mappingHints)
+            mappingHints,
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: false))
     {
     }
 

@@ -1338,6 +1338,9 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionTypePropertyBuilder<TProperty> HasConversion<TProvider>(System.Linq.Expressions.Expression<System.Func<TProperty, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, TProperty>> convertFromProviderExpression);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionTypePropertyBuilder<TProperty> HasConversion<TProvider>(System.Linq.Expressions.Expression<System.Func<TProperty, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, TProperty>> convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics providerValueSemantics);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionTypePropertyBuilder<TProperty> HasConversion<TProvider>(Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<TProperty, TProvider>? converter);"
         },
         {
@@ -2208,6 +2211,9 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexTypePropertyBuilder<TProperty> HasConversion<TProvider>(System.Linq.Expressions.Expression<System.Func<TProperty, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, TProperty>> convertFromProviderExpression);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexTypePropertyBuilder<TProperty> HasConversion<TProvider>(System.Linq.Expressions.Expression<System.Func<TProperty, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, TProperty>> convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics providerValueSemantics);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexTypePropertyBuilder<TProperty> HasConversion<TProvider>(Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<TProperty, TProvider>? converter);"
         },
         {
@@ -2926,6 +2932,12 @@
           "Value": "35000"
         },
         {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId ProviderValueConvertedInQuery"
+        },
+        {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId ProviderValueUsedInQueryWarning"
+        },
+        {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId QueryCanceled"
         },
         {
@@ -3191,6 +3203,12 @@
         },
         {
           "Member": "static void PropertyChangeDetectedSensitive(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.ChangeTracking> diagnostics, Microsoft.EntityFrameworkCore.ChangeTracking.Internal.InternalEntityEntry internalEntityEntry, Microsoft.EntityFrameworkCore.Metadata.IProperty property, object? oldValue, object? newValue);"
+        },
+        {
+          "Member": "static void ProviderValueConvertedInQuery(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, System.Linq.Expressions.Expression expression, Microsoft.EntityFrameworkCore.Metadata.IProperty? property);"
+        },
+        {
+          "Member": "static void ProviderValueUsedInQueryWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, System.Linq.Expressions.Expression expression, Microsoft.EntityFrameworkCore.Metadata.IProperty? property);"
         },
         {
           "Member": "static void QueryCanceled(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, System.Type contextType);"
@@ -4535,6 +4553,15 @@
           "Member": "static string PropertyWrongType(object? property, object? type, object? otherType);"
         },
         {
+          "Member": "static string ProviderValueMapDuplicateProviderValue(object? providerValue);"
+        },
+        {
+          "Member": "static string ProviderValueMapWrongOtherValuesType(object? modelValue, object? modelType);"
+        },
+        {
+          "Member": "static string ProviderValueMapWrongType(object? providerValue, object? modelValue, object? providerType, object? modelType);"
+        },
+        {
           "Member": "static string QueryEntityMaterializationConditionWrongShape(object? entityType);"
         },
         {
@@ -4888,6 +4915,9 @@
           "Member": "static string PropertyMethodInvoked { get; }"
         },
         {
+          "Member": "static string ProviderValueMapOtherValuesAmbiguous { get; }"
+        },
+        {
           "Member": "static string QueryNotPrecompiled { get; }"
         },
         {
@@ -4980,6 +5010,9 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer ProviderValueComparer { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics? ProviderValueSemantics { get; }"
         }
       ]
     },
@@ -19815,6 +19848,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasConversion<TProvider>(System.Linq.Expressions.Expression<System.Func<TProperty, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TProperty>> convertFromProviderExpression);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasConversion<TProvider>(System.Linq.Expressions.Expression<System.Func<TProperty, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, TProperty>> convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics providerValueSemantics);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasConversion<TProvider>(System.Linq.Expressions.Expression<System.Func<TProperty, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TProperty>> convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics providerValueSemantics);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasConversion<TProvider>(Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<TProperty, TProvider>? converter);"
         },
         {
@@ -20206,6 +20245,100 @@
         },
         {
           "Member": "virtual string MismatchedProviderName { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "class Microsoft.EntityFrameworkCore.Diagnostics.ProviderValueConversionEventData : Microsoft.EntityFrameworkCore.Diagnostics.EventData",
+      "Methods": [
+        {
+          "Member": "ProviderValueConversionEventData(Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase eventDefinition, System.Func<Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase, Microsoft.EntityFrameworkCore.Diagnostics.EventData, string> messageGenerator, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, System.Linq.Expressions.Expression expression, Microsoft.EntityFrameworkCore.Metadata.IProperty? property);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual System.Linq.Expressions.Expression Expression { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.IProperty? Property { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter ValueConverter { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFirstCharacterFormat : Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat",
+      "Methods": [
+        {
+          "Member": "ProviderValueFirstCharacterFormat(char trueCharacter);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual char TrueCharacter { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "abstract class Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat",
+      "Methods": [
+        {
+          "Member": "ProviderValueFormat();"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "abstract System.Linq.Expressions.Expression ConstructorExpression { get; }",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "static Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat InvariantText { get; }"
+        },
+        {
+          "Member": "static Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat Ticks { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueMapFormat : Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat",
+      "Methods": [
+        {
+          "Member": "ProviderValueMapFormat(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<object, object>> entries, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat? otherValuesFormat = null, object? otherValuesModelValue = null);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<object, object>> Entries { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat? OtherValuesFormat { get; }"
+        },
+        {
+          "Member": "virtual object? OtherValuesModelValue { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics",
+      "Methods": [
+        {
+          "Member": "ProviderValueSemantics(bool preservesEquality, bool preservesOrder, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat? format = null);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual System.Linq.Expressions.Expression ConstructorExpression { get; }",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat? Format { get; }"
+        },
+        {
+          "Member": "virtual bool PreservesEquality { get; }"
+        },
+        {
+          "Member": "virtual bool PreservesOrder { get; }"
         }
       ]
     },
@@ -23905,6 +24038,9 @@
           "Member": "ValueConverter(System.Linq.Expressions.LambdaExpression convertToProviderExpression, System.Linq.Expressions.LambdaExpression convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ConverterMappingHints? mappingHints = null);"
         },
         {
+          "Member": "ValueConverter(System.Linq.Expressions.LambdaExpression convertToProviderExpression, System.Linq.Expressions.LambdaExpression convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ConverterMappingHints? mappingHints, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics? providerValueSemantics);"
+        },
+        {
           "Member": "static System.Type CheckTypeSupported(System.Type type, System.Type converterType, params System.Type[] supportedTypes);"
         },
         {
@@ -23939,6 +24075,9 @@
         },
         {
           "Member": "abstract System.Type ProviderClrType { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics? ProviderValueSemantics { get; }"
         }
       ]
     },
@@ -23952,10 +24091,16 @@
           "Member": "ValueConverter(System.Linq.Expressions.Expression<System.Func<TModel, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, TModel>> convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ConverterMappingHints? mappingHints);"
         },
         {
+          "Member": "ValueConverter(System.Linq.Expressions.Expression<System.Func<TModel, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, TModel>> convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ConverterMappingHints? mappingHints, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics? providerValueSemantics);"
+        },
+        {
           "Member": "ValueConverter(System.Linq.Expressions.Expression<System.Func<TModel, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TModel>> convertFromProviderExpression);"
         },
         {
           "Member": "ValueConverter(System.Linq.Expressions.Expression<System.Func<TModel, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TModel>> convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ConverterMappingHints? mappingHints);"
+        },
+        {
+          "Member": "ValueConverter(System.Linq.Expressions.Expression<System.Func<TModel, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TModel>> convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ConverterMappingHints? mappingHints, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics? providerValueSemantics);"
         }
       ],
       "Properties": [

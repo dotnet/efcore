@@ -24,20 +24,24 @@ public class ValueConverterTest
         Assert.Contains(CoreStrings.InvalidValueConverterExpression, exception.Message);
     }
 
-    [Theory, InlineData(false), InlineData(true)]
-    public void Constructor_expression_preserves_context_and_null_conversion(bool includeMappingHints)
+    public static readonly TheoryData<Func<ValueConverter, Expression>> ConstructorExpressions = new()
     {
-        var converter = new ValueConverter<string, string>(
-            (value, _) => value,
-            (value, _) => value,
-            convertsNulls: true);
+        c => c.ConstructorExpression,
+        c => c.ConstructorExpressionWithoutMappingHints,
+        c => c.ConstructorExpressionForConversionOnly
+    };
 
-        var constructorExpression = includeMappingHints
-            ? converter.ConstructorExpression
-            : converter.ConstructorExpressionWithoutMappingHints;
-        var recreated = Expression.Lambda<Func<ValueConverter<string, string>>>(constructorExpression).Compile()();
+    [Theory, MemberData(nameof(ConstructorExpressions))]
+    public void Constructor_expression_preserves_context_and_null_conversion(Func<ValueConverter, Expression> constructorExpression)
+    {
+        var converter = new NullConvertingConverter();
+        Assert.NotNull(converter.ProviderValueSemantics);
 
+        var recreated = Expression.Lambda<Func<ValueConverter<string, string>>>(constructorExpression(converter)).Compile()();
+
+        // What a converter says about its provider values does not hold for nulls, so one that converts them says nothing.
         Assert.True(recreated.ConvertsNulls);
+        Assert.Null(recreated.ProviderValueSemantics);
         Assert.Equal(2, recreated.ConvertToProviderExpression.Parameters.Count);
         Assert.Equal(2, recreated.ConvertFromProviderExpression.Parameters.Count);
     }
@@ -49,6 +53,14 @@ public class ValueConverterTest
         using var context = new DbContext(new DbContextOptions<DbContext>());
         Assert.Equal("override:3", converter.ConvertToProvider(3, context));
         Assert.Equal(42, converter.ConvertFromProvider("anything", context));
+    }
+
+    private sealed class NullConvertingConverter()
+        : ValueConverter<string, string>(
+            (value, _) => value, (value, _) => value, null, new ProviderValueSemantics(preservesEquality: true, preservesOrder: true))
+    {
+        public override bool ConvertsNulls
+            => true;
     }
 
     private sealed class OverridingValueConverter()
@@ -151,6 +163,25 @@ public class ValueConverterTest
             ? await first.Set<ContextConvertedEntity>().AsNoTracking().SingleAsync(e => e.Id == 2)
             : first.Set<ContextConvertedEntity>().AsNoTracking().Single(e => e.Id == 2);
         Assert.Equal("yBA", result.Value);
+    }
+
+    [Fact]
+    public void Context_aware_conversion_can_be_configured_with_provider_value_semantics()
+    {
+        var semantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: false);
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+
+        modelBuilder.Entity<ContextConvertedEntity>().Property(e => e.Value)
+            .HasConversion<string>((v, c) => AppendContext(v, c), (v, c) => AppendContext(v, c), semantics);
+
+        var property = modelBuilder.FinalizeModel().FindEntityType(typeof(ContextConvertedEntity))!.FindProperty(
+            nameof(ContextConvertedEntity.Value))!;
+        var converter = property.GetValueConverter()!;
+
+        Assert.Same(semantics, converter.ProviderValueSemantics);
+        Assert.Same(semantics, property.GetTypeMapping().ProviderValueSemantics);
+        Assert.Equal("a-", converter.ConvertToProvider("a", null));
+        Assert.Equal("b-", converter.ConvertFromProvider("b", null));
     }
 
     private static int ContextOffset(DbContext? context)
