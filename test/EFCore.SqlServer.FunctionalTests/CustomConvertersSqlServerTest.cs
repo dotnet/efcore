@@ -188,6 +188,35 @@ WHERE [o].[Id] = 1
 """);
     }
 
+    [Fact]
+    public virtual void Character_arithmetic_with_numeric_converter()
+    {
+        using var context = CreateContext();
+
+        context.Add(
+            new BuiltInDataTypes { Id = 292, TestCharacter = 'a' });
+
+        context.SaveChanges();
+
+        Fixture.TestSqlLoggerFactory.Clear();
+
+        var query = context.Set<BuiltInDataTypes>()
+            .Where(e => e.Id == 292 && e.TestCharacter + 1 == 98)
+            .Select(b => new { Add = b.TestCharacter + 1, Subtract = b.TestCharacter - 'A' })
+            .ToList();
+
+        var actual = Assert.Single(query);
+        Assert.Equal(98, actual.Add);
+        Assert.Equal(32, actual.Subtract);
+
+        AssertSql(
+            """
+SELECT [b].[TestCharacter] + 1 AS [Add], [b].[TestCharacter] - 65 AS [Subtract]
+FROM [BuiltInDataTypes] AS [b]
+WHERE [b].[Id] = 292 AND [b].[TestCharacter] + 1 = 98
+""");
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 
