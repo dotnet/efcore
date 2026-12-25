@@ -20,22 +20,20 @@ PowerShell module: `Add-Migration`, `Update-Database`, `Scaffold-DbContext`, `Op
 
 NuGet package `Microsoft.EntityFrameworkCore.Tasks` provides build/publish-time compiled model and precompiled query generation. Targets in `buildTransitive/Microsoft.EntityFrameworkCore.Tasks.targets`.
 
+Generation runs inner builds with extra global properties, which rebuild referenced projects into the same intermediate paths. Don't fan these inner builds out in parallel across sibling projects; they race on shared outputs.
+
 ## Command Option Ownership
 
-Trace an option to the code that consumes it before changing command or operation contracts. The outer `dotnet-ef` launcher builds the project and forwards remaining command-line arguments to `ef.dll`; the inner command under `src/ef/Commands/` parses command-specific options.
+Trace an option from the public entry point to its consumer before changing command or operation contracts. Launcher argument forwarding is generic: keep presentation behavior in the command, and add executor parameters only when the design-time operation consumes them.
 
-- Keep presentation-only behavior in the inner command. For example, suppressing the completion message from `MigrationsAddCommand.Execute()` should guard its `Reporter.WriteInformation()` call and must not change `IOperationExecutor.AddMigration()`.
-- Forward a value through `OperationExecutorBase` only when the design-time operation in `Microsoft.EntityFrameworkCore.Design` needs it.
 - Before invoking a new design-time operation or passing a new parameter, compare the loaded `Microsoft.EntityFrameworkCore.Design` version (`executor.EFCoreVersion`) against the release that introduced it. Use `SemanticVersionComparer` and throw `CommandException(Resources.VersionRequired(...))` if the version is lower. For a new optional parameter, apply the check only when it is used.
 - Treat PMC and `EFCore.Tasks` as separate entry points. Change them only when the requested behavior applies to those surfaces too.
 
 ## Testing
 
-- CLI tests: `test/dotnet-ef.Tests/`, `test/ef.Tests/`
-- Outer-launcher argument forwarding does not prove inner-command option parsing or output. For a presentation option, propose separate inner-command tests for parsing and for the emitted output, with and without the option and in structured-output mode. Identify the needed executor/reporter seam rather than claiming that a help or forwarding test executes the design-time operation.
-- EFCore.Tasks has no dedicated test project — for task/target changes, create a test project and manually run `dotnet build` / `dotnet publish` with `EFOptimizeContext=true` to verify
+- Match tests to behavior: unit tests cover command parsing and presentation; end-to-end tests should exercise the user-facing entry point and verify observable effects, not just argument forwarding or a successful exit.
 
 ## Validation
 
-- For tool changes, create a test project and manually run affected commands to verify behavior
+- Run the owning functional tests and verify generated artifacts and resulting behavior, not just command success.
 - `dotnet ef migrations script` output matches expected DDL

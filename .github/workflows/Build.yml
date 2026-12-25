@@ -35,6 +35,8 @@ jobs:
         TrimmingTests
         NativeAotTests
         ApiBaseline
+        Design.TestUtilities
+        EFCore.Tasks.FunctionalTests
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +64,7 @@ jobs:
         env:
           CollectCoverage: true
         run: |
+          . ./activate.sh
           mkdir -p artifacts/coverage
           pattern=$(echo "$SQLSERVER_TEST_PROJECTS $ADDITIONAL_EXCLUDED_PROJECTS" | xargs -n1 | tr '\n' '|' | sed 's/|$//')
           failed=0
@@ -84,7 +87,60 @@ jobs:
         if: always()
         with:
           name: test-results-main-${{ matrix.os }}
-          path: artifacts/log/Debug/*
+          path: |
+            artifacts/log/Debug/*
+            artifacts/TestResults/Debug/
+
+  ToolingTests:
+    name: Tooling Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Install native dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
+
+      - name: Restore
+        if: runner.os != 'Windows'
+        run: ./restore.sh
+
+      - name: Restore
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: restore.cmd
+
+      - name: Test EFCore.Tasks
+        env:
+          CollectCoverage: true
+        run: |
+          . ./activate.sh
+          mkdir -p artifacts/coverage
+          dotnet test --project test/EFCore.Tasks.FunctionalTests/EFCore.Tasks.FunctionalTests.csproj --configuration Release --report-trx --results-directory artifacts/TestResults/Release/tooling
+
+      - name: Upload coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-tooling-tests-${{ matrix.os }}
+          path: artifacts/coverage/*.cobertura.xml
+          if-no-files-found: ignore
+
+      - name: Upload tooling diagnostics and test reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: tooling-tests-${{ matrix.os }}
+          path: |
+            artifacts/TestResults/Release/
+            artifacts/log/Release/
 
   Cosmos:
     strategy:
@@ -326,7 +382,7 @@ jobs:
 
   coverage:
     name: Upload coverage
-    needs: [Main, Cosmos, SqlServer, Sqlite, microsoft-data-sqlite]
+    needs: [Main, ToolingTests, Cosmos, SqlServer, Sqlite, microsoft-data-sqlite]
     runs-on: ubuntu-24.04
     if: always()
 

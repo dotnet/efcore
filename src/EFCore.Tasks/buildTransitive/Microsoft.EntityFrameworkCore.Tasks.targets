@@ -219,14 +219,16 @@ For Publish:
     </ItemGroup>
   </Target>
 
-  <!-- Go through the dependencies to check whether they need code generated for Native AOT -->
+  <!-- Go through the dependencies to check whether they need code generated for Native AOT.
+       The dependencies are processed sequentially because each one rebuilds its own references, which would otherwise race
+       to write the same intermediate assemblies, and later dependencies need the code generated for earlier ones. -->
   <Target Name="_EFPrepareDependenciesForPublishAot"
           BeforeTargets="GetCopyToPublishDirectoryItems"
           Condition="'$(PublishAot)'=='true' And '$(_EFGenerationStage)'=='' and '@(_MSBuildProjectReferenceExistent)' != ''">
     <MSBuild
       Projects="@(_MSBuildProjectReferenceExistent)"
       Targets="_EFGenerateFilesBeforePublish"
-      BuildInParallel="$(BuildInParallel)"
+      BuildInParallel="false"
       Properties="%(_MSBuildProjectReferenceExistent.SetConfiguration);%(_MSBuildProjectReferenceExistent.SetPlatform);%(_MSBuildProjectReferenceExistent.SetTargetFramework);_EFPublishAot=true"
       Condition="'%(_MSBuildProjectReferenceExistent.BuildReference)' == 'true' and '@(ProjectReferenceWithConfiguration)' != '' "
       ContinueOnError="$(ContinueOnError)"
