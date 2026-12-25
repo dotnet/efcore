@@ -2045,7 +2045,7 @@ CREATE INDEX IX_Two on IndexTable ( IndexProperty ) WITH (FILLFACTOR = 50);",
             "DROP TABLE IndexTable;");
 
     [Fact]
-    public void Create_indexes_on_views()
+    public void Ignore_indexes_on_views()
         => Test(
             @"
 CREATE TABLE dbo.BaseTable (
@@ -2075,13 +2075,7 @@ ON dbo.TestView (Id);
             {
                 var view = dbModel.Tables.Single(t => t.Name == "TestView");
 
-                Assert.Single(view.Indexes);
-
-                var index = view.Indexes.Single();
-                Assert.True(index.IsUnique);
-                Assert.Collection(
-                    index.Columns,
-                    c => Assert.Equal("Id", c.Name));
+                Assert.Empty(view.Indexes);
 
                 var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
 
@@ -2094,16 +2088,7 @@ ON dbo.TestView (Id);
 
                 Assert.Empty(viewEntity.GetKeys());
 
-                Assert.Collection(
-                    viewEntity.GetIndexes(),
-                    i =>
-                    {
-                        Assert.True(i.IsUnique);
-                        Assert.Collection(
-                            i.Properties,
-                            p => Assert.Equal("Id", p.Name));
-                    });
-
+                Assert.Empty(viewEntity.GetIndexes());
                 Assert.Empty(viewEntity.GetForeignKeys());
                 Assert.Empty(viewEntity.GetNavigations());
                 Assert.Empty(viewEntity.GetSkipNavigations());

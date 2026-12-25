@@ -43,9 +43,9 @@
     <AzureResourceManagerCosmosDBVersion>1.5.0</AzureResourceManagerCosmosDBVersion>
     <OpenTelemetryExporterInMemoryVersion>1.21.0</OpenTelemetryExporterInMemoryVersion>
     <SQLitePCLRawVersion>3.0.5</SQLitePCLRawVersion>
-    <SQLite3MCPCLRawBundleVersion>2.7.1</SQLite3MCPCLRawBundleVersion>
+    <SQLite3MCPCLRawBundleVersion>2.8.0</SQLite3MCPCLRawBundleVersion>
     <XUnitV3Version>4.0.1</XUnitV3Version>
-    <MicrosoftDotNetXUnitV3ExtensionsVersion>11.0.0-beta.26614.3</MicrosoftDotNetXUnitV3ExtensionsVersion>
+    <MicrosoftDotNetXUnitV3ExtensionsVersion>11.0.0-beta.26621.101</MicrosoftDotNetXUnitV3ExtensionsVersion>
     <MicrosoftTestingPlatformVersion>2.5.1</MicrosoftTestingPlatformVersion>
     <MicrosoftTestingExtensionsCodeCoverageVersion>18.12.0</MicrosoftTestingExtensionsCodeCoverageVersion>
   </PropertyGroup>
@@ -56,7 +56,7 @@
   </PropertyGroup>
 
   <PropertyGroup Label="Tooling dependencies">
-    <ICSharpCodeDecompilerVersion>11.2.0.10050</ICSharpCodeDecompilerVersion>
+    <ICSharpCodeDecompilerVersion>11.3.0.10298</ICSharpCodeDecompilerVersion>
     <SystemCommandLineVersion>3.0.1</SystemCommandLineVersion>
   </PropertyGroup>
 </Project>
