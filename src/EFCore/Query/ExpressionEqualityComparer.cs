@@ -299,10 +299,18 @@ public sealed class ExpressionEqualityComparer : IEqualityComparer<Expression?>
 
     private struct ExpressionComparer
     {
-        private Dictionary<ParameterExpression, ParameterExpression> _parameterScope;
+        // The parameters (or variables) in scope on each side, innermost last. Declarations in the same position of the lambdas
+        // (or blocks, or catch blocks) being compared are at the same index, so that a reference to a parameter is compared by
+        // the declaration it refers to rather than by name. A parameter declared again (e.g. by a nested lambda) shadows the
+        // outer declaration until the nested scope is left.
+        private List<ParameterExpression>? _leftScope, _rightScope;
+
+        // The number of declarations in scope that aren't the same parameter on both sides. While there are none, a parameter
+        // refers to the corresponding declaration on both sides, so a node (or list) shared by both sides is equal to itself.
+        private int _differentDeclarations;
 
         public bool Compare(Expression? left, Expression? right)
-            => left == right
+            => IsShared(left, right)
                 || left != null
                 && right != null
                 && left.NodeType == right.NodeType
@@ -348,8 +356,16 @@ public sealed class ExpressionEqualityComparer : IEqualityComparer<Expression?>
                 && Compare(a.Conversion, b.Conversion);
 
         private bool CompareBlock(BlockExpression a, BlockExpression b)
-            => CompareExpressionList(a.Variables, b.Variables)
-                && CompareExpressionList(a.Expressions, b.Expressions);
+        {
+            if (!TryDeclare(a.Variables, b.Variables))
+            {
+                return false;
+            }
+
+            var result = CompareExpressionList(a.Expressions, b.Expressions);
+            Undeclare(a.Variables.Count);
+            return result;
+        }
 
         private bool CompareConditional(ConditionalExpression a, ConditionalExpression b)
             => Compare(a.Test, b.Test)
@@ -406,47 +422,71 @@ public sealed class ExpressionEqualityComparer : IEqualityComparer<Expression?>
 
         private bool CompareLambda(LambdaExpression a, LambdaExpression b)
         {
-            var n = a.Parameters.Count;
-
-            if (b.Parameters.Count != n)
+            if (!TryDeclare(a.Parameters, b.Parameters))
             {
                 return false;
             }
 
-            _parameterScope ??= [];
+            var result = Compare(a.Body, b.Body);
+            Undeclare(a.Parameters.Count);
+            return result;
+        }
 
-            for (var i = 0; i < n; i++)
+        // Brings the parameters (or variables) declared by a lambda (or block, or catch block) on each side into scope, if they
+        // correspond. The comparer is discarded if comparing throws, so the scope only needs to be left when comparing returns.
+        private bool TryDeclare(IReadOnlyList<ParameterExpression> a, IReadOnlyList<ParameterExpression> b)
+        {
+            if (a.Count != b.Count)
             {
-                var (p1, p2) = (a.Parameters[i], b.Parameters[i]);
+                return false;
+            }
 
-                if (p1.Type != p2.Type || p1.Name != p2.Name)
+            for (var i = 0; i < a.Count; i++)
+            {
+                if (a[i].Type != b[i].Type || a[i].Name != b[i].Name)
                 {
-                    for (var j = 0; j < i; j++)
-                    {
-                        _parameterScope.Remove(a.Parameters[j]);
-                    }
-
                     return false;
                 }
+            }
 
-                if (!_parameterScope.TryAdd(p1, p2))
+            var (leftScope, rightScope) = (_leftScope ??= [], _rightScope ??= []);
+
+            for (var i = 0; i < a.Count; i++)
+            {
+                leftScope.Add(a[i]);
+                rightScope.Add(b[i]);
+
+                if (a[i] != b[i])
                 {
-                    throw new InvalidOperationException(CoreStrings.SameParameterInstanceUsedInMultipleLambdas(p1.Name));
+                    _differentDeclarations++;
                 }
             }
 
-            try
-            {
-                return Compare(a.Body, b.Body);
-            }
-            finally
-            {
-                for (var i = 0; i < n; i++)
-                {
-                    _parameterScope.Remove(a.Parameters[i]);
-                }
-            }
+            return true;
         }
+
+        // Leaves the innermost scope, which declares the given number of parameters
+        private void Undeclare(int count)
+        {
+            var (leftScope, rightScope) = (_leftScope ?? throw new UnreachableException(), _rightScope ?? throw new UnreachableException());
+            var start = leftScope.Count - count;
+
+            for (var i = start; i < leftScope.Count; i++)
+            {
+                if (leftScope[i] != rightScope[i])
+                {
+                    _differentDeclarations--;
+                }
+            }
+
+            leftScope.RemoveRange(start, count);
+            rightScope.RemoveRange(start, count);
+        }
+
+        // Whether both sides are the same node (or list), which is equal to itself without being compared. A node that can't refer to
+        // a parameter always is (debug info can't be compared at all).
+        private readonly bool IsShared(object? a, object? b)
+            => ReferenceEquals(a, b) && (a is null or ConstantExpression or DebugInfoExpression || _differentDeclarations == 0);
 
         private bool CompareListInit(ListInitExpression a, ListInitExpression b)
             => Compare(a.NewExpression, b.NewExpression)
@@ -478,11 +518,13 @@ public sealed class ExpressionEqualityComparer : IEqualityComparer<Expression?>
                 && CompareExpressionList(a.Arguments, b.Arguments)
                 && CompareMemberList(a.Members, b.Members);
 
-        private bool CompareParameter(ParameterExpression a, ParameterExpression b)
-            => _parameterScope != null
-                && _parameterScope.TryGetValue(a, out var mapped)
-                    ? mapped.Name == b.Name
-                    : a.Name == b.Name;
+        // A parameter declared within the expressions being compared must refer to the corresponding declaration on the other
+        // side; others (e.g. the parameters of an outer lambda that isn't being compared) are compared by name
+        private readonly bool CompareParameter(ParameterExpression a, ParameterExpression b)
+        {
+            var index = _leftScope?.LastIndexOf(a) ?? -1;
+            return index == (_rightScope?.LastIndexOf(b) ?? -1) && (index >= 0 || a.Name == b.Name);
+        }
 
         private bool CompareRuntimeVariables(RuntimeVariablesExpression a, RuntimeVariablesExpression b)
             => CompareExpressionList(a.Variables, b.Variables);
@@ -509,59 +551,29 @@ public sealed class ExpressionEqualityComparer : IEqualityComparer<Expression?>
                 && a.IsLiftedToNull == b.IsLiftedToNull
                 && Compare(a.Operand, b.Operand);
 
-        private bool CompareExpressionList(IReadOnlyList<Expression> a, IReadOnlyList<Expression> b)
-        {
-            if (ReferenceEquals(a, b))
-            {
-                return true;
-            }
+        private bool CompareExpressionList(IReadOnlyList<Expression>? a, IReadOnlyList<Expression>? b)
+            => CompareList(a, b, static (ref c, x, y) => c.Compare(x, y));
 
-            if (a == null
-                || b == null
-                || a.Count != b.Count)
-            {
-                return false;
-            }
-
-            for (int i = 0, n = a.Count; i < n; i++)
-            {
-                if (!Compare(a[i], b[i]))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        private static bool CompareMemberList(IReadOnlyList<MemberInfo>? a, IReadOnlyList<MemberInfo>? b)
-        {
-            if (ReferenceEquals(a, b))
-            {
-                return true;
-            }
-
-            if (a == null
-                || b == null
-                || a.Count != b.Count)
-            {
-                return false;
-            }
-
-            for (int i = 0, n = a.Count; i < n; i++)
-            {
-                if (!Equals(a[i], b[i]))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
+        private bool CompareMemberList(IReadOnlyList<MemberInfo>? a, IReadOnlyList<MemberInfo>? b)
+            => CompareList(a, b, static (ref _, x, y) => Equals(x, y));
 
         private bool CompareMemberBindingList(IReadOnlyList<MemberBinding> a, IReadOnlyList<MemberBinding> b)
+            => CompareList(a, b, static (ref c, x, y) => c.CompareBinding(x, y));
+
+        private bool CompareElementInitList(IReadOnlyList<ElementInit> a, IReadOnlyList<ElementInit> b)
+            => CompareList(a, b, static (ref c, x, y) => c.CompareElementInit(x, y));
+
+        private bool CompareSwitchCaseList(IReadOnlyList<SwitchCase> a, IReadOnlyList<SwitchCase> b)
+            => CompareList(a, b, static (ref c, x, y) => c.CompareSwitchCase(x, y));
+
+        private bool CompareCatchBlockList(IReadOnlyList<CatchBlock> a, IReadOnlyList<CatchBlock> b)
+            => CompareList(a, b, static (ref c, x, y) => c.CompareCatchBlock(x, y));
+
+        private delegate bool ElementComparer<in T>(ref ExpressionComparer comparer, T a, T b);
+
+        private bool CompareList<T>(IReadOnlyList<T>? a, IReadOnlyList<T>? b, ElementComparer<T> compareElement)
         {
-            if (ReferenceEquals(a, b))
+            if (IsShared(a, b))
             {
                 return true;
             }
@@ -575,7 +587,7 @@ public sealed class ExpressionEqualityComparer : IEqualityComparer<Expression?>
 
             for (int i = 0, n = a.Count; i < n; i++)
             {
-                if (!CompareBinding(a[i], b[i]))
+                if (!compareElement(ref this, a[i], b[i]))
                 {
                     return false;
                 }
@@ -586,7 +598,7 @@ public sealed class ExpressionEqualityComparer : IEqualityComparer<Expression?>
 
         private bool CompareBinding(MemberBinding a, MemberBinding b)
         {
-            if (a == b)
+            if (IsShared(a, b))
             {
                 return true;
             }
@@ -606,93 +618,29 @@ public sealed class ExpressionEqualityComparer : IEqualityComparer<Expression?>
                 };
         }
 
-        private bool CompareElementInitList(IReadOnlyList<ElementInit> a, IReadOnlyList<ElementInit> b)
-        {
-            if (ReferenceEquals(a, b))
-            {
-                return true;
-            }
-
-            if (a == null
-                || b == null
-                || a.Count != b.Count)
-            {
-                return false;
-            }
-
-            for (int i = 0, n = a.Count; i < n; i++)
-            {
-                if (!CompareElementInit(a[i], b[i]))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
         private bool CompareElementInit(ElementInit a, ElementInit b)
             => Equals(a.AddMethod, b.AddMethod)
                 && CompareExpressionList(a.Arguments, b.Arguments);
-
-        private bool CompareSwitchCaseList(IReadOnlyList<SwitchCase> a, IReadOnlyList<SwitchCase> b)
-        {
-            if (ReferenceEquals(a, b))
-            {
-                return true;
-            }
-
-            if (a == null
-                || b == null
-                || a.Count != b.Count)
-            {
-                return false;
-            }
-
-            for (int i = 0, n = a.Count; i < n; i++)
-            {
-                if (!CompareSwitchCase(a[i], b[i]))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
 
         private bool CompareSwitchCase(SwitchCase a, SwitchCase b)
             => Compare(a.Body, b.Body)
                 && CompareExpressionList(a.TestValues, b.TestValues);
 
-        private bool CompareCatchBlockList(IReadOnlyList<CatchBlock> a, IReadOnlyList<CatchBlock> b)
+        // The variable (if any) is in scope in the filter and the body
+        private bool CompareCatchBlock(CatchBlock a, CatchBlock b)
         {
-            if (ReferenceEquals(a, b))
-            {
-                return true;
-            }
+            ParameterExpression[] aVariables = a.Variable == null ? [] : [a.Variable];
+            ParameterExpression[] bVariables = b.Variable == null ? [] : [b.Variable];
 
-            if (a == null
-                || b == null
-                || a.Count != b.Count)
+            if (!Equals(a.Test, b.Test)
+                || !TryDeclare(aVariables, bVariables))
             {
                 return false;
             }
 
-            for (int i = 0, n = a.Count; i < n; i++)
-            {
-                if (!CompareCatchBlock(a[i], b[i]))
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            var result = Compare(a.Filter, b.Filter) && Compare(a.Body, b.Body);
+            Undeclare(aVariables.Length);
+            return result;
         }
-
-        private bool CompareCatchBlock(CatchBlock a, CatchBlock b)
-            => Equals(a.Test, b.Test)
-                && Compare(a.Body, b.Body)
-                && Compare(a.Filter, b.Filter)
-                && Compare(a.Variable, b.Variable);
     }
 }
