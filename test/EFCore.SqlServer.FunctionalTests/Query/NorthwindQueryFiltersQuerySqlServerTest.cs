@@ -134,6 +134,7 @@ WHERE [c].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
 
         AssertSql(
             """
+@ef_filter__TenantPrefix_startswith1='B%' (Size = 40)
 @ef_filter__TenantPrefix_startswith='B%' (Size = 40)
 
 SELECT [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region], [s].[OrderID], [s].[CustomerID], [s].[EmployeeID], [s].[OrderDate]
@@ -144,7 +145,7 @@ LEFT JOIN (
     LEFT JOIN (
         SELECT [c0].[CustomerID], [c0].[CompanyName]
         FROM [Customers] AS [c0]
-        WHERE [c0].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
+        WHERE [c0].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith1 ESCAPE N'\'
     ) AS [c1] ON [o].[CustomerID] = [c1].[CustomerID]
     WHERE [c1].[CustomerID] IS NOT NULL AND [c1].[CompanyName] IS NOT NULL
 ) AS [s] ON [c].[CustomerID] = [s].[CustomerID]
@@ -216,8 +217,10 @@ WHERE [o].[Quantity] > @ef_filter___quantity
 
         AssertSql(
             """
-@ef_filter__TenantPrefix_startswith='B%' (Size = 40)
+@ef_filter__TenantPrefix_startswith1='B%' (Size = 40)
+@ef_filter__TenantPrefix_startswith2='B%' (Size = 40)
 @ef_filter___quantity='50'
+@ef_filter__TenantPrefix_startswith='B%' (Size = 40)
 
 SELECT [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region]
 FROM [Customers] AS [c]
@@ -227,7 +230,7 @@ INNER JOIN (
     LEFT JOIN (
         SELECT [c0].[CustomerID], [c0].[CompanyName]
         FROM [Customers] AS [c0]
-        WHERE [c0].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
+        WHERE [c0].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith1 ESCAPE N'\'
     ) AS [c1] ON [o].[CustomerID] = [c1].[CustomerID]
     WHERE [c1].[CustomerID] IS NOT NULL AND [c1].[CompanyName] IS NOT NULL
 ) AS [s] ON [c].[CustomerID] = [s].[CustomerID]
@@ -240,7 +243,7 @@ INNER JOIN (
         LEFT JOIN (
             SELECT [c2].[CustomerID], [c2].[CompanyName]
             FROM [Customers] AS [c2]
-            WHERE [c2].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
+            WHERE [c2].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith2 ESCAPE N'\'
         ) AS [c3] ON [o1].[CustomerID] = [c3].[CustomerID]
         WHERE [c3].[CustomerID] IS NOT NULL AND [c3].[CompanyName] IS NOT NULL
     ) AS [s0] ON [o0].[OrderID] = [s0].[OrderID]
@@ -508,12 +511,13 @@ WHERE [c0].[CustomerID] IS NOT NULL AND [c0].[CompanyName] IS NOT NULL
 
         AssertSql(
             """
+@ef_filter__TenantPrefix_startswith1='B%' (Size = 40)
 @ef_filter__TenantPrefix_startswith='B%' (Size = 40)
 
 SELECT [c0].[City], MAX([c0].[CompanyName]) AS [LastCompany], (
     SELECT COUNT(*)
     FROM [Customers] AS [c1]
-    WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\' AND ([c1].[City] = [c0].[City] OR ([c1].[City] IS NULL AND [c0].[City] IS NULL))) AS [Customers]
+    WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith1 ESCAPE N'\' AND ([c1].[City] = [c0].[City] OR ([c1].[City] IS NULL AND [c0].[City] IS NULL))) AS [Customers]
 FROM [Orders] AS [o]
 LEFT JOIN (
     SELECT [c].[CustomerID], [c].[City], [c].[CompanyName]
@@ -531,18 +535,20 @@ GROUP BY [c0].[City]
 
         AssertSql(
             """
+@ef_filter__TenantPrefix_startswith1='B%' (Size = 40)
+@ef_filter__TenantPrefix_startswith2='B%' (Size = 40)
 @ef_filter__TenantPrefix_startswith='B%' (Size = 40)
 
 SELECT [c0].[City], MAX([c0].[CompanyName]) AS [LastCompany], (
     SELECT COUNT(*)
     FROM [Customers] AS [c1]
-    WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\' AND ([c1].[City] = [c0].[City] OR ([c1].[City] IS NULL AND [c0].[City] IS NULL)) AND EXISTS (
+    WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith1 ESCAPE N'\' AND ([c1].[City] = [c0].[City] OR ([c1].[City] IS NULL AND [c0].[City] IS NULL)) AND EXISTS (
         SELECT 1
         FROM [Orders] AS [o0]
         LEFT JOIN (
             SELECT [c2].[CustomerID], [c2].[CompanyName]
             FROM [Customers] AS [c2]
-            WHERE [c2].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
+            WHERE [c2].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith2 ESCAPE N'\'
         ) AS [c3] ON [o0].[CustomerID] = [c3].[CustomerID]
         WHERE [c3].[CustomerID] IS NOT NULL AND [c3].[CompanyName] IS NOT NULL AND [c1].[CustomerID] = [o0].[CustomerID])) AS [Buyers]
 FROM [Orders] AS [o]
@@ -562,6 +568,7 @@ GROUP BY [c0].[City]
 
         AssertSql(
             """
+@ef_filter__TenantPrefix_startswith1='B%' (Size = 40)
 @ef_filter__TenantPrefix_startswith='B%' (Size = 40)
 
 SELECT [c0].[City], MAX([c0].[CompanyName]) AS [LastCompany], (
@@ -570,7 +577,7 @@ SELECT [c0].[City], MAX([c0].[CompanyName]) AS [LastCompany], (
     LEFT JOIN (
         SELECT [c1].[CustomerID], [c1].[City], [c1].[CompanyName]
         FROM [Customers] AS [c1]
-        WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
+        WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith1 ESCAPE N'\'
     ) AS [c2] ON [o0].[CustomerID] = [c2].[CustomerID]
     WHERE [c2].[CustomerID] IS NOT NULL AND [c2].[CompanyName] IS NOT NULL AND ([c2].[City] = [c0].[City] OR ([c2].[City] IS NULL AND [c0].[City] IS NULL))) AS [Orders]
 FROM [Orders] AS [o]
@@ -590,12 +597,13 @@ GROUP BY [c0].[City]
 
         AssertSql(
             """
+@ef_filter__TenantPrefix_startswith1='B%' (Size = 40)
 @ef_filter__TenantPrefix_startswith='B%' (Size = 40)
 
 SELECT [c0].[City], (
     SELECT COUNT(*)
     FROM [Customers] AS [c1]
-    WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\' AND ([c1].[City] = [c0].[City] OR ([c1].[City] IS NULL AND [c0].[City] IS NULL)) AND ([c1].[CompanyName] <> MAX([c0].[CompanyName]) OR MAX([c0].[CompanyName]) IS NULL)) AS [OtherCustomers]
+    WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith1 ESCAPE N'\' AND ([c1].[City] = [c0].[City] OR ([c1].[City] IS NULL AND [c0].[City] IS NULL)) AND ([c1].[CompanyName] <> MAX([c0].[CompanyName]) OR MAX([c0].[CompanyName]) IS NULL)) AS [OtherCustomers]
 FROM [Orders] AS [o]
 LEFT JOIN (
     SELECT [c].[CustomerID], [c].[City], [c].[CompanyName]
@@ -613,6 +621,8 @@ GROUP BY [c0].[City]
 
         AssertSql(
             """
+@ef_filter__TenantPrefix_startswith1='B%' (Size = 40)
+@ef_filter__TenantPrefix_startswith2='B%' (Size = 40)
 @ef_filter__TenantPrefix_startswith='B%' (Size = 40)
 
 SELECT [c0].[CustomerID], MAX([c0].[City]) AS [City], (
@@ -621,12 +631,12 @@ SELECT [c0].[CustomerID], MAX([c0].[City]) AS [City], (
     LEFT JOIN (
         SELECT [c1].[CustomerID], [c1].[CompanyName]
         FROM [Customers] AS [c1]
-        WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
+        WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith1 ESCAPE N'\'
     ) AS [c2] ON [o0].[CustomerID] = [c2].[CustomerID]
     WHERE [c2].[CustomerID] IS NOT NULL AND [c2].[CompanyName] IS NOT NULL AND [c2].[CustomerID] = [c0].[CustomerID]) AS [Orders], (
     SELECT COUNT(*)
     FROM [Customers] AS [c3]
-    WHERE [c3].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\' AND ([c3].[Country] = [c0].[Country] OR ([c3].[Country] IS NULL AND [c0].[Country] IS NULL))) AS [Compatriots]
+    WHERE [c3].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith2 ESCAPE N'\' AND ([c3].[Country] = [c0].[Country] OR ([c3].[Country] IS NULL AND [c0].[Country] IS NULL))) AS [Compatriots]
 FROM [Orders] AS [o]
 LEFT JOIN (
     SELECT [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region]
@@ -645,6 +655,8 @@ GROUP BY [c0].[CustomerID], [c0].[Address], [c0].[City], [c0].[CompanyName], [c0
         AssertSql(
             """
 @ef_filter__TenantPrefix_startswith='B%' (Size = 40)
+@ef_filter__TenantPrefix_startswith3='B%' (Size = 40)
+@ef_filter__TenantPrefix_startswith5='B%' (Size = 40)
 
 SELECT [s].[City], [s].[c], [c5].[CustomerID], [c4].[CustomerID], [c4].[Address], [c4].[City], [c4].[CompanyName], [c4].[ContactName], [c4].[ContactTitle], [c4].[Country], [c4].[Fax], [c4].[Phone], [c4].[PostalCode], [c4].[Region]
 FROM (
@@ -663,14 +675,14 @@ LEFT JOIN (
     FROM (
         SELECT [c1].[CustomerID], [c1].[Address], [c1].[City], [c1].[CompanyName], [c1].[ContactName], [c1].[ContactTitle], [c1].[Country], [c1].[Fax], [c1].[Phone], [c1].[PostalCode], [c1].[Region], ROW_NUMBER() OVER(PARTITION BY [c1].[City] ORDER BY [c1].[CustomerID]) AS [row]
         FROM [Customers] AS [c1]
-        WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
+        WHERE [c1].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith3 ESCAPE N'\'
     ) AS [c3]
     WHERE [c3].[row] <= 1
 ) AS [c4] ON [s].[City] = [c4].[City] OR ([s].[City] IS NULL AND [c4].[City] IS NULL)
 LEFT JOIN (
     SELECT [c2].[CustomerID], [c2].[City]
     FROM [Customers] AS [c2]
-    WHERE [c2].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith ESCAPE N'\'
+    WHERE [c2].[CompanyName] LIKE @ef_filter__TenantPrefix_startswith5 ESCAPE N'\'
 ) AS [c5] ON [s].[City] = [c5].[City] OR ([s].[City] IS NULL AND [c5].[City] IS NULL)
 ORDER BY [s].[City]
 """);

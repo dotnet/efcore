@@ -33,6 +33,32 @@ LIMIT 2
 """);
     }
 
+    public override async Task Query_filter_parameter_name_collision(bool async)
+    {
+        await base.Query_filter_parameter_name_collision(async);
+
+        AssertSql(
+            """
+@ef_filter__Tenant1='1'
+@ef_filter__Tenant='2'
+
+SELECT "i"."Id"
+FROM "Items" AS "i"
+WHERE "i"."Tenant" = @ef_filter__Tenant1 AND "i"."Tenant" <> @ef_filter__Tenant
+LIMIT 2
+""",
+            //
+            """
+@ef_filter__Tenant1='2'
+@ef_filter__Tenant='1'
+
+SELECT "i"."Id"
+FROM "Items" AS "i"
+WHERE "i"."Tenant" = @ef_filter__Tenant1 AND "i"."Tenant" <> @ef_filter__Tenant
+LIMIT 2
+""");
+    }
+
     public override async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
     {
         await base.Model_JSON_reader_is_not_used_for_native_collection_transport(async);
@@ -70,6 +96,176 @@ SET "Data" = json_set(json_set(json_set(json_set("i"."Data", '$.Number', json(@n
 SELECT "i"."Id", "i"."NativeTimestamp", "i"."Data"
 FROM "Items" AS "i"
 WHERE "i"."Data" ->> 'Timestamp' = @timestamp
+LIMIT 2
+""");
+    }
+
+    public override async Task JSON_complex_collection_set_to_captured_value_and_contains_captured_element(bool async)
+    {
+        await base.JSON_complex_collection_set_to_captured_value_and_contains_captured_element(async);
+        AssertSql(
+            """
+@items='[{"Number":1,"Details":{"City":"Calliaqua"}},{"Number":3,"Details":null}]' (Size = 73)
+
+UPDATE "Roots" AS "r"
+SET "Items" = @items
+WHERE "r"."Id" = 3
+""",
+            //
+            """
+@entity_equality_item_Number='1' (Nullable = true)
+@entity_equality_item_Details='{"City":"Kingstown"}' (Size = 20)
+
+SELECT "r"."Id"
+FROM "Roots" AS "r"
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "i"."value" ->> 'Number' AS "Number", "i"."value" ->> 'Details' AS "Details"
+        FROM json_each("r"."Items", '$') AS "i"
+    ) AS "i0"
+    WHERE "i0"."Number" = @entity_equality_item_Number AND "i0"."Details" = @entity_equality_item_Details)
+LIMIT 2
+""",
+            //
+            """
+@entity_equality_item_Number='1' (Nullable = true)
+
+SELECT "r"."Id"
+FROM "Roots" AS "r"
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "i"."value" ->> 'Number' AS "Number", "i"."value" ->> 'Details' AS "Details"
+        FROM json_each("r"."Items", '$') AS "i"
+    ) AS "i0"
+    WHERE "i0"."Number" = @entity_equality_item_Number AND "i0"."Details" IS NULL)
+LIMIT 2
+""",
+            //
+            """
+@entity_equality_item_Number='1' (Nullable = true)
+@entity_equality_item_Details='{"City":"Calliaqua"}' (Size = 20)
+
+SELECT "r"."Id"
+FROM "Roots" AS "r"
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "i"."value" ->> 'Number' AS "Number", "i"."value" ->> 'Details' AS "Details"
+        FROM json_each("r"."Items", '$') AS "i"
+    ) AS "i0"
+    WHERE "i0"."Number" = @entity_equality_item_Number AND "i0"."Details" = @entity_equality_item_Details)
+LIMIT 2
+""");
+    }
+
+    public override async Task JSON_complex_property_compared_and_set_to_captured_value(bool async)
+    {
+        await base.JSON_complex_property_compared_and_set_to_captured_value(async);
+        AssertSql(
+            """
+@entity_equality_details='{"City":"Kingstown","Street":"1 Bay Street"}' (Size = 44)
+
+SELECT "c"."Id"
+FROM "Customers" AS "c"
+WHERE "c"."Billing" = @entity_equality_details
+LIMIT 2
+""",
+            //
+            """
+@details='{"City":"Kingstown","Street":"1 Bay Street"}' (Size = 44)
+
+UPDATE "Customers" AS "c"
+SET "Billing" = @details
+WHERE "c"."Id" = 2
+""",
+            //
+            """
+SELECT "c"."Id", "c"."Billing"
+FROM "Customers" AS "c"
+WHERE "c"."Id" = 2
+LIMIT 2
+""");
+    }
+
+    public override async Task ExecuteUpdate_table_split_complex_property_to_captured_value(bool async)
+    {
+        await base.ExecuteUpdate_table_split_complex_property_to_captured_value(async);
+        AssertSql(
+            """
+@complex_type_details_Recipient='Updated' (Size = 7)
+@complex_type_details_Address_City='Perth' (Size = 5)
+@complex_type_details_Address_Street='3 Main Road' (Size = 11)
+@complex_type_details_Address_District_State='West' (Size = 4)
+@complex_type_details_Address_Region_State='WA' (Size = 2)
+
+UPDATE "Customers" AS "c"
+SET "Billing_Recipient" = @complex_type_details_Recipient,
+    "Billing_Address_City" = @complex_type_details_Address_City,
+    "Billing_Address_Street" = @complex_type_details_Address_Street,
+    "Billing_Address_District_State" = @complex_type_details_Address_District_State,
+    "Billing_Address_Region_State" = @complex_type_details_Address_Region_State
+WHERE "c"."Id" = 2
+""",
+            //
+            """
+SELECT "c"."Id", "c"."Billing_Recipient", "c"."Billing_Address_City", "c"."Billing_Address_Street", "c"."Billing_Address_District_State", "c"."Billing_Address_Region_State"
+FROM "Customers" AS "c"
+ORDER BY "c"."Id"
+""");
+    }
+
+    public override async Task JSON_complex_properties_with_different_json_property_names_compared_and_set_to_same_captured_value(bool async)
+    {
+        await base.JSON_complex_properties_with_different_json_property_names_compared_and_set_to_same_captured_value(async);
+        AssertSql(
+            """
+@entity_equality_details='{"billingCity":"Kingstown"}' (Size = 27)
+@entity_equality_details1='{"shippingCity":"Kingstown"}' (Size = 28)
+
+SELECT "c"."Id"
+FROM "Customers" AS "c"
+WHERE "c"."Billing" = @entity_equality_details AND "c"."Shipping" = @entity_equality_details1
+LIMIT 2
+""",
+            //
+            """
+@details='{"billingCity":"Kingstown"}' (Size = 27)
+@details0='{"shippingCity":"Kingstown"}' (Size = 28)
+
+UPDATE "Customers" AS "c"
+SET "Billing" = @details,
+    "Shipping" = @details0
+WHERE "c"."Id" = 2
+""",
+            //
+            """
+SELECT "c"."Id", "c"."Billing", "c"."Shipping"
+FROM "Customers" AS "c"
+WHERE "c"."Id" = 2
+LIMIT 2
+""");
+    }
+
+    public override async Task ExecuteUpdate_table_split_complex_property_with_flattened_name_collision_to_captured_value(bool async)
+    {
+        await base.ExecuteUpdate_table_split_complex_property_with_flattened_name_collision_to_captured_value(async);
+        AssertSql(
+            """
+@complex_type_details_Address_Region_Name='Charlotte' (Size = 9)
+@complex_type_details_Address_City='Calliaqua' (Size = 9)
+@complex_type_details_Address_Region_Name1='Saint George' (Size = 12)
+
+UPDATE "Customers" AS "c"
+SET "ReportedRegion" = @complex_type_details_Address_Region_Name,
+    "Billing_Address_City" = @complex_type_details_Address_City,
+    "ActualRegion" = @complex_type_details_Address_Region_Name1
+""",
+            //
+            """
+SELECT "c"."Id", "c"."ReportedRegion", "c"."Billing_Address_City", "c"."ActualRegion"
+FROM "Customers" AS "c"
 LIMIT 2
 """);
     }
