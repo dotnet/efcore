@@ -97,6 +97,19 @@ WHERE [CustomerID] LIKE 'A%'"));
                 }
             });
 
+    [Theory, MemberData(nameof(IsAsyncData))] // #38505
+    public virtual Task Update_with_grouped_projection_reads_current_target_value(bool async)
+        => AssertUpdate(
+            async,
+            ss => ss.Set<OrderDetail>()
+                .GroupBy(d => d.Product)
+                .Select(g => new { Product = g.Key, Quantity = g.Sum(d => d.Quantity) }),
+            e => e.Product,
+            s => s.SetProperty(p => p.Product.UnitsInStock, v => (ushort)(v.Product.UnitsInStock + v.Quantity)),
+            rowsAffectedCount: 77,
+            // Products are sorted by ID. The orders for product 1 total 828 units.
+            (before, after) => Assert.Equal(before[0].UnitsInStock + 828, after[0].UnitsInStock));
+
     [Theory, MemberData(nameof(IsAsyncData))] // #37771
     public virtual Task Update_with_select_mixed_entity_scalar_anonymous_projection(bool async)
         => TestHelpers.ExecuteWithStrategyInTransactionAsync(
