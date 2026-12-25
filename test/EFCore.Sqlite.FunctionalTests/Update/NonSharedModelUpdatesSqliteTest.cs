@@ -2214,6 +2214,201 @@ LIMIT 1
         }
     }
 
+    public override async Task Database_values_keep_the_nullness_of_an_optional_json_complex_property(bool async, JsonDocumentState state)
+    {
+        await base.Database_values_keep_the_nullness_of_an_optional_json_complex_property(async, state);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "o"."Id", "o"."Document" ->> 'Title', "o"."Document" IS NULL
+FROM "OptionalJsonDocumentOwner" AS "o"
+WHERE "o"."Id" = @p
+LIMIT 1
+""");
+    }
+
+    public override async Task Reloading_an_entity_keeps_the_nullness_of_an_optional_json_complex_property(
+        bool async,
+        JsonDocumentState state,
+        bool removeDocument)
+    {
+        await base.Reloading_an_entity_keeps_the_nullness_of_an_optional_json_complex_property(async, state, removeDocument);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "o"."Id", "o"."Document" ->> 'Title', "o"."Document" IS NULL
+FROM "OptionalJsonDocumentOwner" AS "o"
+WHERE "o"."Id" = @p
+LIMIT 1
+""");
+    }
+
+    public override async Task Database_values_create_json_complex_objects_like_a_query(bool async, bool useDelegatingMaterializer)
+    {
+        await base.Database_values_create_json_complex_objects_like_a_query(async, useDelegatingMaterializer);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "j"."Id", "j"."Document" ->> 'Title', "j"."Payload" ->> 'Title', "j"."Document" IS NULL
+FROM "JsonComplexObjectsOwner" AS "j"
+WHERE "j"."Id" = @p
+LIMIT 1
+""");
+    }
+
+    public override async Task Database_values_create_complex_objects_only_when_converted_to_an_object(bool async)
+    {
+        await base.Database_values_create_complex_objects_only_when_converted_to_an_object(async);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "c"."Id", "c"."Document" ->> 'Title', "c"."Document" IS NULL
+FROM "CountedJsonDocumentOwner" AS "c"
+WHERE "c"."Id" = @p
+LIMIT 1
+""");
+    }
+
+    public override async Task Tracking_query_loads_the_discriminators_of_optional_complex_properties(
+        bool async,
+        bool useDelegatingMaterializer)
+    {
+        await base.Tracking_query_loads_the_discriminators_of_optional_complex_properties(async, useDelegatingMaterializer);
+
+        AssertSql(
+            """
+@p0='1'
+@p1='TableSplitDetail' (Size = 16)
+@p2='Stored' (Size = 6)
+@p3='TableSplitDetail' (Size = 16)
+@p4='Stored payload' (Size = 14)
+
+INSERT INTO "DiscriminatedComplexOwner" ("Id", "OptionalDetail_Discriminator", "OptionalDetail_Value", "Payload_Detail_Discriminator", "Payload_Detail_Value")
+VALUES (@p0, @p1, @p2, @p3, @p4);
+""",
+            //
+            """
+SELECT "d"."Id", "d"."OptionalDetail_Discriminator", "d"."OptionalDetail_Value", "d"."Payload_Detail_Discriminator", "d"."Payload_Detail_Value"
+FROM "DiscriminatedComplexOwner" AS "d"
+LIMIT 2
+""",
+            //
+            """
+@p2='1'
+@p0=NULL
+@p1=NULL
+
+UPDATE "DiscriminatedComplexOwner" SET "OptionalDetail_Discriminator" = @p0, "OptionalDetail_Value" = @p1
+WHERE "Id" = @p2
+RETURNING 1;
+""",
+            //
+            """
+SELECT "d"."Id", "d"."OptionalDetail_Discriminator", "d"."OptionalDetail_Value", "d"."Payload_Detail_Discriminator", "d"."Payload_Detail_Value"
+FROM "DiscriminatedComplexOwner" AS "d"
+LIMIT 2
+""");
+    }
+
+    public override async Task Property_values_keep_the_complex_objects_created_by_the_materializer(bool async)
+    {
+        await base.Property_values_keep_the_complex_objects_created_by_the_materializer(async);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "t"."Id", "t"."ClearedDetail_Discriminator", "t"."ClearedDetail_Value", "t"."Detail_Value", "t"."OptionalDetail_Discriminator", "t"."OptionalDetail_Value", "t"."Payload_Detail_Discriminator", "t"."Payload_Detail_Value", "t"."ClearedDetail_Discriminator" IS NULL, "t"."OptionalDetail_Discriminator" IS NULL, "t"."Payload_Detail_Discriminator" IS NULL
+FROM "TableSplitComplexOwner" AS "t"
+WHERE "t"."Id" = @p
+LIMIT 1
+""");
+    }
+
+    public override async Task Reload_restores_json_complex_collections(bool async)
+    {
+        await base.Reload_restores_json_complex_collections(async);
+
+        AssertSql(
+            """
+@p0='{"Title":"Document","Tags":[{"Value":"T"}]}' (Nullable = false) (Size = 43)
+@p1='[{"Value":"A"},{"Value":"B"}]' (Nullable = false) (Size = 29)
+
+INSERT INTO "JsonCollectionOwner" ("Document", "Items")
+VALUES (@p0, @p1)
+RETURNING "Id";
+""",
+            //
+            """
+SELECT "j"."Id", "j"."Document", "j"."Items"
+FROM "JsonCollectionOwner" AS "j"
+""",
+            //
+            """
+@p='1'
+
+SELECT "j"."Id", "j"."Document" ->> 'Title', "j"."Document" IS NULL, "j"."Document" ->> 'Tags', "j"."Items"
+FROM "JsonCollectionOwner" AS "j"
+WHERE "j"."Id" = @p
+LIMIT 1
+""",
+            //
+            """
+@p='1'
+
+SELECT "j"."Id", "j"."Document" ->> 'Title', "j"."Document" IS NULL, "j"."Document" ->> 'Tags', "j"."Items"
+FROM "JsonCollectionOwner" AS "j"
+WHERE "j"."Id" = @p
+LIMIT 1
+""");
+    }
+
+    public override async Task Reload_clears_the_original_discriminator_when_an_optional_complex_property_is_removed(
+        bool async, bool useValueTypeDiscriminator)
+    {
+        await base.Reload_clears_the_original_discriminator_when_an_optional_complex_property_is_removed(
+            async, useValueTypeDiscriminator);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "d"."Id", "d"."OptionalDetail_Discriminator", "d"."OptionalDetail_Value", "d"."OptionalDetail_Discriminator" IS NULL
+FROM "DiscriminatedComplexOwner" AS "d"
+WHERE "d"."Id" = @p
+LIMIT 1
+""",
+            //
+            """
+SELECT "d"."Id", "d"."OptionalDetail_Discriminator", "d"."OptionalDetail_Value"
+FROM "DiscriminatedComplexOwner" AS "d"
+LIMIT 2
+""");
+    }
+
+    public override async Task Database_values_keep_the_complex_objects_created_by_a_delegating_materializer_source(bool async)
+    {
+        await base.Database_values_keep_the_complex_objects_created_by_a_delegating_materializer_source(async);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "t"."Id", "t"."ClearedDetail_Discriminator", "t"."ClearedDetail_Value", "t"."Detail_Value", "t"."OptionalDetail_Discriminator", "t"."OptionalDetail_Value", "t"."Payload_Detail_Discriminator", "t"."Payload_Detail_Value", "t"."ClearedDetail_Discriminator" IS NULL, "t"."OptionalDetail_Discriminator" IS NULL, "t"."Payload_Detail_Discriminator" IS NULL
+FROM "TableSplitComplexOwner" AS "t"
+WHERE "t"."Id" = @p
+LIMIT 1
+""");
+    }
+
     public override async Task Json_collection_that_is_not_nullable_or_opted_out_stored_as_null_is_loaded_as_empty_with_initializer(
         bool async)
     {
@@ -2743,6 +2938,81 @@ UPDATE "NotifyingNullableJsonParent" SET "InitializedChildren" = NULL
 SELECT "n"."Id", "n"."Name", "n"."Children", "n"."InitializedChildren", "n"."Outer"
 FROM "NotifyingNullableJsonParent" AS "n"
 LIMIT 2
+""");
+    }
+
+    public override async Task Optional_json_complex_property_with_an_initializer_stored_as_null_is_loaded_as_null(bool async)
+    {
+        await base.Optional_json_complex_property_with_an_initializer_stored_as_null_is_loaded_as_null(async);
+
+        AssertSql(
+            """
+@p0=NULL (Nullable = false)
+@p1=NULL (Nullable = false)
+@p2='Null' (Size = 4)
+
+INSERT INTO "InitializedJsonDocumentParent" ("Document", "StructDocument", "Name")
+VALUES (@p0, @p1, @p2)
+RETURNING "Id";
+""",
+            //
+            """
+@p0='{"Title":"Stored","Inner":null}' (Nullable = false) (Size = 31)
+@p1='{"Title":"Stored","Inner":null}' (Nullable = false) (Size = 31)
+@p2='Stored' (Size = 6)
+
+INSERT INTO "InitializedJsonDocumentParent" ("Document", "StructDocument", "Name")
+VALUES (@p0, @p1, @p2)
+RETURNING "Id";
+""",
+            //
+            """
+@p0='{"Title":"StoredInner","Inner":{"Value":"Stored"}}' (Nullable = false) (Size = 50)
+@p1='{"Title":"StoredInner","Inner":{"Value":"Stored"}}' (Nullable = false) (Size = 50)
+@p2='StoredInner' (Size = 11)
+
+INSERT INTO "InitializedJsonDocumentParent" ("Document", "StructDocument", "Name")
+VALUES (@p0, @p1, @p2)
+RETURNING "Id";
+""",
+            //
+            """
+SELECT "i"."Id", "i"."Name", "i"."Document", "i"."StructDocument"
+FROM "InitializedJsonDocumentParent" AS "i"
+ORDER BY "i"."Name"
+""",
+            //
+            """
+@p='1'
+
+SELECT "i"."Id", "i"."Name", "i"."Document" ->> 'Title', "i"."Document" ->> '$.Inner.Value', "i"."StructDocument" ->> 'Title', "i"."StructDocument" ->> '$.Inner.Value', "i"."Document" IS NULL, "i"."Document" ->> 'Inner' IS NULL, "i"."StructDocument" IS NULL, "i"."StructDocument" ->> 'Inner' IS NULL
+FROM "InitializedJsonDocumentParent" AS "i"
+WHERE "i"."Id" = @p
+LIMIT 1
+""",
+            //
+            """
+@p='2'
+
+SELECT "i"."Id", "i"."Name", "i"."Document" ->> 'Title', "i"."Document" ->> '$.Inner.Value', "i"."StructDocument" ->> 'Title', "i"."StructDocument" ->> '$.Inner.Value', "i"."Document" IS NULL, "i"."Document" ->> 'Inner' IS NULL, "i"."StructDocument" IS NULL, "i"."StructDocument" ->> 'Inner' IS NULL
+FROM "InitializedJsonDocumentParent" AS "i"
+WHERE "i"."Id" = @p
+LIMIT 1
+""",
+            //
+            """
+@p='3'
+
+SELECT "i"."Id", "i"."Name", "i"."Document" ->> 'Title', "i"."Document" ->> '$.Inner.Value', "i"."StructDocument" ->> 'Title', "i"."StructDocument" ->> '$.Inner.Value', "i"."Document" IS NULL, "i"."Document" ->> 'Inner' IS NULL, "i"."StructDocument" IS NULL, "i"."StructDocument" ->> 'Inner' IS NULL
+FROM "InitializedJsonDocumentParent" AS "i"
+WHERE "i"."Id" = @p
+LIMIT 1
+""",
+            //
+            """
+SELECT "i"."Id", "i"."Name", "i"."Document", "i"."StructDocument"
+FROM "InitializedJsonDocumentParent" AS "i"
+ORDER BY "i"."Name"
 """);
     }
 

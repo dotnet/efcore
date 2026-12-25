@@ -4,6 +4,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -2456,6 +2457,695 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
             });
     }
 
+    [Theory] // Issue #39979
+    [InlineData(false, JsonDocumentState.Null)]
+    [InlineData(false, JsonDocumentState.OnlyNullValues)]
+    [InlineData(false, JsonDocumentState.NonNullValue)]
+    [InlineData(true, JsonDocumentState.Null)]
+    [InlineData(true, JsonDocumentState.OnlyNullValues)]
+    [InlineData(true, JsonDocumentState.NonNullValue)]
+    public virtual async Task Database_values_keep_the_nullness_of_an_optional_json_complex_property(bool async, JsonDocumentState state)
+    {
+        var contextFactory = await InitializeOptionalJsonDocumentTest();
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(new OptionalJsonDocumentOwner { Id = 1, Document = CreateJsonDocument(state) });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = await context.Set<OptionalJsonDocumentOwner>().SingleAsync();
+                AssertJsonDocument(state, owner.Document);
+
+                TestSqlLoggerFactory.Clear();
+
+                var entry = context.Entry(owner);
+                var databaseValues = async ? await entry.GetDatabaseValuesAsync() : entry.GetDatabaseValues();
+
+                Assert.NotNull(databaseValues);
+                var titleProperty = entry.Metadata.FindComplexProperty(nameof(OptionalJsonDocumentOwner.Document))!
+                    .ComplexType.FindProperty(nameof(OptionalJsonDocument.Title))!;
+                Assert.Equal(state == JsonDocumentState.NonNullValue ? "Value" : null, databaseValues[titleProperty]);
+                AssertJsonDocument(state, ((OptionalJsonDocumentOwner)databaseValues.ToObject()).Document);
+                AssertJsonDocument(state, ((OptionalJsonDocumentOwner)databaseValues.Clone().ToObject()).Document);
+            });
+    }
+
+    [Theory] // Issue #39979
+    [InlineData(false, JsonDocumentState.Null, false)]
+    [InlineData(false, JsonDocumentState.OnlyNullValues, false)]
+    [InlineData(false, JsonDocumentState.NonNullValue, false)]
+    [InlineData(false, JsonDocumentState.OnlyNullValues, true)]
+    [InlineData(false, JsonDocumentState.NonNullValue, true)]
+    [InlineData(true, JsonDocumentState.Null, false)]
+    [InlineData(true, JsonDocumentState.OnlyNullValues, false)]
+    [InlineData(true, JsonDocumentState.NonNullValue, false)]
+    [InlineData(true, JsonDocumentState.OnlyNullValues, true)]
+    [InlineData(true, JsonDocumentState.NonNullValue, true)]
+    public virtual async Task Reloading_an_entity_keeps_the_nullness_of_an_optional_json_complex_property(
+        bool async,
+        JsonDocumentState state,
+        bool removeDocument)
+    {
+        var contextFactory = await InitializeOptionalJsonDocumentTest();
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(new OptionalJsonDocumentOwner { Id = 1, Document = CreateJsonDocument(state) });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = await context.Set<OptionalJsonDocumentOwner>().SingleAsync();
+                var entry = context.Entry(owner);
+
+                // A pending change that the reload discards
+                if (owner.Document == null)
+                {
+                    owner.Document = new OptionalJsonDocument { Title = "Changed" };
+                }
+                else if (removeDocument)
+                {
+                    owner.Document = null;
+                }
+                else
+                {
+                    owner.Document.Title = "Changed";
+                }
+
+                context.ChangeTracker.DetectChanges();
+                Assert.Equal(EntityState.Modified, entry.State);
+
+                TestSqlLoggerFactory.Clear();
+
+                if (async)
+                {
+                    await entry.ReloadAsync();
+                }
+                else
+                {
+                    entry.Reload();
+                }
+
+                Assert.Equal(EntityState.Unchanged, entry.State);
+                AssertJsonDocument(state, owner.Document);
+                Assert.False(context.ChangeTracker.HasChanges());
+            });
+    }
+
+    public enum JsonDocumentState
+    {
+        Null,
+        OnlyNullValues,
+        NonNullValue
+    }
+
+
+    private static OptionalJsonDocument? CreateJsonDocument(JsonDocumentState state)
+        => state switch
+        {
+            JsonDocumentState.Null => null,
+            JsonDocumentState.OnlyNullValues => new OptionalJsonDocument { Title = null },
+            _ => new OptionalJsonDocument { Title = "Value" }
+        };
+
+    private static void AssertJsonDocument(JsonDocumentState state, OptionalJsonDocument? document)
+    {
+        if (state == JsonDocumentState.Null)
+        {
+            Assert.Null(document);
+        }
+        else
+        {
+            Assert.NotNull(document);
+            Assert.Equal(state == JsonDocumentState.NonNullValue ? "Value" : null, document.Title);
+        }
+    }
+
+    /// <summary>
+    ///     The model of the tests of an optional complex property mapped to JSON whose document can have only null values (issue #39979).
+    /// </summary>
+    protected virtual Task<ContextFactory<DbContext>> InitializeOptionalJsonDocumentTest()
+        => InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<OptionalJsonDocumentOwner>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.ComplexProperty(e => e.Document, d => d.ToJson());
+            }));
+
+    private class OptionalJsonDocumentOwner
+    {
+        public int Id { get; set; }
+        public OptionalJsonDocument? Document { get; set; }
+    }
+
+    private class OptionalJsonDocument
+    {
+        public string? Title { get; set; }
+    }
+
+    [Theory] // Issue #39979
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public virtual async Task Database_values_create_json_complex_objects_like_a_query(bool async, bool useDelegatingMaterializer)
+    {
+        var contextFactory = await InitializeJsonComplexObjectsTest(
+            useDelegatingMaterializer ? AddDelegatingMaterializerSource : null);
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(JsonComplexObjectsOwner.Create(1, "Stored document", "Stored payload"));
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = await context.Set<JsonComplexObjectsOwner>().SingleAsync();
+                AssertOwner(owner);
+
+                TestSqlLoggerFactory.Clear();
+
+                var entry = context.Entry(owner);
+                var databaseValues = async ? await entry.GetDatabaseValuesAsync() : entry.GetDatabaseValues();
+
+                Assert.NotNull(databaseValues);
+                AssertOwner((JsonComplexObjectsOwner)databaseValues.ToObject());
+                AssertOwner((JsonComplexObjectsOwner)databaseValues.Clone().ToObject());
+            });
+
+        return;
+
+        static void AssertOwner(JsonComplexObjectsOwner owner)
+        {
+            Assert.Equal("Stored document", owner.Document?.Title);
+            Assert.Equal(0, owner.DocumentSetterCalls);
+            Assert.Equal("Stored payload", owner.Payload.Title);
+        }
+    }
+
+    /// <summary>
+    ///     The model of the tests of how the complex objects mapped to JSON are created from database values (issue #39979).
+    /// </summary>
+    protected virtual Task<ContextFactory<DbContext>> InitializeJsonComplexObjectsTest(
+        Func<IServiceCollection, IServiceCollection>? addServices = null)
+        => InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<JsonComplexObjectsOwner>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.Ignore(e => e.DocumentSetterCalls);
+                b.ComplexProperty(
+                    e => e.Document, d =>
+                    {
+                        d.ToJson();
+                        d.HasField("_document");
+                        d.UsePropertyAccessMode(PropertyAccessMode.FieldDuringConstruction);
+                    });
+                b.ComplexProperty(e => e.Payload, p => p.ToJson());
+            }),
+            addServices: addServices);
+
+    private class JsonComplexObjectsOwner
+    {
+        // Values set by the constructor mustn't be kept in place of the database values
+        private OptionalJsonDocument? _document = new() { Title = "Constructor" };
+
+        public int Id { get; set; }
+
+        // A query sets the field, so the setter is only called by the application
+        public OptionalJsonDocument? Document
+        {
+            get => _document;
+            set
+            {
+                DocumentSetterCalls++;
+                _document = value;
+            }
+        }
+
+        public int DocumentSetterCalls { get; private set; }
+
+        public JsonPayload Payload { get; set; } = new() { Title = "Constructor" };
+
+        public static JsonComplexObjectsOwner Create(int id, string documentTitle, string payloadTitle)
+            => new()
+            {
+                Id = id,
+                _document = new OptionalJsonDocument { Title = documentTitle },
+                Payload = new JsonPayload { Title = payloadTitle }
+            };
+
+        public struct JsonPayload
+        {
+            public string? Title { get; set; }
+        }
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))] // Issue #39979
+    public virtual async Task Database_values_create_complex_objects_only_when_converted_to_an_object(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<CountedJsonDocumentOwner>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.ComplexProperty(e => e.Document, d => d.ToJson());
+            }));
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(new CountedJsonDocumentOwner { Id = 1, Document = new CountedJsonDocument { Title = "Stored" } });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = await context.Set<CountedJsonDocumentOwner>().SingleAsync();
+                var entry = context.Entry(owner);
+                CountedJsonDocument.ConstructorCalls = 0;
+
+                TestSqlLoggerFactory.Clear();
+
+                var databaseValues = async ? await entry.GetDatabaseValuesAsync() : entry.GetDatabaseValues();
+
+                Assert.NotNull(databaseValues);
+                var titleProperty = entry.Metadata.FindComplexProperty(nameof(CountedJsonDocumentOwner.Document))!
+                    .ComplexType.FindProperty(nameof(CountedJsonDocument.Title))!;
+                Assert.Equal("Stored", databaseValues[titleProperty]);
+                Assert.Equal(0, CountedJsonDocument.ConstructorCalls);
+
+                var copy = (CountedJsonDocumentOwner)databaseValues.ToObject();
+                Assert.Equal("Stored", copy.Document?.Title);
+                Assert.Equal(1, CountedJsonDocument.ConstructorCalls);
+            });
+    }
+
+    private class CountedJsonDocumentOwner
+    {
+        public int Id { get; set; }
+        public CountedJsonDocument? Document { get; set; }
+    }
+
+    private class CountedJsonDocument
+    {
+        // Only used by Database_values_create_complex_objects_only_when_converted_to_an_object
+        public static int ConstructorCalls;
+
+        public CountedJsonDocument()
+            => ConstructorCalls++;
+
+        public string? Title { get; set; }
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))] // Issue #39979
+    public virtual async Task Property_values_keep_the_complex_objects_created_by_the_materializer(bool async)
+    {
+        var contextFactory = await InitializeTableSplitComplexOwnerTest();
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            SeedTableSplitComplexOwner,
+            async context =>
+            {
+                var owner = await context.Set<TableSplitComplexOwner>().SingleAsync();
+                AssertDetail(owner);
+                AssertPayload(owner);
+                Assert.Null(owner.OptionalDetail);
+
+                // A present optional complex object with only null values, which can't be inferred from its values
+                owner.OptionalDetail = new TableSplitDetail();
+
+                TestSqlLoggerFactory.Clear();
+
+                var entry = context.Entry(owner);
+                var databaseValues = async ? await entry.GetDatabaseValuesAsync() : entry.GetDatabaseValues();
+
+                Assert.NotNull(databaseValues);
+                var clearedValueProperty = entry.Metadata.FindComplexProperty(nameof(TableSplitComplexOwner.ClearedDetail))!
+                    .ComplexType.FindProperty(nameof(TableSplitDetail.Value))!;
+                Assert.Equal("Stored cleared", databaseValues[clearedValueProperty]);
+
+                var copy = (TableSplitComplexOwner)databaseValues.ToObject();
+                AssertDetail(copy);
+                AssertPayload(copy);
+                Assert.Null(copy.OptionalDetail);
+
+                copy = (TableSplitComplexOwner)entry.CurrentValues.Clone().ToObject();
+                AssertDetail(copy);
+                AssertPayload(copy);
+                Assert.NotNull(copy.OptionalDetail);
+                Assert.Null(copy.OptionalDetail.Value);
+
+                copy = (TableSplitComplexOwner)entry.OriginalValues.ToObject();
+                AssertDetail(copy);
+                AssertPayload(copy);
+                Assert.Null(copy.OptionalDetail);
+            });
+
+        return;
+
+        // The complex object is set once by the materializer and keeps the change made by the interceptor, as in a query
+        static void AssertDetail(TableSplitComplexOwner owner)
+        {
+            Assert.Equal(1, owner.DetailSetterCalls);
+            Assert.Equal("Intercepted Stored", owner.Detail.Value);
+
+            // The interceptor removed it
+            Assert.Null(owner.ClearedDetail);
+        }
+
+        static void AssertPayload(TableSplitComplexOwner owner)
+        {
+            Assert.Equal(1, owner.PayloadSetterCalls);
+            Assert.Equal("Stored payload", owner.Payload.Detail?.Value);
+        }
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))] // Issue #39979
+    public virtual async Task Database_values_keep_the_complex_objects_created_by_a_delegating_materializer_source(bool async)
+    {
+        // A materializer source that isn't derived from the one provided by EF, so its materialization rules aren't known
+        var contextFactory = await InitializeTableSplitComplexOwnerTest(AddDelegatingMaterializerSource);
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            SeedTableSplitComplexOwner,
+            async context =>
+            {
+                var owner = await context.Set<TableSplitComplexOwner>().SingleAsync();
+                AssertOwner(owner);
+
+                TestSqlLoggerFactory.Clear();
+
+                var entry = context.Entry(owner);
+                var databaseValues = async ? await entry.GetDatabaseValuesAsync() : entry.GetDatabaseValues();
+
+                Assert.NotNull(databaseValues);
+                AssertOwner((TableSplitComplexOwner)databaseValues.ToObject());
+            });
+
+        // The complex objects are set once by the materializer and keep what the interceptor did, as in a query
+        static void AssertOwner(TableSplitComplexOwner owner)
+        {
+            Assert.Equal(1, owner.DetailSetterCalls);
+            Assert.Equal("Intercepted Stored", owner.Detail.Value);
+            Assert.Null(owner.ClearedDetail);
+            Assert.Equal(1, owner.PayloadSetterCalls);
+            Assert.Equal("Stored payload", owner.Payload.Detail?.Value);
+        }
+    }
+
+    private Task<ContextFactory<DbContext>> InitializeTableSplitComplexOwnerTest(
+        Func<IServiceCollection, IServiceCollection>? addServices = null)
+        => InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<TableSplitComplexOwner>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.Ignore(e => e.DetailSetterCalls);
+                b.ComplexProperty(e => e.Detail).UsePropertyAccessMode(PropertyAccessMode.Property);
+                b.ComplexProperty(e => e.OptionalDetail).HasDiscriminator();
+                b.ComplexProperty(e => e.ClearedDetail).HasDiscriminator();
+                b.Ignore(e => e.PayloadSetterCalls);
+                b.ComplexProperty(
+                    e => e.Payload, p =>
+                    {
+                        p.UsePropertyAccessMode(PropertyAccessMode.Property);
+                        p.ComplexProperty(e => e.Detail).HasDiscriminator();
+                    });
+            }),
+            addServices: s =>
+            {
+                s.AddSingleton<ISingletonInterceptor, TableSplitComplexOwnerInterceptor>();
+                return addServices?.Invoke(s) ?? s;
+            });
+
+    private static Task SeedTableSplitComplexOwner(DbContext context)
+    {
+        context.Add(
+            new TableSplitComplexOwner
+            {
+                Id = 1,
+                Detail = new TableSplitDetail { Value = "Stored" },
+                ClearedDetail = new TableSplitDetail { Value = "Stored cleared" },
+                Payload = new TableSplitPayload { Detail = new TableSplitDetail { Value = "Stored payload" } }
+            });
+        return context.SaveChangesAsync();
+    }
+
+    private static IServiceCollection AddDelegatingMaterializerSource(IServiceCollection services)
+        => services.AddSingleton<RelationalStructuralTypeMaterializerSource>()
+            .AddSingleton<IStructuralTypeMaterializerSource, DelegatingStructuralTypeMaterializerSource>();
+
+#pragma warning disable EF1001 // Internal EF Core API usage.
+    private class DelegatingStructuralTypeMaterializerSource(RelationalStructuralTypeMaterializerSource materializerSource)
+        : IStructuralTypeMaterializerSource
+    {
+        public Expression CreateMaterializeExpression(
+            StructuralTypeMaterializerSourceParameters parameters,
+            Expression materializationExpression)
+            => materializerSource.CreateMaterializeExpression(parameters, materializationExpression);
+
+        public Func<MaterializationContext, object> GetMaterializer(IEntityType entityType)
+            => materializerSource.GetMaterializer(entityType);
+
+        public Func<MaterializationContext, object> GetMaterializer(IComplexType complexType)
+            => materializerSource.GetMaterializer(complexType);
+
+        public Func<MaterializationContext, object> GetEmptyMaterializer(IEntityType entityType)
+            => materializerSource.GetEmptyMaterializer(entityType);
+
+        public Func<MaterializationContext, object> GetEmptyMaterializer(IComplexType complexType)
+            => materializerSource.GetEmptyMaterializer(complexType);
+
+        public bool ReadComplexTypeDirectly(IComplexType complexType)
+            => ((IStructuralTypeMaterializerSource)materializerSource).ReadComplexTypeDirectly(complexType);
+    }
+#pragma warning restore EF1001 // Internal EF Core API usage.
+
+    private class TableSplitComplexOwner
+    {
+        private TableSplitDetail _detail = new();
+        private TableSplitPayload _payload;
+
+        public int Id { get; set; }
+
+        public TableSplitDetail Detail
+        {
+            get => _detail;
+            set
+            {
+                DetailSetterCalls++;
+                _detail = value;
+            }
+        }
+
+        public int DetailSetterCalls { get; private set; }
+
+        public TableSplitDetail? OptionalDetail { get; set; }
+
+        public TableSplitDetail? ClearedDetail { get; set; }
+
+        // A struct, which is copied when it's read
+        public TableSplitPayload Payload
+        {
+            get => _payload;
+            set
+            {
+                PayloadSetterCalls++;
+                _payload = value;
+            }
+        }
+
+        public int PayloadSetterCalls { get; private set; }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public virtual async Task Tracking_query_loads_the_discriminators_of_optional_complex_properties(
+        bool async,
+        bool useDelegatingMaterializer)
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<DiscriminatedComplexOwner>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.ComplexProperty(e => e.OptionalDetail).HasDiscriminator();
+                b.ComplexProperty(e => e.Payload, p => p.ComplexProperty(e => e.Detail).HasDiscriminator());
+            }),
+            addServices: useDelegatingMaterializer ? AddDelegatingMaterializerSource : null);
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(
+                    new DiscriminatedComplexOwner
+                    {
+                        Id = 1,
+                        OptionalDetail = new TableSplitDetail { Value = "Stored" },
+                        Payload = new TableSplitPayload { Detail = new TableSplitDetail { Value = "Stored payload" } }
+                    });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = async
+                    ? await context.Set<DiscriminatedComplexOwner>().SingleAsync()
+                    : context.Set<DiscriminatedComplexOwner>().Single();
+                var entry = context.Entry(owner);
+
+                var optionalDetailType = entry.Metadata.FindComplexProperty(nameof(DiscriminatedComplexOwner.OptionalDetail))!.ComplexType;
+                var payloadDetailType = entry.Metadata.FindComplexProperty(nameof(DiscriminatedComplexOwner.Payload))!.ComplexType
+                    .FindComplexProperty(nameof(TableSplitPayload.Detail))!.ComplexType;
+                foreach (var complexType in new[] { optionalDetailType, payloadDetailType })
+                {
+                    var discriminatorProperty = complexType.FindDiscriminatorProperty()!;
+                    Assert.Equal(complexType.GetDiscriminatorValue(), entry.CurrentValues[discriminatorProperty]);
+                    Assert.Equal(complexType.GetDiscriminatorValue(), entry.OriginalValues[discriminatorProperty]);
+                }
+
+                Assert.False(context.ChangeTracker.HasChanges());
+
+                AssertOwner((DiscriminatedComplexOwner)entry.CurrentValues.ToObject());
+                AssertOwner((DiscriminatedComplexOwner)entry.OriginalValues.ToObject());
+
+                owner.OptionalDetail = null;
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = await context.Set<DiscriminatedComplexOwner>().SingleAsync();
+                Assert.Null(owner.OptionalDetail);
+                Assert.Equal("Stored payload", owner.Payload.Detail?.Value);
+                Assert.False(context.ChangeTracker.HasChanges());
+            });
+
+        static void AssertOwner(DiscriminatedComplexOwner owner)
+        {
+            Assert.Equal("Stored", owner.OptionalDetail?.Value);
+            Assert.Equal("Stored payload", owner.Payload.Detail?.Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public virtual async Task Reload_clears_the_original_discriminator_when_an_optional_complex_property_is_removed(
+        bool async, bool useValueTypeDiscriminator)
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<DiscriminatedComplexOwner>(b =>
+            {
+                b.Ignore(e => e.Payload);
+                var detail = b.ComplexProperty(e => e.OptionalDetail);
+                if (useValueTypeDiscriminator)
+                {
+                    detail.HasDiscriminator<int>("Discriminator").HasValue(1);
+                }
+                else
+                {
+                    detail.HasDiscriminator();
+                }
+            }));
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(new DiscriminatedComplexOwner { OptionalDetail = new TableSplitDetail() });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = await QuerySingle(context.Set<DiscriminatedComplexOwner>(), async);
+                Assert.NotNull(owner.OptionalDetail);
+                var entry = context.Entry(owner);
+                var discriminator = entry.Metadata.FindComplexProperty(nameof(DiscriminatedComplexOwner.OptionalDetail))!
+                    .ComplexType.FindDiscriminatorProperty()!;
+
+                if (useValueTypeDiscriminator)
+                {
+                    Assert.Equal(typeof(int), discriminator.ClrType);
+                    Assert.Equal(1, entry.OriginalValues[discriminator]);
+                }
+
+                await SetColumnValueAsync(context, nameof(DiscriminatedComplexOwner), "OptionalDetail_Discriminator", "NULL");
+                TestSqlLoggerFactory.Clear();
+
+                if (async)
+                {
+                    await entry.ReloadAsync();
+                }
+                else
+                {
+                    entry.Reload();
+                }
+
+                Assert.Null(owner.OptionalDetail);
+                var expectedDiscriminator = useValueTypeDiscriminator ? (object)0 : null;
+                Assert.Equal(expectedDiscriminator, entry.OriginalValues[discriminator]);
+                Assert.Equal(expectedDiscriminator, entry.CurrentValues[discriminator]);
+                Assert.Equal(EntityState.Unchanged, entry.State);
+                Assert.False(context.ChangeTracker.HasChanges());
+
+                // A tracking query of the same row tracks the same values
+                context.ChangeTracker.Clear();
+                var queried = await QuerySingle(context.Set<DiscriminatedComplexOwner>(), async);
+                var queriedEntry = context.Entry(queried);
+                Assert.Null(queried.OptionalDetail);
+                Assert.Equal(expectedDiscriminator, queriedEntry.OriginalValues[discriminator]);
+                Assert.Equal(expectedDiscriminator, queriedEntry.CurrentValues[discriminator]);
+                Assert.False(context.ChangeTracker.HasChanges());
+            });
+    }
+
+    private class DiscriminatedComplexOwner
+    {
+        public int Id { get; set; }
+        public TableSplitDetail? OptionalDetail { get; set; }
+        public TableSplitPayload Payload { get; set; }
+    }
+
+    public struct TableSplitPayload
+    {
+        public TableSplitDetail? Detail { get; set; }
+    }
+
+    public class TableSplitDetail
+    {
+        public string? Value { get; set; }
+    }
+
+    private class TableSplitComplexOwnerInterceptor : IMaterializationInterceptor
+    {
+        public object InitializedInstance(MaterializationInterceptionData materializationData, object entity)
+        {
+            if (entity is TableSplitComplexOwner owner)
+            {
+                if (owner.Detail.Value?.StartsWith("Intercepted ", StringComparison.Ordinal) == false)
+                {
+                    owner.Detail.Value = "Intercepted " + owner.Detail.Value;
+                }
+
+                owner.ClearedDetail = null;
+            }
+
+            return entity;
+        }
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))] // Issue #33452
     public virtual async Task Json_collection_that_is_not_nullable_or_opted_out_stored_as_null_is_loaded_as_empty_with_initializer(bool async)
     {
@@ -2894,6 +3584,207 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
                 Assert.False(context.ChangeTracker.HasChanges());
                 Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
             });
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_json_complex_property_with_an_initializer_stored_as_null_is_loaded_as_null(bool async)
+    {
+        var contextFactory = await InitializeInitializedJsonDocumentTest();
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(new InitializedJsonDocumentParent { Name = "Null", Document = null, StructDocument = null });
+                context.Add(
+                    new InitializedJsonDocumentParent
+                    {
+                        Name = "Stored",
+                        Document = new InitializedJsonDocument { Title = "Stored", Inner = null },
+                        StructDocument = new InitializedJsonStructDocument { Title = "Stored", Inner = null }
+                    });
+                context.Add(
+                    new InitializedJsonDocumentParent
+                    {
+                        Name = "StoredInner",
+                        Document = new InitializedJsonDocument { Title = "StoredInner", Inner = new() { Value = "Stored" } },
+                        StructDocument = new InitializedJsonStructDocument { Title = "StoredInner", Inner = new() { Value = "Stored" } }
+                    });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var parents = await QueryList(context.Set<InitializedJsonDocumentParent>().OrderBy(p => p.Name), async);
+
+                AssertLoadedFromDatabase(parents);
+                Assert.False(context.ChangeTracker.HasChanges());
+
+                foreach (var parent in parents)
+                {
+                    if (async)
+                    {
+                        await context.Entry(parent).ReloadAsync();
+                    }
+                    else
+                    {
+                        context.Entry(parent).Reload();
+                    }
+                }
+
+                AssertLoadedFromDatabase(parents);
+                Assert.False(context.ChangeTracker.HasChanges());
+            },
+            async context =>
+            {
+                var parents = await QueryList(
+                    context.Set<InitializedJsonDocumentParent>().AsNoTracking().OrderBy(p => p.Name), async);
+
+                AssertLoadedFromDatabase(parents);
+            });
+
+        static void AssertLoadedFromDatabase(List<InitializedJsonDocumentParent> parents)
+        {
+            Assert.Collection(
+                parents,
+                parent =>
+                {
+                    Assert.Equal("Null", parent.Name);
+                    Assert.Null(parent.Document);
+                    Assert.Null(parent.StructDocument);
+                },
+                parent =>
+                {
+                    Assert.Equal("Stored", parent.Name);
+                    Assert.Equal("Stored", parent.Document!.Title);
+                    Assert.Null(parent.Document.Inner);
+                    Assert.Equal("Stored", parent.StructDocument!.Value.Title);
+                    // The struct declares an optional JSON complex property, which is set to null on the struct itself, not a copy
+                    Assert.Null(parent.StructDocument.Value.Inner);
+                },
+                parent =>
+                {
+                    Assert.Equal("StoredInner", parent.Name);
+                    Assert.Equal("Stored", parent.Document!.Inner!.Value);
+                    Assert.Equal("StoredInner", parent.StructDocument!.Value.Title);
+                    Assert.Equal("Stored", parent.StructDocument.Value.Inner!.Value);
+                });
+        }
+    }
+
+    protected virtual Task<ContextFactory<DbContext>> InitializeInitializedJsonDocumentTest()
+        => InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<InitializedJsonDocumentParent>(b =>
+            {
+                b.ComplexProperty(
+                    p => p.Document, d =>
+                    {
+                        d.ToJson();
+                        d.ComplexProperty(x => x.Inner);
+                    });
+                b.ComplexProperty<InitializedJsonStructDocument>(
+                    p => p.StructDocument, d =>
+                    {
+                        d.ToJson();
+                        d.ComplexProperty(x => x.Inner);
+                    });
+            }));
+
+    private class InitializedJsonDocumentParent
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public InitializedJsonDocument? Document { get; set; } = new() { Title = "Initializer", Inner = new() { Value = "Initializer" } };
+        public InitializedJsonStructDocument? StructDocument { get; set; } = new() { Title = "Initializer" };
+    }
+
+    private class InitializedJsonDocument
+    {
+        public string? Title { get; set; }
+        public InitializedJsonInnerDocument? Inner { get; set; } = new() { Value = "Initializer" };
+    }
+
+    private class InitializedJsonInnerDocument
+    {
+        public string? Value { get; set; }
+    }
+
+    private struct InitializedJsonStructDocument()
+    {
+        public string? Title { get; set; }
+        public InitializedJsonInnerDocument? Inner { get; set; } = new() { Value = "Initializer" };
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Reload_restores_json_complex_collections(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<JsonCollectionOwner>(b =>
+            {
+                b.ComplexCollection(e => e.Items, i => i.ToJson());
+                b.ComplexProperty(
+                    e => e.Document, d =>
+                    {
+                        d.ToJson();
+                        d.ComplexCollection(x => x.Tags);
+                    });
+            }));
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(
+                    new JsonCollectionOwner
+                    {
+                        Items = [new JsonCollectionItem { Value = "A" }, new JsonCollectionItem { Value = "B" }],
+                        Document = new JsonCollectionDocument { Title = "Document", Tags = [new JsonCollectionItem { Value = "T" }] }
+                    });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = (await QueryList(context.Set<JsonCollectionOwner>(), async)).Single();
+                owner.Items[0].Value = "Changed";
+                owner.Items.Add(new JsonCollectionItem { Value = "Added" });
+                owner.Document!.Tags.Clear();
+                var entry = context.Entry(owner);
+
+                var databaseValues = async ? await entry.GetDatabaseValuesAsync() : entry.GetDatabaseValues();
+                Assert.Equal(["A", "B"], ((IList<JsonCollectionItem>)databaseValues!["Items"]!).Select(i => i.Value));
+
+                if (async)
+                {
+                    await entry.ReloadAsync();
+                }
+                else
+                {
+                    entry.Reload();
+                }
+
+                Assert.Equal(["A", "B"], owner.Items.Select(i => i.Value));
+                Assert.Equal("Document", owner.Document!.Title);
+                Assert.Equal(["T"], owner.Document.Tags.Select(i => i.Value));
+                Assert.Equal(EntityState.Unchanged, entry.State);
+                Assert.False(context.ChangeTracker.HasChanges());
+            });
+    }
+
+    private class JsonCollectionOwner
+    {
+        public int Id { get; set; }
+        public List<JsonCollectionItem> Items { get; set; } = [];
+        public JsonCollectionDocument? Document { get; set; }
+    }
+
+    private class JsonCollectionDocument
+    {
+        public string? Title { get; set; }
+        public List<JsonCollectionItem> Tags { get; set; } = [];
+    }
+
+    private class JsonCollectionItem
+    {
+        public string? Value { get; set; }
     }
 
     private static Task<int> SaveChanges(DbContext context, bool async)

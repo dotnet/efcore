@@ -416,8 +416,17 @@ public abstract class EntryPropertyValues : PropertyValues
 
         foreach (var property in Properties)
         {
-            if (nullComplexProperties != null && IsInNullComplexType(property, nullComplexProperties))
+            if (nullComplexProperties != null
+                && IsInNullComplexType(property, nullComplexProperties))
             {
+                // The properties of a null complex object can't be set, except for its discriminator, which is a shadow
+                // property that doesn't need the CLR object. Its value is null for a null complex object, which a
+                // non-nullable discriminator can't hold, so it's reset to the sentinel instead
+                if (property.IsShadowProperty())
+                {
+                    SetValueInternal(InternalEntry, property, propertyValues[property] ?? property.Sentinel);
+                }
+
                 continue;
             }
 
@@ -463,25 +472,8 @@ public abstract class EntryPropertyValues : PropertyValues
     }
 
     private static bool IsInNullComplexType(IPropertyBase property, HashSet<IComplexProperty>? nullComplexProperties)
-    {
-        if (nullComplexProperties == null)
-        {
-            return false;
-        }
-
-        var declaringType = property.DeclaringType;
-        while (declaringType is IComplexType complexType && !complexType.ComplexProperty.IsCollection)
-        {
-            if (nullComplexProperties.Contains(complexType.ComplexProperty))
-            {
-                return true;
-            }
-
-            declaringType = complexType.ComplexProperty.DeclaringType;
-        }
-
-        return false;
-    }
+        => nullComplexProperties != null
+            && property.GetContainingComplexProperties().Any(nullComplexProperties.Contains);
 
     /// <inheritdoc />
     public override void SetValues<TProperty>(IDictionary<string, TProperty> values)

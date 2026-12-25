@@ -16001,6 +16001,9 @@
         },
         {
           "Member": "System.Func<Microsoft.EntityFrameworkCore.Storage.MaterializationContext, object> GetMaterializer(Microsoft.EntityFrameworkCore.Metadata.IComplexType complexType);"
+        },
+        {
+          "Member": "bool ReadComplexTypeDirectly(Microsoft.EntityFrameworkCore.Metadata.IComplexType complexType);"
         }
       ]
     },

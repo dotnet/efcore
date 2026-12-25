@@ -793,32 +793,39 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                 var valueBufferExpression = Call(
                     materializationContextVariable, MaterializationContext.GetValueBufferMethod);
 
+                // The shadow properties of the non-collection complex types (only their discriminators, which tell a null complex
+                // object from one whose properties are all null) share the shadow indexes of the entity type
                 var shadowProperties = ((IEnumerable<IPropertyBase>)runtimeEntityType.GetProperties())
                     .Concat(runtimeEntityType.GetNavigations())
                     .Concat(runtimeEntityType.GetSkipNavigations())
+                    .Concat(
+                        runtimeEntityType.GetFlattenedComplexProperties()
+                            .SelectMany(p => p.IsCollection
+                                ? [p]
+                                : ((IEnumerable<IPropertyBase>)p.ComplexType.GetProperties()).Prepend(p)))
                     .Where(n => n.IsShadowProperty())
-                    .OrderBy(e => e.GetShadowIndex());
+                    .OrderBy(e => e.GetShadowIndex())
+                    .ToList();
 
-                // When we have a discriminator on a (table splitting) complex type (for the null/empty distinction), the entity type
-                // has ShadowPropertyCount > 0 so end up here, but we don't actually support materializing shadow properties on
-                // complex types (the LINQ just above doesn't include them, #35613).
-                // So make sure there really are shadow properties to be materialized.
-                if (shadowProperties.Any())
-                {
-                    blockExpressions.Add(
-                        Assign(
-                            shadowValuesVariable,
-                            ShadowValuesFactoryFactory.Instance.CreateConstructorExpression(
-                                runtimeEntityType,
-                                NewArrayInit(
-                                    typeof(object),
-                                    shadowProperties.Select(p =>
-                                        Convert(
-                                            p is IProperty { IsAutoLoaded: false }
-                                                ? (p.Sentinel is null ? Default(p.ClrType) : Constant(p.Sentinel, p.ClrType))
-                                                : valueBufferExpression.CreateValueBufferReadValueExpression(
-                                                    p.ClrType, p.GetIndex(), p), typeof(object)))))));
-                }
+                Check.DebugAssert(
+                    shadowProperties.Count == runtimeEntityType.ShadowPropertyCount,
+                    $"Expected {runtimeEntityType.ShadowPropertyCount} shadow properties, found {shadowProperties.Count}");
+
+                blockExpressions.Add(
+                    Assign(
+                        shadowValuesVariable,
+                        ShadowValuesFactoryFactory.Instance.CreateConstructorExpression(
+                            runtimeEntityType,
+                            NewArrayInit(
+                                typeof(object),
+                                shadowProperties.Select(p =>
+                                    Convert(
+                                        IsReadFromValueBuffer(p)
+                                            ? valueBufferExpression.CreateValueBufferReadValueExpression(p.ClrType, p.GetIndex(), p)
+                                            : p.Sentinel is null
+                                                ? Default(p.ClrType)
+                                                : Constant(p.Sentinel, p.ClrType),
+                                        typeof(object)))))));
             }
 
             materializer = materializer.Type == returnType
@@ -827,6 +834,19 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
             blockExpressions.Add(materializer);
 
             return Block(blockExpressions);
+
+            // The property of a complex type is in the value buffer if the materializer reads its complex type, and any complex type
+            // containing it, directly from the value buffer (e.g. table splitting, as opposed to JSON)
+            bool IsReadFromValueBuffer(IPropertyBase property)
+            {
+                if (property is IProperty { IsAutoLoaded: false } or IComplexProperty)
+                {
+                    return false;
+                }
+
+                return property.GetContainingComplexProperties()
+                    .All(complexProperty => materializerSource.ReadComplexTypeDirectly(complexProperty.ComplexType));
+            }
         }
     }
 }

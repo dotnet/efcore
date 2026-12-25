@@ -173,6 +173,9 @@ public class StructuralTypeMaterializerSource : IStructuralTypeMaterializerSourc
     protected virtual bool ReadComplexTypeDirectly(IComplexType complexType)
         => true;
 
+    bool IStructuralTypeMaterializerSource.ReadComplexTypeDirectly(IComplexType complexType)
+        => ReadComplexTypeDirectly(complexType);
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -597,10 +600,13 @@ public class StructuralTypeMaterializerSource : IStructuralTypeMaterializerSourc
         // GetMaterializer only gets called from the model/change tracking, and not from the materializer;
         // all such usages assume non-nullable materialization (i.e. no checking of scalar properties is needed
         // for complex types)
+        var materializeExpression = ((IStructuralTypeMaterializerSource)this).CreateMaterializeExpression(
+            new StructuralTypeMaterializerSourceParameters(complexType, "instance", complexType.ClrType, IsNullable: false, null),
+            materializationContextParameter);
+
+        // A complex type can be a value type, which needs to be boxed
         return Lambda<Func<MaterializationContext, object>>(
-                ((IStructuralTypeMaterializerSource)this).CreateMaterializeExpression(
-                    new StructuralTypeMaterializerSourceParameters(complexType, "instance", complexType.ClrType, IsNullable: false, null),
-                    materializationContextParameter),
+                materializeExpression.Type.IsValueType ? Convert(materializeExpression, typeof(object)) : materializeExpression,
                 materializationContextParameter)
             .Compile();
     }
