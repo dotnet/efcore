@@ -220,8 +220,14 @@ public class SqlExpressionFactory(ITypeMappingSource typeMappingSource, IModel m
             case ExpressionType.Coalesce:
             {
                 inferredTypeMapping = typeMapping ?? ExpressionExtensions.InferTypeMapping(left, right);
-                resultType = inferredTypeMapping?.ClrType ?? (left.Type != typeof(object) ? left.Type : right.Type);
-                resultTypeMapping = inferredTypeMapping;
+                resultType = sqlBinaryExpression.Type != typeof(object)
+                    ? sqlBinaryExpression.Type
+                    : inferredTypeMapping?.ClrType ?? (left.Type != typeof(object) ? left.Type : right.Type);
+                resultTypeMapping = resultType.UnwrapNullableType() == inferredTypeMapping?.ClrType.UnwrapNullableType()
+                    ? inferredTypeMapping
+                    : (typeMapping?.ClrType.UnwrapNullableType() == resultType.UnwrapNullableType()
+                        ? typeMapping
+                        : typeMappingSource.FindMapping(resultType, model));
                 break;
             }
 
@@ -249,10 +255,17 @@ public class SqlExpressionFactory(ITypeMappingSource typeMappingSource, IModel m
 
         return new SqlBinaryExpression(
             sqlBinaryExpression.OperatorType,
-            ApplyTypeMapping(left, inferredTypeMapping),
-            ApplyTypeMapping(right, inferredTypeMapping),
+            ApplyOperandTypeMapping(left, inferredTypeMapping),
+            ApplyOperandTypeMapping(right, inferredTypeMapping),
             resultType,
             resultTypeMapping);
+
+        SqlExpression ApplyOperandTypeMapping(SqlExpression operand, CoreTypeMapping? targetMapping)
+            => targetMapping is not null
+                && (operand.Type == typeof(object)
+                    || operand.Type.UnwrapNullableType() == targetMapping.ClrType.UnwrapNullableType())
+                ? ApplyTypeMapping(operand, targetMapping)
+                : ApplyDefaultTypeMapping(operand);
     }
 
     private InExpression ApplyTypeMappingOnIn(InExpression inExpression)
@@ -414,6 +427,13 @@ public class SqlExpressionFactory(ITypeMappingSource typeMappingSource, IModel m
             case ExpressionType.LessThanOrEqual:
             case ExpressionType.NotEqual:
                 returnType = typeof(bool);
+                break;
+
+            default:
+                if (typeMapping is not null)
+                {
+                    returnType = typeMapping.ClrType;
+                }
                 break;
         }
 
