@@ -332,10 +332,10 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
 
             SyntaxKind.EqualsExpression => Equal(left, right),
             SyntaxKind.NotEqualsExpression => NotEqual(left, right),
-            SyntaxKind.LessThanExpression => LessThan(left, right),
-            SyntaxKind.LessThanOrEqualExpression => LessThanOrEqual(left, right),
-            SyntaxKind.GreaterThanExpression => GreaterThan(left, right),
-            SyntaxKind.GreaterThanOrEqualExpression => GreaterThanOrEqual(left, right),
+            SyntaxKind.LessThanExpression => MakeEnumAwareBinary(LessThan, left, right),
+            SyntaxKind.LessThanOrEqualExpression => MakeEnumAwareBinary(LessThanOrEqual, left, right),
+            SyntaxKind.GreaterThanExpression => MakeEnumAwareBinary(GreaterThan, left, right),
+            SyntaxKind.GreaterThanOrEqualExpression => MakeEnumAwareBinary(GreaterThanOrEqual, left, right),
             SyntaxKind.IsExpression => TypeIs(
                 left, right is ConstantExpression { Value: Type type }
                     ? type
@@ -348,6 +348,23 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
                         $"Encountered {SyntaxKind.AsExpression} with non-constant type right argument: {right}")),
             _ => throw new ArgumentOutOfRangeException($"BinaryExpressionSyntax with {node.Kind()}")
         };
+
+        static BinaryExpression MakeEnumAwareBinary(
+            Func<Expression, Expression, BinaryExpression> factory,
+            Expression left,
+            Expression right)
+        {
+            if (left.Type.UnwrapNullableType().IsEnum)
+            {
+                var underlyingType = left.Type.UnwrapNullableType().GetEnumUnderlyingType();
+                var targetType = left.Type.IsNullableType()
+                    ? typeof(Nullable<>).MakeGenericType(underlyingType)
+                    : underlyingType;
+                return factory(Convert(left, targetType), Convert(right, targetType));
+            }
+
+            return factory(left, right);
+        }
     }
 
     /// <summary>
