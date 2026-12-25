@@ -4184,8 +4184,21 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
                 return memberInitExpression1.Update(newExpression, memberBindings);
 
-            default:
+            case UnaryExpression unary1
+                when shaper2 is UnaryExpression unary2
+                    && unary1.NodeType == unary2.NodeType
+                    && unary1.Type == unary2.Type
+                    && unary1.Method == unary2.Method:
+                return unary1.Update(MatchShaperNullabilityForSetOperation(unary1.Operand, unary2.Operand, makeNullable));
+
+            case ProjectionBindingExpression
+                when shaper2 is ProjectionBindingExpression:
                 return shaper1;
+
+            default:
+                return ExpressionEqualityComparer.Instance.Equals(shaper1, shaper2)
+                    ? shaper1
+                    : throw new InvalidOperationException(RelationalStrings.SetOperationsNotAllowedAfterClientEvaluation);
         }
     }
 
