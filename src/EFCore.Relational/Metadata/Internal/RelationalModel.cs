@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Text;
-
 namespace Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 /// <summary>
@@ -328,7 +326,7 @@ public class RelationalModel : Annotatable, IRelationalModel
         bool isTpc,
         IRelationalTypeMappingSource relationalTypeMappingSource)
     {
-        var containerColumnName = mappedType.GetContainerColumnName();
+        var containerColumnName = mappedType.GetDefaultMappingContainerColumnName();
         var containerColumnType = mappedType.GetContainerColumnType();
         if (!string.IsNullOrEmpty(containerColumnName))
         {
@@ -388,25 +386,27 @@ public class RelationalModel : Annotatable, IRelationalModel
             defaultTable.ComplexTypeMappings.Add(tableMapping);
         }
 
+        // Like for properties of entity types, a configured column name is used, so it doesn't collide with another column's name.
+        // As for the table (or view, without a table), it's overridden by a name configured for it, e.g. a name made unique in the table
+        // when the default name of a JSON column took the property's column name.
         static string GetColumnName(IProperty property)
         {
-            var complexType = property.DeclaringType as IComplexType;
-            if (complexType != null)
+            if (property.DeclaringType is not IComplexType complexType)
             {
-                var builder = new StringBuilder();
-                builder.Append(property.Name);
-                while (complexType != null)
-                {
-                    builder.Insert(0, "_");
-                    builder.Insert(0, complexType.ComplexProperty.Name);
-
-                    complexType = complexType.ComplexProperty.DeclaringType as IComplexType;
-                }
-
-                return builder.ToString();
+                return property.GetColumnName();
             }
 
-            return property.GetColumnName();
+            var entityType = complexType.ContainingEntityType;
+            if ((StoreObjectIdentifier.Create(entityType, StoreObjectType.Table)
+                    ?? StoreObjectIdentifier.Create(entityType, StoreObjectType.View)) is { } storeObject
+                && property.FindOverrides(storeObject) is { IsColumnNameOverridden: true, ColumnName: { } columnName })
+            {
+                return columnName;
+            }
+
+            return property.FindAnnotation(RelationalAnnotationNames.ColumnName) != null
+                ? property.GetColumnName()
+                : EntityFrameworkCore.RelationalPropertyExtensions.GetDefaultMappingColumnName(complexType, property.Name);
         }
     }
 

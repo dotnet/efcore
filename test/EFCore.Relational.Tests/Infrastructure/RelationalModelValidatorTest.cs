@@ -467,6 +467,63 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
     }
 
     [Fact]
+    public virtual void Detects_json_path_index_on_abstract_TPC_base_type_spanning_nested_json_columns_with_default_names()
+    {
+        // The default names of the nested JSON columns are prefixed in the tables of the derived type, but not without a table
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<AbstractTpcBaseWithNestedJsonCollections>(b =>
+        {
+            b.UseTpcMappingStrategy();
+            b.ComplexProperty(e => e.Left, cb => cb.ComplexCollection(e => e.Items).ToJson());
+            b.ComplexProperty(e => e.Right, cb => cb.ComplexCollection(e => e.Items).ToJson());
+            b.HasIndex("Left.Items[].Value", "Right.Items[].Other");
+        });
+        modelBuilder.Entity<ConcreteTpcWithNestedJsonCollections>();
+
+        VerifyError(
+            RelationalStrings.JsonPathIndexPropertiesInDifferentJsonColumns(
+                "{'Value', 'Other'}", nameof(AbstractTpcBaseWithNestedJsonCollections), "Left_Items", "Right_Items"),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Passes_for_json_path_index_on_abstract_TPC_base_type_in_one_nested_json_column_with_default_name()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<AbstractTpcBaseWithNestedJsonCollections>(b =>
+        {
+            b.UseTpcMappingStrategy();
+            b.ComplexProperty(e => e.Left, cb => cb.ComplexCollection(e => e.Items).ToJson());
+            b.ComplexProperty(e => e.Right, cb => cb.ComplexCollection(e => e.Items).ToJson());
+            b.HasIndex("Left.Items[].Value", "Left.Items[].Other");
+        });
+        modelBuilder.Entity<ConcreteTpcWithNestedJsonCollections>();
+
+        Validate(modelBuilder);
+    }
+
+    private abstract class AbstractTpcBaseWithNestedJsonCollections
+    {
+        public int Id { get; set; }
+        public NestedJsonCollectionsHolder Left { get; set; } = null!;
+        public NestedJsonCollectionsHolder Right { get; set; } = null!;
+    }
+
+    private sealed class ConcreteTpcWithNestedJsonCollections : AbstractTpcBaseWithNestedJsonCollections;
+
+    private sealed class NestedJsonCollectionsHolder
+    {
+        public string Label { get; set; } = null!;
+        public List<TwoValueItem> Items { get; set; } = [];
+    }
+
+    private sealed class TwoValueItem
+    {
+        public int Value { get; set; }
+        public int Other { get; set; }
+    }
+
+    [Fact]
     public virtual void GetNullableValueFactory_throws_for_index_containing_complex_property()
     {
         var modelBuilder = CreateConventionModelBuilder();
@@ -1022,6 +1079,48 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
         modelBuilder.Entity<B>().ToTable("Table");
 
         VerifyError(RelationalStrings.OptionalDependentWithDependentWithoutIdentifyingProperty(nameof(A)), modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Does_not_warn_for_optional_dependent_identified_by_property_in_complex_property_with_shared_required_property()
+    {
+        // Marker is shared with the principal, so the required Phone of the required Contact identifies the dependent
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<SharedMarkerPrincipal>(b =>
+        {
+            b.ToTable("Table");
+            b.Property(e => e.Marker).HasColumnName(nameof(SharedMarkerPrincipal.Marker));
+            b.HasOne(e => e.Dependent).WithOne().HasForeignKey<SharedMarkerDependent>(e => e.Id);
+        });
+        modelBuilder.Entity<SharedMarkerDependent>(b =>
+        {
+            b.ToTable("Table");
+            b.Property(e => e.Marker).HasColumnName(nameof(SharedMarkerPrincipal.Marker));
+            b.ComplexProperty(e => e.Contact);
+        });
+
+        var definition =
+            RelationalResources.LogOptionalDependentWithoutIdentifyingProperty(new TestLogger<TestRelationalLoggingDefinitions>());
+        VerifyLogDoesNotContain(definition.GenerateMessage(nameof(SharedMarkerDependent)), modelBuilder);
+    }
+
+    private sealed class SharedMarkerPrincipal
+    {
+        public int Id { get; set; }
+        public string Marker { get; set; } = null!;
+        public SharedMarkerDependent? Dependent { get; set; }
+    }
+
+    private sealed class SharedMarkerDependent
+    {
+        public int Id { get; set; }
+        public string Marker { get; set; } = null!;
+        public SharedMarkerContact Contact { get; set; } = null!;
+    }
+
+    private sealed class SharedMarkerContact
+    {
+        public string Phone { get; set; } = null!;
     }
 
     [Fact]
