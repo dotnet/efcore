@@ -5467,6 +5467,73 @@ HAVING COUNT(*) > 0 AND ISNULL(SUM([s].[Amount]), 0) <> 3
 
     #endregion
 
+    public override async Task DefaultIfEmpty_with_outer_value_using_same_value_converter(bool async)
+    {
+        await base.DefaultIfEmpty_with_outer_value_using_same_value_converter(async);
+
+        AssertSql(
+            """
+SELECT TOP(2) [s].[Color]
+FROM [Items] AS [i]
+CROSS APPLY (
+    SELECT CASE
+        WHEN [i1].[c] IS NULL THEN [i].[OtherColorAsString]
+        ELSE [i1].[Color]
+    END AS [Color]
+    FROM (
+        SELECT 1 AS empty
+    ) AS [e]
+    LEFT JOIN (
+        SELECT [i0].[ColorAsString] AS [Color], 1 AS [c]
+        FROM [Items] AS [i0]
+        WHERE [i0].[Id] = -1
+    ) AS [i1] ON 1 = 1
+) AS [s]
+""");
+    }
+
+    public override async Task DefaultIfEmpty_with_outer_value_using_different_value_converter(bool async)
+    {
+        await base.DefaultIfEmpty_with_outer_value_using_different_value_converter(async);
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_with_computed_outer_value_over_value_converter(bool async)
+    {
+        await base.DefaultIfEmpty_with_computed_outer_value_over_value_converter(async);
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_with_conditional_constants_over_value_converter(bool async)
+    {
+        await base.DefaultIfEmpty_with_conditional_constants_over_value_converter(async);
+
+        AssertSql(
+            """
+SELECT TOP(2) [s].[Amount]
+FROM [Items] AS [i]
+CROSS APPLY (
+    SELECT CASE
+        WHEN [i1].[c] IS NULL THEN CASE
+            WHEN [i].[Quantity] > 1 THEN CAST(700 AS bigint)
+            ELSE CAST(800 AS bigint)
+        END
+        ELSE [i1].[Amount]
+    END AS [Amount]
+    FROM (
+        SELECT 1 AS empty
+    ) AS [e]
+    LEFT JOIN (
+        SELECT [i0].[Amount], 1 AS [c]
+        FROM [Items] AS [i0]
+        WHERE [i0].[Id] = -1
+    ) AS [i1] ON 1 = 1
+) AS [s]
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());

@@ -1481,6 +1481,19 @@ Assert.Collection(
 Assert.Equal("Blog1", blog1.Name);
 """);
 
+    [Fact]
+    public virtual Task Captured_anonymous_object_in_DefaultIfEmpty()
+        => Test(
+            """
+var defaultBlog = new { Id = -1, Inner = new { Name = "None" } };
+var blog = await context.Blogs.Where(b => b.Id == 1000)
+    .Select(b => new { b.Id, Inner = new { b.Name } })
+    .DefaultIfEmpty(defaultBlog)
+    .SingleAsync();
+Assert.Equal(-1, blog.Id);
+Assert.Equal("None", blog.Inner.Name);
+""");
+
     #endregion Captured variable handling
 
     #region Negative cases

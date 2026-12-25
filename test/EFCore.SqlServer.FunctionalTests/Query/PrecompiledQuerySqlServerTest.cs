@@ -2743,6 +2743,33 @@ WHERE [b].[Id] = @id1
 """);
     }
 
+    public override async Task Captured_anonymous_object_in_DefaultIfEmpty()
+    {
+        await base.Captured_anonymous_object_in_DefaultIfEmpty();
+
+        AssertSql(
+            """
+@default_p_Id='-1'
+@default_p_Inner_Name='None' (Size = 4000)
+
+SELECT TOP(2) CASE
+    WHEN [b0].[c] IS NULL THEN @default_p_Id
+    ELSE [b0].[Id]
+END AS [Id], CASE
+    WHEN [b0].[c] IS NULL THEN @default_p_Inner_Name
+    ELSE [b0].[Name]
+END AS [Name]
+FROM (
+    SELECT 1 AS empty
+) AS [e]
+LEFT JOIN (
+    SELECT [b].[Id], [b].[Name], 1 AS [c]
+    FROM [Blogs] AS [b]
+    WHERE [b].[Id] = 1000
+) AS [b0] ON 1 = 1
+""");
+    }
+
     #endregion Captured variable handling
 
     #region Negative cases

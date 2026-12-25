@@ -693,8 +693,14 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                             node.Arguments[1].UnwrapLambdaFromQuote());
 
                     case nameof(Queryable.DefaultIfEmpty)
-                        when genericMethod == QueryableMethods.DefaultIfEmptyWithoutArgument:
-                        return ProcessDefaultIfEmpty(source);
+                        when genericMethod == QueryableMethods.DefaultIfEmptyWithoutArgument
+                        || genericMethod == QueryableMethods.DefaultIfEmptyWithArgument:
+                        if (ProcessDefaultIfEmpty(source, node.Arguments.ElementAtOrDefault(1)) is { } defaultIfEmpty)
+                        {
+                            return defaultIfEmpty;
+                        }
+
+                        goto default;
 
                     default:
                         // Aggregate overloads
@@ -705,7 +711,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         // ElementAtOrDefault
                         // SkipWhile
                         // TakeWhile
-                        // DefaultIfEmpty with argument
+                        // DefaultIfEmpty with an argument whose type is no longer that of the source after navigation expansion
                         // Index based lambda overloads of Where, SkipWhile, TakeWhile, Select, SelectMany
                         // IEqualityComparer overloads of Distinct, Contains, Join, Except, Intersect, Union, OrderBy, ThenBy, OrderByDescending, ThenByDescending, GroupBy
                         throw new InvalidOperationException(
@@ -1023,18 +1029,30 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         return Expression.Call(QueryableMethods.Contains.MakeGenericMethod(queryable.Type.GetSequenceType()), queryable, item);
     }
 
-    private NavigationExpansionExpression ProcessDefaultIfEmpty(NavigationExpansionExpression source)
+    private NavigationExpansionExpression? ProcessDefaultIfEmpty(NavigationExpansionExpression source, Expression? defaultValue)
     {
         // Apply any pending selector, since previous Selects can't be moved after DefaultIfEmpty (change of meaning, see #36208).
-        // Mark the entity(s) being selected as optional.
         source = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(source);
         var newStructure = SnapshotExpression(source.PendingSelector);
-        newStructure = _entityReferenceOptionalMarkingExpressionVisitor.Visit(newStructure);
-        var queryable = Reduce(source);
+        if (defaultValue is null)
+        {
+            // Mark the entity(s) being selected as optional.
+            newStructure = _entityReferenceOptionalMarkingExpressionVisitor.Visit(newStructure);
+        }
 
-        var result = Expression.Call(
-            QueryableMethods.DefaultIfEmptyWithoutArgument.MakeGenericMethod(queryable.Type.GetSequenceType()),
-            queryable);
+        var queryable = Reduce(source);
+        var elementType = queryable.Type.GetSequenceType();
+
+        // The default value is of the type the query was written with, which an entity with pending navigations no longer has.
+        if (defaultValue is not null && defaultValue.Type != elementType)
+        {
+            return null;
+        }
+
+        var result = defaultValue is null
+            ? Expression.Call(QueryableMethods.DefaultIfEmptyWithoutArgument.MakeGenericMethod(elementType), queryable)
+            : Expression.Call(
+                QueryableMethods.DefaultIfEmptyWithArgument.MakeGenericMethod(elementType), queryable, Visit(defaultValue));
 
         var navigationTree = new NavigationTreeExpression(newStructure);
         var parameterName = GetParameterName("e");

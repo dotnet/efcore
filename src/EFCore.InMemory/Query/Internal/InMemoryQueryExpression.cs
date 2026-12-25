@@ -235,6 +235,15 @@ public partial class InMemoryQueryExpression : Expression, IPrintableExpression
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    public virtual bool HasClientProjections
+        => _clientProjections.Count != 0;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public virtual Expression GetProjection(ProjectionBindingExpression projectionBindingExpression)
         => projectionBindingExpression.ProjectionMember != null
             ? _projectionMapping[projectionBindingExpression.ProjectionMember]
@@ -373,6 +382,7 @@ public partial class InMemoryQueryExpression : Expression, IPrintableExpression
         if (_clientProjections.Count == 0)
         {
             var projectionMapping = new Dictionary<ProjectionMember, Expression>();
+            var projectionMappingExpressions = new List<Expression>();
             var source1SelectorExpressions = new List<Expression>();
             var source2SelectorExpressions = new List<Expression>();
             foreach (var (key, value1, value2) in _projectionMapping.Join(
@@ -396,7 +406,9 @@ public partial class InMemoryQueryExpression : Expression, IPrintableExpression
                             type = expressionToAdd2.Type;
                         }
 
-                        map[property] = CreateReadValueExpression(type, source1SelectorExpressions.Count - 1, property);
+                        var readExpression = CreateReadValueExpression(type, source1SelectorExpressions.Count - 1, property);
+                        map[property] = readExpression;
+                        projectionMappingExpressions.Add(readExpression);
                     }
 
                     projectionMapping[key] = new EntityProjectionExpression(entityProjection1.EntityType, map);
@@ -412,12 +424,16 @@ public partial class InMemoryQueryExpression : Expression, IPrintableExpression
                         type = value2.Type;
                     }
 
-                    projectionMapping[key] = CreateReadValueExpression(
+                    var readExpression = CreateReadValueExpression(
                         type, source1SelectorExpressions.Count - 1, InferPropertyFromInner(value1));
+                    projectionMapping[key] = readExpression;
+                    projectionMappingExpressions.Add(readExpression);
                 }
             }
 
             _projectionMapping = projectionMapping;
+            _projectionMappingExpressions.Clear();
+            _projectionMappingExpressions.AddRange(projectionMappingExpressions);
 
             ServerQueryExpression = Call(
                 EnumerableMethods.Select.MakeGenericMethod(ServerQueryExpression.Type.GetSequenceType(), typeof(ValueBuffer)),
@@ -482,6 +498,27 @@ public partial class InMemoryQueryExpression : Expression, IPrintableExpression
 
                     var p => p
                 }));
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public virtual void ApplyDefaultIfEmpty(IReadOnlyDictionary<ProjectionMember, Expression> defaultValues)
+    {
+        Check.DebugAssert(_clientProjections.Count == 0, "Cannot apply a default value after client projection.");
+
+        var members = _projectionMapping.ToDictionary(kv => kv.Value, kv => kv.Key);
+        var values = _projectionMappingExpressions
+            .Select(e => defaultValues[members[e]])
+            .Select(v => v.Type.IsValueType ? Convert(v, typeof(object)) : v);
+
+        ServerQueryExpression = Call(
+            EnumerableMethods.DefaultIfEmptyWithArgument.MakeGenericMethod(typeof(ValueBuffer)),
+            ServerQueryExpression,
+            New(ValueBufferConstructor, NewArrayInit(typeof(object), values)));
     }
 
     /// <summary>

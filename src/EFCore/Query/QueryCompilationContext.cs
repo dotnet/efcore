@@ -49,6 +49,8 @@ public class QueryCompilationContext
     private readonly RuntimeParameterConstantLifter _runtimeParameterConstantLifter;
 
     private Dictionary<string, LambdaExpression>? _runtimeParameters;
+    private Expression? _originalQuery;
+    private HashSet<string>? _originalParameterNames;
 
     /// <summary>
     ///     Creates a new instance of the <see cref="QueryCompilationContext" /> class.
@@ -206,6 +208,9 @@ public class QueryCompilationContext
         var queryAndEventData = Logger.QueryCompilationStarting(Dependencies.Context, _expressionPrinter, query);
         var interceptedQuery = queryAndEventData.Query;
 
+        _originalQuery = interceptedQuery;
+        _originalParameterNames = null;
+
         var preprocessedQuery = _queryTranslationPreprocessorFactory.Create(this).Process(interceptedQuery);
         var translatedQuery = _queryableMethodTranslatingExpressionVisitorFactory.Create(this).Translate(preprocessedQuery);
         var postprocessedQuery = _queryTranslationPostprocessorFactory.Create(this).Process(translatedQuery);
@@ -248,6 +253,40 @@ public class QueryCompilationContext
         return new QueryParameterExpression(name, valueExtractor.ReturnType);
     }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual QueryParameterExpression RegisterUniqueRuntimeParameter(string name, LambdaExpression valueExtractor)
+    {
+        if (_originalParameterNames is null)
+        {
+            _originalParameterNames = [];
+            new ParameterNameCollector(_originalParameterNames).Visit(_originalQuery);
+        }
+
+        var uniqueName = name;
+        for (var i = 0;; i++)
+        {
+            if (_runtimeParameters?.TryGetValue(uniqueName, out var existing) == true)
+            {
+                if (ExpressionEqualityComparer.Instance.Equals(existing.Body, valueExtractor.Body))
+                {
+                    return new QueryParameterExpression(uniqueName, existing.ReturnType);
+                }
+            }
+            else if (!_originalParameterNames.Contains(uniqueName))
+            {
+                return RegisterRuntimeParameter(uniqueName, valueExtractor);
+            }
+
+            uniqueName = name + i;
+        }
+    }
+
     private Expression InsertRuntimeParameters(Expression query)
         => _runtimeParameters == null
             ? query
@@ -280,6 +319,20 @@ public class QueryCompilationContext
 
         void IPrintableExpression.Print(ExpressionPrinter expressionPrinter)
             => expressionPrinter.Append("!!! NotTranslated !!!");
+    }
+
+    private sealed class ParameterNameCollector(HashSet<string> names) : ExpressionVisitor
+    {
+        protected override Expression VisitExtension(Expression node)
+        {
+            if (node is QueryParameterExpression parameter)
+            {
+                names.Add(parameter.Name);
+                return node;
+            }
+
+            return base.VisitExtension(node);
+        }
     }
 
     private sealed class RuntimeParameterConstantLifter(ILiftableConstantFactory liftableConstantFactory) : ExpressionVisitor

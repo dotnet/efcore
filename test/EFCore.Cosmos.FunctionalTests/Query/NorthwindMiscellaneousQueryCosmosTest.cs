@@ -250,6 +250,142 @@ FROM root c
         AssertSql();
     }
 
+    public override async Task DefaultIfEmpty_top_level_arg_over_projection(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_projection(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_over_scalar(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_scalar(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_over_null_rows(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_null_rows(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_with_captured_default(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_with_captured_default(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_followed_by_filter(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_followed_by_filter(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_arg_in_subquery(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_arg_in_subquery(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_arg_in_uncorrelated_SelectMany(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_arg_in_uncorrelated_SelectMany(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_arg_in_correlated_SelectMany(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_arg_in_correlated_SelectMany(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_over_client_projection(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_client_projection(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_arg_referencing_outer_in_correlated_SelectMany(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_arg_referencing_outer_in_correlated_SelectMany(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_arg_captured_defaults_with_colliding_parameter_names(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_arg_captured_defaults_with_colliding_parameter_names(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_captured_default_colliding_with_query_parameter(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_captured_default_colliding_with_query_parameter(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_with_captured_nested_default(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_with_captured_nested_default(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_over_ordered_source(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_ordered_source(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_null_over_rows(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_null_over_rows(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_arg_in_ordered_subquery(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_arg_in_ordered_subquery(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_arg_in_projected_collection(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_arg_in_projected_collection(async));
+
+        AssertSql();
+    }
+
     public override async Task DefaultIfEmpty_top_level_projection(bool async)
     {
         // Cosmos client evaluation. Issue #17246.
