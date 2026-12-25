@@ -106,9 +106,6 @@ public class SqlNullabilityProcessor : ExpressionVisitor
             case SelectExpression select:
                 return Visit(select);
 
-            case MergeExpression { SourceParameterName: { } sourceParameterName } mergeExpression:
-                return Visit(mergeExpression.WithSourceRows(ExpandMergeSourceRows(mergeExpression, sourceParameterName)));
-
             case PredicateJoinExpressionBase join:
             {
                 var newTable = VisitAndConvert(join.Table, nameof(VisitExtension));
@@ -219,6 +216,9 @@ public class SqlNullabilityProcessor : ExpressionVisitor
 
                 return valuesExpression.Update(processedValues);
             }
+
+            case ValuesExpression { ColumnParameters: { } columnParameters } valuesExpression:
+                return ExpandColumnParameters(valuesExpression, columnParameters);
 
             default:
                 return base.VisitExtension(node);
@@ -360,8 +360,6 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                 => VisitColumn(columnExpression, allowOptimizedExpansion, out nullable),
             GroupingSetsExpression groupingSetsExpression
                 => VisitGroupingSets(groupingSetsExpression, out nullable),
-            MergeColumnReferenceExpression mergeColumnReferenceExpression
-                => VisitMergeColumnReference(mergeColumnReferenceExpression, out nullable),
             DistinctExpression distinctExpression
                 => VisitDistinct(distinctExpression, allowOptimizedExpansion, out nullable),
             ExistsExpression existsExpression
@@ -423,80 +421,95 @@ public class SqlNullabilityProcessor : ExpressionVisitor
             RelationalStrings.UnhandledExpressionInVisitor(sqlExpression, sqlExpression.GetType(), nameof(SqlNullabilityProcessor)));
 
     /// <summary>
-    ///     Visits a <see cref="MergeColumnReferenceExpression" /> in the update clause of a merge and computes its nullability.
+    ///     The maximum number of parameters a single command can have, used to fail early when expanding a parameterized table would exceed
+    ///     it.
     /// </summary>
-    /// <param name="mergeColumnReferenceExpression">A merge column reference to visit.</param>
-    /// <param name="nullable">A bool value indicating whether the expression is nullable.</param>
-    /// <returns>The expression, unchanged.</returns>
     [Experimental(EFDiagnostics.ExecuteMergeExperimental)]
-    protected virtual SqlExpression VisitMergeColumnReference(
-        MergeColumnReferenceExpression mergeColumnReferenceExpression,
-        out bool nullable)
-    {
-        nullable = true;
-        return mergeColumnReferenceExpression;
-    }
+    protected virtual int MaxValuesParameterCount
+        => int.MaxValue;
 
-    private List<RowValueExpression> ExpandMergeSourceRows(MergeExpression mergeExpression, string sourceParameterName)
+    private TableExpressionBase ExpandColumnParameters(
+        ValuesExpression valuesExpression,
+        IReadOnlyList<SqlParameterExpression> columnParameters)
     {
-        // The SQL depends on the number of source rows, so the generated command can't be cached.
-        var parameters = ParametersDecorator.GetAndDisableCaching();
-        var rows = (IEnumerable?)parameters[sourceParameterName]
-            ?? throw new InvalidOperationException(RelationalStrings.ExecuteMergeNullSource);
-        var template = mergeExpression.SourceRows[0].Values;
-
-        // A setter value parameter (e.g. from SetProperty<object>) is only known now; the column's type mapping wouldn't convert a value
-        // of another type, so it would be written as-is.
-        for (var i = 0; i < template.Count; i++)
+        // The SQL depends on the number of rows, so the generated command can't be cached.
+        var queryParameters = ParametersDecorator.GetAndDisableCaching();
+        var columnValues = new List<object?>[columnParameters.Count];
+        var elementTypeMappings = new RelationalTypeMapping[columnParameters.Count];
+        for (var i = 0; i < columnParameters.Count; i++)
         {
-            ValidateMergeParameterValue(template[i], mergeExpression.InsertColumns[i]);
+            // Column parameters carry the type mapping of their elements (see RelationalTypeMappingPostprocessor).
+            Check.DebugAssert(columnParameters[i].TypeMapping is not null);
+            elementTypeMappings[i] = columnParameters[i].TypeMapping!;
+            columnValues[i] = ((IEnumerable?)queryParameters[columnParameters[i].Name])?.Cast<object?>().ToList() ?? [];
         }
 
-        if (mergeExpression.UpdateSetters is { } updateSetters)
+        var rowCount = columnValues[0].Count;
+        Check.DebugAssert(columnValues.All(v => v.Count == rowCount), "All column parameters must have the same number of values.");
+
+        // The relational base has no single-parameter form of a multi-column table, so parameter mode expands too.
+        var inlineConstants = (columnParameters[0].TranslationMode ?? CollectionParameterTranslationMode) == ParameterTranslationMode.Constant;
+        if (!inlineConstants && (long)rowCount * columnParameters.Count > MaxValuesParameterCount)
         {
-            foreach (var setter in updateSetters)
-            {
-                ValidateMergeParameterValue(setter.Value, setter.ColumnName);
-            }
+            throw new InvalidOperationException(
+                RelationalStrings.TooManyValuesParameters(rowCount, (long)rowCount * columnParameters.Count, MaxValuesParameterCount));
         }
 
-        var sourceRows = new List<RowValueExpression>();
-        var parameterCounter = 0;
-        foreach (var row in rows)
+        if (rowCount == 0)
         {
-            var values = new SqlExpression[template.Count];
-            for (var i = 0; i < template.Count; i++)
+            // VALUES doesn't support empty sets, so produce an empty result set with a SELECT ... WHERE false instead.
+            return new SelectExpression(
+                valuesExpression.Alias,
+                tables: [],
+                predicate: new SqlConstantExpression(false, Dependencies.TypeMappingSource.FindMapping(typeof(bool))),
+                groupBy: [],
+                having: null,
+                projections: valuesExpression.ColumnNames
+                    .Select((n, i) => new ProjectionExpression(
+                        new SqlConstantExpression(value: null, elementTypeMappings[i].ClrType, elementTypeMappings[i]), n))
+                    .ToList(),
+                distinct: false,
+                orderings: [],
+                offset: null,
+                limit: null,
+                tags: ReadOnlySet<string>.Empty,
+                annotations: null,
+                sqlAliasManager: null!,
+                isMutable: false);
+        }
+
+        // No padding to bucket sizes here (unlike IN): a padded duplicate row would be a real row.
+        var rows = new RowValueExpression[rowCount];
+        for (var row = 0; row < rowCount; row++)
+        {
+            var values = new SqlExpression[columnParameters.Count];
+            for (var column = 0; column < columnParameters.Count; column++)
             {
-                if (template[i] is MergeSourceMemberExpression sourceMember)
+                var value = columnValues[column][row];
+                if (inlineConstants)
                 {
-                    var parameterName = Uniquifier.Uniquify(
-                        sourceParameterName, parameters, maxLength: int.MaxValue, uniquifier: ++parameterCounter);
-                    parameters.Add(parameterName, sourceMember.GetValue(row));
-                    values[i] = new SqlParameterExpression(
-                        parameterName, sourceMember.Member.GetMemberType(), sourceMember.TypeMapping);
+                    var constant = _sqlExpressionFactory.Constant(
+                        value, value?.GetType() ?? typeof(object), sensitive: true, elementTypeMappings[column]);
+
+                    // As for single-column VALUES, the first row is converted so that the column types are inferred properly (#30605).
+                    values[column] = row == 0
+                        ? new SqlUnaryExpression(ExpressionType.Convert, constant, constant.Type, constant.TypeMapping)
+                        : constant;
                 }
                 else
                 {
-                    values[i] = template[i];
+                    var parameterName = Uniquifier.Uniquify(
+                        $"{columnParameters[column].Name}_{row + 1}", queryParameters, maxLength: int.MaxValue);
+                    queryParameters.Add(parameterName, value);
+                    values[column] = new SqlParameterExpression(
+                        parameterName, value?.GetType() ?? typeof(object), elementTypeMappings[column]);
                 }
             }
 
-            sourceRows.Add(new RowValueExpression(values));
+            rows[row] = new RowValueExpression(values);
         }
 
-        return sourceRows;
-
-        void ValidateMergeParameterValue(SqlExpression value, string columnName)
-        {
-            if (value is SqlParameterExpression { TypeMapping: { } typeMapping } parameter
-                && parameters[parameter.Name] is { } parameterValue
-                && !typeMapping.ClrType.UnwrapNullableType().IsInstanceOfType(parameterValue))
-            {
-                throw new InvalidOperationException(
-                    RelationalStrings.ExecuteMergeParameterTypeMismatch(
-                        parameterValue.GetType().ShortDisplayName(), columnName, typeMapping.ClrType.ShortDisplayName()));
-            }
-        }
+        return valuesExpression.Update(rows);
     }
 
     /// <summary>

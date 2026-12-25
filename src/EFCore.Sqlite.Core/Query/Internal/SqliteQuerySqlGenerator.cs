@@ -15,6 +15,9 @@ namespace Microsoft.EntityFrameworkCore.Sqlite.Query.Internal;
 /// </summary>
 public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : QuerySqlGenerator(dependencies)
 {
+    private string? _mergeTargetAlias;
+    private (string SourceAlias, Dictionary<string, string> TargetColumns)? _excludedColumns;
+
     /// <inheritdoc />
     protected override void GenerateExists(ExistsExpression existsExpression, bool negated)
     {
@@ -72,15 +75,6 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
                 GenerateAggregateFunction(aggregateFunctionExpression);
                 return node;
 
-            case MergeColumnReferenceExpression mergeColumnReference:
-                if (mergeColumnReference.FromExcluded)
-                {
-                    Sql.Append("excluded.");
-                }
-
-                Sql.Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(mergeColumnReference.ColumnName));
-                return node;
-
             default:
                 return base.VisitExtension(node);
         }
@@ -93,6 +87,49 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     protected override void VisitMerge(MergeExpression mergeExpression)
+    {
+        _mergeTargetAlias = mergeExpression.Table.Alias;
+        try
+        {
+            GenerateMerge(mergeExpression);
+        }
+        finally
+        {
+            _mergeTargetAlias = null;
+            _excludedColumns = null;
+        }
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override Expression VisitColumn(ColumnExpression columnExpression)
+    {
+        // Within an upsert, the target row's columns are referenced unqualified: in DO UPDATE and RETURNING they refer to the target
+        // table.
+        if (_mergeTargetAlias is not null && columnExpression.TableAlias == _mergeTargetAlias)
+        {
+            Sql.Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(columnExpression.Name));
+            return columnExpression;
+        }
+
+        // DO UPDATE can't read the source row, only the "excluded" row that failed to insert, which contains the source column in the
+        // target column it was inserted into.
+        if (_excludedColumns is { } excludedColumns
+            && columnExpression.TableAlias == excludedColumns.SourceAlias
+            && excludedColumns.TargetColumns.TryGetValue(columnExpression.Name, out var targetColumn))
+        {
+            Sql.Append("excluded.").Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(targetColumn));
+            return columnExpression;
+        }
+
+        return base.VisitColumn(columnExpression);
+    }
+
+    private void GenerateMerge(MergeExpression mergeExpression)
     {
         var helper = Dependencies.SqlGenerationHelper;
 
@@ -110,90 +147,73 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
         }
 
         Sql.Append(" (");
-        AppendDelimitedColumns(mergeExpression.InsertColumns);
+        AppendList(mergeExpression.WhenNotMatched, s => Sql.Append(helper.DelimitIdentifier(s.Column.Name)));
         Sql.AppendLine(")");
 
-        if (mergeExpression.SourceRows.Count == 0)
+        Sql.Append("SELECT ");
+        AppendList(mergeExpression.WhenNotMatched, s => Visit(s.Value));
+        Sql.AppendLine().Append("FROM ");
+        Visit(mergeExpression.Source);
+
+        // Without a WHERE clause, ON CONFLICT would be parsed as a join constraint.
+        Sql.AppendLine().Append("WHERE true");
+
+        Sql.AppendLine().Append("ON CONFLICT (");
+        AppendList(mergeExpression.Match, s => Sql.Append(helper.DelimitIdentifier(s.Column.Name)));
+        Sql.Append(")");
+
+        if (mergeExpression.WhenMatched is null)
         {
-            // SQL VALUES doesn't allow an empty set. With no source rows there is nothing to merge, so emit an
-            // INSERT ... SELECT ... WHERE 0 that inserts (and returns) nothing, leaving the affected-row count at 0.
-            Sql.Append("SELECT ");
-            for (var i = 0; i < mergeExpression.InsertColumns.Count; i++)
-            {
-                if (i > 0)
-                {
-                    Sql.Append(", ");
-                }
-
-                Sql.Append("NULL");
-            }
-
-            Sql.Append(" WHERE 0");
+            Sql.Append(" DO NOTHING");
         }
         else
         {
-            Sql.Append("VALUES ");
-            for (var r = 0; r < mergeExpression.SourceRows.Count; r++)
+            var targetColumns = new Dictionary<string, string>();
+            foreach (var insert in mergeExpression.WhenNotMatched)
             {
-                if (r > 0)
+                if (insert.Value is ColumnExpression column && column.TableAlias == mergeExpression.Source.Alias)
                 {
-                    Sql.Append(",").AppendLine();
-                }
-
-                Visit(mergeExpression.SourceRows[r]);
-            }
-
-            Sql.AppendLine().Append("ON CONFLICT (");
-            AppendDelimitedColumns(mergeExpression.ConflictColumns);
-            Sql.Append(")");
-
-            if (mergeExpression.UpdateSetters is null)
-            {
-                Sql.Append(" DO NOTHING");
-            }
-            else
-            {
-                Sql.AppendLine(" DO UPDATE SET");
-                for (var i = 0; i < mergeExpression.UpdateSetters.Count; i++)
-                {
-                    if (i > 0)
-                    {
-                        Sql.Append(",").AppendLine();
-                    }
-
-                    var setter = mergeExpression.UpdateSetters[i];
-                    Sql.Append(helper.DelimitIdentifier(setter.ColumnName)).Append(" = ");
-                    Visit(setter.Value);
+                    targetColumns.TryAdd(column.Name, insert.Column.Name);
                 }
             }
+
+            _excludedColumns = (mergeExpression.Source.Alias!, targetColumns);
+
+            Sql.AppendLine(" DO UPDATE SET");
+            AppendList(
+                mergeExpression.WhenMatched,
+                s =>
+                {
+                    Sql.Append(helper.DelimitIdentifier(s.Column.Name)).Append(" = ");
+                    Visit(s.Value);
+                },
+                newLines: true);
+
+            _excludedColumns = null;
         }
 
         if (mergeExpression.Returning is not null)
         {
             Sql.AppendLine().Append("RETURNING ");
-            for (var i = 0; i < mergeExpression.Returning.Count; i++)
-            {
-                if (i > 0)
-                {
-                    Sql.Append(", ");
-                }
-
-                Visit(mergeExpression.Returning[i].Expression);
-            }
+            AppendList(mergeExpression.Returning, p => Visit(p.Expression));
         }
 
         Sql.Append(helper.StatementTerminator);
 
-        void AppendDelimitedColumns(IReadOnlyList<string> columns)
+        void AppendList<T>(IReadOnlyList<T> items, Action<T> append, bool newLines = false)
         {
-            for (var i = 0; i < columns.Count; i++)
+            for (var i = 0; i < items.Count; i++)
             {
-                if (i > 0)
+                if (i > 0 && newLines)
+                {
+                    Sql.Append(",").AppendLine();
+                }
+                else if (i > 0)
                 {
                     Sql.Append(", ");
                 }
 
-                Sql.Append(helper.DelimitIdentifier(columns[i]));
+                append(items[i]);
             }
         }
     }

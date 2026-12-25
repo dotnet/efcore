@@ -930,20 +930,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 property);
 
         /// <summary>
-        ///     Invalid property selector '{selector}' in ExecuteMerge.
+        ///     The match property '{property}' must be set in 'WhenNotMatched' to the value it is matched on.
         /// </summary>
-        public static string ExecuteMergeInvalidPropertySelector(object? selector)
+        public static string ExecuteMergeMatchColumnInsertMismatch(object? property)
             => string.Format(
-                GetString("ExecuteMergeInvalidPropertySelector", nameof(selector)),
-                selector);
-
-        /// <summary>
-        ///     The match property '{property}' must be set in 'WhenNotMatched' to the source member '{sourceMember}' it is matched on.
-        /// </summary>
-        public static string ExecuteMergeMatchColumnInsertMismatch(object? property, object? sourceMember)
-            => string.Format(
-                GetString("ExecuteMergeMatchColumnInsertMismatch", nameof(property), nameof(sourceMember)),
-                property, sourceMember);
+                GetString("ExecuteMergeMatchColumnInsertMismatch", nameof(property)),
+                property);
 
         /// <summary>
         ///     The match property '{property}' must be set in 'WhenNotMatched'.
@@ -1016,14 +1008,6 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 entityType);
 
         /// <summary>
-        ///     A value of type '{valueType}' cannot be written to the column '{column}', which is mapped to a property of type '{propertyType}', in ExecuteMerge.
-        /// </summary>
-        public static string ExecuteMergeParameterTypeMismatch(object? valueType, object? column, object? propertyType)
-            => string.Format(
-                GetString("ExecuteMergeParameterTypeMismatch", nameof(valueType), nameof(column), nameof(propertyType)),
-                valueType, column, propertyType);
-
-        /// <summary>
         ///     The property '{property}' was not found on entity type '{entityType}' in ExecuteMerge.
         /// </summary>
         public static string ExecuteMergePropertyNotFound(object? property, object? entityType)
@@ -1040,7 +1024,7 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 property, table);
 
         /// <summary>
-        ///     Unsupported expression '{expression}' in an ExecuteMergeReturning selector. The selector can only project properties of the target entity.
+        ///     Unsupported expression '{expression}' in an ExecuteMergeReturning selector. The selector can only read properties of the target entity, or expressions over them that can be translated or evaluated on the client.
         /// </summary>
         public static string ExecuteMergeReturningUnsupportedExpression(object? expression)
             => string.Format(
@@ -1056,20 +1040,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 selector);
 
         /// <summary>
-        ///     The source member '{member}' is referenced in an ExecuteMerge WhenMatched value for '{property}', but is only inserted unchanged into columns with a different value converter.
+        ///     The ExecuteMerge WhenMatched value '{value}' reads a source value that isn't inserted unchanged into any target column. WhenMatched can only read source values that are inserted as-is.
         /// </summary>
-        public static string ExecuteMergeSourceMemberConverterMismatch(object? member, object? property)
+        public static string ExecuteMergeSourceMemberNotInserted(object? value)
             => string.Format(
-                GetString("ExecuteMergeSourceMemberConverterMismatch", nameof(member), nameof(property)),
-                member, property);
-
-        /// <summary>
-        ///     The source member '{member}' is referenced in an ExecuteMerge WhenMatched value, but is not inserted unchanged into any target column. WhenMatched can only reference source members whose values are inserted as-is.
-        /// </summary>
-        public static string ExecuteMergeSourceMemberNotInserted(object? member)
-            => string.Format(
-                GetString("ExecuteMergeSourceMemberNotInserted", nameof(member)),
-                member);
+                GetString("ExecuteMergeSourceMemberNotInserted", nameof(value)),
+                value);
 
         /// <summary>
         ///     The source member '{member}' of type '{memberType}' cannot be inserted into the property '{property}' of type '{propertyType}' in ExecuteMerge.
@@ -1080,28 +1056,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 member, memberType, property, propertyType);
 
         /// <summary>
-        ///     The property '{targetProperty}' is referenced in an ExecuteMerge WhenMatched value for '{property}', but the two properties use different value converters.
-        /// </summary>
-        public static string ExecuteMergeTargetPropertyConverterMismatch(object? targetProperty, object? property)
-            => string.Format(
-                GetString("ExecuteMergeTargetPropertyConverterMismatch", nameof(targetProperty), nameof(property)),
-                targetProperty, property);
-
-        /// <summary>
         ///     Unsupported expression '{expression}' in an ExecuteMerge setter value.
         /// </summary>
         public static string ExecuteMergeUnsupportedExpression(object? expression)
             => string.Format(
                 GetString("ExecuteMergeUnsupportedExpression", nameof(expression)),
                 expression);
-
-        /// <summary>
-        ///     The value '{value}' of type '{valueType}' cannot be assigned to the property '{property}' of type '{propertyType}' in an ExecuteMerge WhenMatched setter.
-        /// </summary>
-        public static string ExecuteMergeUpdateValueTypeMismatch(object? value, object? valueType, object? property, object? propertyType)
-            => string.Format(
-                GetString("ExecuteMergeUpdateValueTypeMismatch", nameof(value), nameof(valueType), nameof(property), nameof(propertyType)),
-                value, valueType, property, propertyType);
 
         /// <summary>
         ///     The operation '{operation}' is being applied on entity type '{entityType}', which uses entity splitting. 'ExecuteDelete'/'ExecuteUpdate'/'ExecuteMerge' operations on entity types using entity splitting are not supported.
@@ -2600,6 +2560,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => string.Format(
                 GetString("TimeoutTooSmall", nameof(seconds)),
                 seconds);
+
+        /// <summary>
+        ///     The {rowCount} rows of the parameterized table would need {parameterCount} parameters, more than the maximum of {maxParameterCount} a command can have. Use fewer rows, e.g. by splitting the operation into several calls.
+        /// </summary>
+        public static string TooManyValuesParameters(object? rowCount, object? parameterCount, object? maxParameterCount)
+            => string.Format(
+                GetString("TooManyValuesParameters", nameof(rowCount), nameof(parameterCount), nameof(maxParameterCount)),
+                rowCount, parameterCount, maxParameterCount);
 
         /// <summary>
         ///     The underlying reader doesn't have as many fields as expected. Expected: {expected}, actual: {actual}.
