@@ -159,7 +159,7 @@ public partial class AuthorEntityType
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<int>(default(int)))));
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<int>((source.ContainsKey("PostId") ? ((int)(source["PostId"])) : 0)))));
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<int>(ShadowValuesFactoryFactory.ReadShadowValue(source, "PostId", 0)))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<int>(default(int)))));
         runtimeEntityType.SetRelationshipSnapshotFactory(

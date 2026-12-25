@@ -1178,10 +1178,8 @@ public abstract class InternalTypeBaseBuilder :
                     var typeConfigurationSource = (member as Property)?.GetTypeConfigurationSource();
                     var typeBuilder = member.DeclaringType is not ComplexType ownerComplex
                         ? this
-                        : member.IsInModel
-                            ? ownerComplex.ContainingEntityType.IsAssignableFrom(Metadata)
-                                ? ownerComplex.Builder
-                                : this
+                        : member.IsInModel && ownerComplex.ContainingEntityType.IsAssignableFrom(Metadata)
+                            ? ownerComplex.Builder
                             : FindComplexType(Metadata, ownerComplex)?.Builder;
 
                     var builder = typeBuilder?.Property(
@@ -1342,6 +1340,126 @@ public abstract class InternalTypeBaseBuilder :
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    protected virtual List<T>? FindConflictingMembers<T>(
+        TypeBase baseType,
+        ConfigurationSource configurationSource,
+        IEnumerable<T> derivedMembers,
+        Dictionary<string, ConfigurationSource?> baseMemberNames,
+        Func<T, bool> compatibleWithBaseMember,
+        Action<T> removeMember)
+        where T : PropertyBase
+    {
+        List<T>? membersToBeDetached = null;
+        List<T>? membersToBeRemoved = null;
+        foreach (var member in derivedMembers)
+        {
+            ConfigurationSource? baseConfigurationSource = null;
+            if ((!member.GetConfigurationSource().OverridesStrictly(
+                        baseType.FindIgnoredConfigurationSource(member.Name))
+                    && member.GetConfigurationSource() != ConfigurationSource.Explicit)
+                || (baseMemberNames.TryGetValue(member.Name, out baseConfigurationSource)
+                    && baseConfigurationSource.Overrides(member.GetConfigurationSource())
+                    && !compatibleWithBaseMember(member)))
+            {
+                if (baseConfigurationSource == ConfigurationSource.Explicit
+                    && configurationSource == ConfigurationSource.Explicit
+                    && member.GetConfigurationSource() == ConfigurationSource.Explicit)
+                {
+                    throw new InvalidOperationException(
+                        CoreStrings.DuplicatePropertiesOnBase(
+                            Metadata.DisplayName(),
+                            baseType.DisplayName(),
+                            ((IReadOnlyTypeBase)member.DeclaringType).DisplayName(),
+                            member.Name,
+                            baseType.DisplayName(),
+                            member.Name));
+                }
+
+                membersToBeRemoved ??= [];
+
+                membersToBeRemoved.Add(member);
+                continue;
+            }
+
+            if (baseConfigurationSource != null)
+            {
+                membersToBeDetached ??= [];
+
+                membersToBeDetached.Add(member);
+            }
+        }
+
+        if (membersToBeRemoved != null)
+        {
+            foreach (var memberToBeRemoved in membersToBeRemoved)
+            {
+                removeMember(memberToBeRemoved);
+            }
+        }
+
+        return membersToBeDetached;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected virtual bool CanSetBaseTypeForMembers(TypeBase baseType, ConfigurationSource configurationSourceForRemoval)
+    {
+        foreach (var complexProperty in Metadata.GetDerivedTypesInclusive()
+                     .SelectMany(t => t.GetDeclaredComplexProperties()))
+        {
+            var source = complexProperty.GetConfigurationSource();
+            var baseMember = baseType.FindMember(complexProperty.Name);
+            if (((source != ConfigurationSource.Explicit
+                        && !source.OverridesStrictly(baseType.FindIgnoredConfigurationSource(complexProperty.Name)))
+                    || (baseMember != null
+                        && baseMember.GetConfigurationSource().Overrides(source)
+                        && baseType.FindComplexProperty(complexProperty.Name) == null))
+                && !complexProperty.DeclaringType.Builder.CanRemoveComplexProperty(complexProperty, configurationSourceForRemoval))
+            {
+                return false;
+            }
+        }
+
+        var baseMembers = baseType.GetMembers()
+            .Where(m => m.GetConfigurationSource() == ConfigurationSource.Explicit)
+            .ToDictionary(m => m.Name);
+
+        foreach (var derivedMember in Metadata.GetDerivedTypesInclusive().SelectMany(et => et.GetDeclaredMembers()))
+        {
+            if (derivedMember.GetConfigurationSource() == ConfigurationSource.Explicit
+                && baseMembers.TryGetValue(derivedMember.Name, out var baseMember))
+            {
+                switch (derivedMember)
+                {
+                    case IReadOnlyProperty:
+                        return baseMember is IReadOnlyProperty;
+                    case IReadOnlyNavigation derivedNavigation:
+                        return baseMember is IReadOnlyNavigation baseNavigation
+                            && derivedNavigation.TargetEntityType == baseNavigation.TargetEntityType;
+                    case IReadOnlyComplexProperty:
+                        return baseMember is IReadOnlyComplexProperty;
+                    case IReadOnlyServiceProperty:
+                        return baseMember is IReadOnlyServiceProperty;
+                    case IReadOnlySkipNavigation derivedSkipNavigation:
+                        return baseMember is IReadOnlySkipNavigation baseSkipNavigation
+                            && derivedSkipNavigation.TargetEntityType == baseSkipNavigation.TargetEntityType;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public virtual void RemoveMembersInHierarchy(string propertyName, ConfigurationSource configurationSource)
     {
         foreach (var conflictingProperty in Metadata.FindPropertiesInHierarchy(propertyName))
@@ -1356,7 +1474,8 @@ public abstract class InternalTypeBaseBuilder :
         {
             if (conflictingComplexProperty.GetConfigurationSource() != ConfigurationSource.Explicit)
             {
-                conflictingComplexProperty.DeclaringType.RemoveComplexProperty(conflictingComplexProperty);
+                conflictingComplexProperty.DeclaringType.Builder.HasNoComplexProperty(
+                    conflictingComplexProperty, configurationSource);
             }
         }
     }
@@ -1769,7 +1888,43 @@ public abstract class InternalTypeBaseBuilder :
             return null;
         }
 
-        Metadata.RemoveComplexProperty(complexProperty);
+        using (Metadata.Model.DelayConventions())
+        {
+            var members = GetComplexPropertyMembers(complexProperty).ToList();
+            var properties = members.OfType<Property>().ToList();
+            var detachedRelationships = properties
+                .SelectMany(p => p.GetContainingForeignKeys())
+                .Distinct()
+                .ToList()
+                .Select(InternalEntityTypeBuilder.DetachRelationship)
+                .ToList();
+
+            foreach (var key in properties.SelectMany(p => p.GetContainingKeys()).Distinct().ToList())
+            {
+                detachedRelationships.AddRange(
+                    key.GetReferencingForeignKeys().ToList()
+                        .Select(InternalEntityTypeBuilder.DetachRelationship));
+
+                if (key.IsInModel)
+                {
+                    var removed = key.DeclaringEntityType.Builder.HasNoKey(key, configurationSource);
+                    Check.DebugAssert(removed != null, "removed is null");
+                }
+            }
+
+            foreach (var index in members.SelectMany(p => p.GetContainingIndexes()).Distinct().ToList())
+            {
+                var removed = index.DeclaringEntityType.Builder.HasNoIndex(index, configurationSource);
+                Check.DebugAssert(removed != null, "removed is null");
+            }
+
+            Metadata.RemoveComplexProperty(complexProperty);
+
+            foreach (var relationship in detachedRelationships)
+            {
+                relationship.Attach();
+            }
+        }
 
         return this;
     }
@@ -1782,6 +1937,26 @@ public abstract class InternalTypeBaseBuilder :
     /// </summary>
     public virtual bool CanRemoveComplexProperty(ComplexProperty complexProperty, ConfigurationSource configurationSource)
         => configurationSource.Overrides(complexProperty.GetConfigurationSource());
+
+    internal static IEnumerable<PropertyBase> GetComplexPropertyMembers(ComplexProperty complexProperty)
+    {
+        yield return complexProperty;
+
+        foreach (var member in complexProperty.ComplexType.GetDeclaredMembers())
+        {
+            if (member is ComplexProperty nestedComplexProperty)
+            {
+                foreach (var nestedMember in GetComplexPropertyMembers(nestedComplexProperty))
+                {
+                    yield return nestedMember;
+                }
+            }
+            else
+            {
+                yield return member;
+            }
+        }
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -114,6 +115,7 @@ public class ReferenceCollectionBuilder<TPrincipalEntity, TDependentEntity> : Re
     /// <param name="foreignKeyExpression">
     ///     <para>
     ///         A lambda expression representing the foreign key property(s) (<c>post => post.BlogId</c>).
+    ///         Properties declared on complex types can be specified using a nested access (<c>post => post.Details.BlogId</c>).
     ///     </para>
     ///     <para>
     ///         If the foreign key is made up of multiple properties then specify an anonymous type including the
@@ -125,7 +127,7 @@ public class ReferenceCollectionBuilder<TPrincipalEntity, TDependentEntity> : Re
     public virtual ReferenceCollectionBuilder<TPrincipalEntity, TDependentEntity> HasForeignKey(
         Expression<Func<TDependentEntity, object?>> foreignKeyExpression)
         => new(
-            HasForeignKeyBuilder(Check.NotNull(foreignKeyExpression).GetMemberAccessList()),
+            HasForeignKeyBuilder(Check.NotNull(foreignKeyExpression).GetMemberAccessChainList()),
             this,
             foreignKeySet: true);
 
@@ -153,6 +155,7 @@ public class ReferenceCollectionBuilder<TPrincipalEntity, TDependentEntity> : Re
     /// <param name="keyExpression">
     ///     <para>
     ///         A lambda expression representing the referenced key property(s) (<c>blog => blog.BlogId</c>).
+    ///         Properties declared on complex types can be specified using a nested access (<c>blog => blog.Key.Id</c>).
     ///     </para>
     ///     <para>
     ///         If the principal key is made up of multiple properties then specify an anonymous type including the
@@ -164,7 +167,7 @@ public class ReferenceCollectionBuilder<TPrincipalEntity, TDependentEntity> : Re
     public virtual ReferenceCollectionBuilder<TPrincipalEntity, TDependentEntity> HasPrincipalKey(
         Expression<Func<TPrincipalEntity, object?>> keyExpression)
         => new(
-            HasPrincipalKeyBuilder(Check.NotNull(keyExpression).GetMemberAccessList()),
+            HasPrincipalKeyBuilder(Check.NotNull(keyExpression).GetMemberAccessChainList()),
             this,
             principalKeySet: true);
 

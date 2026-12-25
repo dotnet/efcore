@@ -44,6 +44,56 @@ FROM (
 """);
     }
 
+    public override async Task Foreign_key_on_json_complex_property_supports_navigation_queries()
+    {
+        await base.Foreign_key_on_json_complex_property_supports_navigation_queries();
+
+        AssertSql(
+            """
+SELECT [d].[Id], [d].[Value], [d].[Link], [p].[Id]
+FROM [Dependent] AS [d]
+LEFT JOIN [Principal] AS [p] ON CAST(JSON_VALUE([d].[Link], '$.Inner.Value') AS int) = [p].[Id]
+ORDER BY [d].[Id]
+""");
+    }
+
+    public override async Task Optional_foreign_key_on_optional_complex_property_supports_navigation_queries()
+    {
+        await base.Optional_foreign_key_on_optional_complex_property_supports_navigation_queries();
+
+        AssertSql(
+            """
+SELECT [d].[Id], [d].[Link_Marker], [d].[Link_PrincipalId], [p].[Id]
+FROM [Dependent] AS [d]
+LEFT JOIN [Principal] AS [p] ON [d].[Link_PrincipalId] = [p].[Id]
+ORDER BY [d].[Id]
+""",
+            //
+            """
+@p2='1'
+@p0='new link' (Size = 4000)
+@p1='1' (Nullable = true)
+@p5='2'
+@p3=NULL (Size = 4000)
+@p4=NULL (DbType = Int32)
+
+SET NOCOUNT ON;
+UPDATE [Dependent] SET [Link_Marker] = @p0, [Link_PrincipalId] = @p1
+OUTPUT 1
+WHERE [Id] = @p2;
+UPDATE [Dependent] SET [Link_Marker] = @p3, [Link_PrincipalId] = @p4
+OUTPUT 1
+WHERE [Id] = @p5;
+""",
+            //
+            """
+SELECT [d].[Id], [d].[Link_Marker], [d].[Link_PrincipalId], [p].[Id]
+FROM [Dependent] AS [d]
+LEFT JOIN [Principal] AS [p] ON [d].[Link_PrincipalId] = [p].[Id]
+ORDER BY [d].[Id]
+""");
+    }
+
     public override async Task Custom_JSON_scalar_writer_is_preserved_on_single_property_update(bool async, bool typeMappingDefault)
     {
         await base.Custom_JSON_scalar_writer_is_preserved_on_single_property_update(async, typeMappingDefault);

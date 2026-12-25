@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -192,6 +193,7 @@ public class ReferenceReferenceBuilder<TEntity, TRelatedEntity> : ReferenceRefer
     /// <param name="foreignKeyExpression">
     ///     <para>
     ///         A lambda expression representing the foreign key property(s) (<c>t => t.Id1</c>).
+    ///         Properties declared on complex types can be specified using a nested access (<c>t => t.Key.Id</c>).
     ///     </para>
     ///     <para>
     ///         If the foreign key is made up of multiple properties then specify an anonymous type including the
@@ -207,7 +209,7 @@ public class ReferenceReferenceBuilder<TEntity, TRelatedEntity> : ReferenceRefer
             HasForeignKeyBuilder(
                 ResolveEntityType(typeof(TDependentEntity))!,
                 typeof(TDependentEntity).ShortDisplayName(),
-                Check.NotNull(foreignKeyExpression).GetMemberAccessList()),
+                Check.NotNull(foreignKeyExpression).GetMemberAccessChainList()),
             this,
             inverted: Builder.Metadata.DeclaringEntityType.ClrType != typeof(TDependentEntity),
             foreignKeySet: true);
@@ -294,6 +296,7 @@ public class ReferenceReferenceBuilder<TEntity, TRelatedEntity> : ReferenceRefer
     /// <param name="keyExpression">
     ///     <para>
     ///         A lambda expression representing the reference key property(s) (<c>t => t.Id</c>).
+    ///         Properties declared on complex types can be specified using a nested access (<c>t => t.Key.Id</c>).
     ///     </para>
     ///     <para>
     ///         If the principal key is made up of multiple properties then specify an anonymous type including the
@@ -309,7 +312,7 @@ public class ReferenceReferenceBuilder<TEntity, TRelatedEntity> : ReferenceRefer
             HasPrincipalKeyBuilder(
                 ResolveEntityType(typeof(TPrincipalEntity))!,
                 typeof(TPrincipalEntity).ShortDisplayName(),
-                Check.NotNull(keyExpression).GetMemberAccessList()),
+                Check.NotNull(keyExpression).GetMemberAccessChainList()),
             this,
             inverted: Builder.Metadata.PrincipalEntityType.ClrType != typeof(TPrincipalEntity),
             principalKeySet: true);

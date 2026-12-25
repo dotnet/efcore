@@ -705,7 +705,7 @@ public partial class OwnedType0EntityType
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<long, Guid, int>(default(long), default(Guid), default(int)))));
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<long, Guid, int>((source.ContainsKey("PrincipalDerivedId") ? ((long)(source["PrincipalDerivedId"])) : 0L), (source.ContainsKey("PrincipalDerivedAlternateId") ? ((Guid)(source["PrincipalDerivedAlternateId"])) : new Guid("00000000-0000-0000-0000-000000000000")), (source.ContainsKey("Id") ? ((int)(source["Id"])) : 0)))));
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<long, Guid, int>(ShadowValuesFactoryFactory.ReadShadowValue(source, "PrincipalDerivedId", 0L), ShadowValuesFactoryFactory.ReadShadowValue(source, "PrincipalDerivedAlternateId", new Guid("00000000-0000-0000-0000-000000000000")), ShadowValuesFactoryFactory.ReadShadowValue(source, "Id", 0)))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<long, Guid, int>(default(long), default(Guid), default(int)))));
         runtimeEntityType.SetRelationshipSnapshotFactory(

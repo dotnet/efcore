@@ -164,10 +164,13 @@ public class ReferenceReferenceBuilder : InvertibleRelationshipBuilderBase
     protected virtual InternalForeignKeyBuilder HasForeignKeyBuilder(
         EntityType dependentEntityType,
         string dependentEntityTypeName,
-        IReadOnlyList<MemberInfo> foreignKeyMembers)
+        IReadOnlyList<IReadOnlyList<MemberInfo>> foreignKeyMembers)
         => HasForeignKeyBuilder(
             dependentEntityType, dependentEntityTypeName,
-            (b, d) => b.HasForeignKey(foreignKeyMembers, d, ConfigurationSource.Explicit)!);
+            (b, d) => b.HasForeignKey(
+                d.Builder.GetOrCreateProperties(foreignKeyMembers, ConfigurationSource.Explicit),
+                d,
+                ConfigurationSource.Explicit)!);
 
     private InternalForeignKeyBuilder HasForeignKeyBuilder(
         EntityType? dependentEntityType,
@@ -274,10 +277,12 @@ public class ReferenceReferenceBuilder : InvertibleRelationshipBuilderBase
     protected virtual InternalForeignKeyBuilder HasPrincipalKeyBuilder(
         EntityType principalEntityType,
         string principalEntityTypeName,
-        IReadOnlyList<MemberInfo> foreignKeyMembers)
+        IReadOnlyList<IReadOnlyList<MemberInfo>> foreignKeyMembers)
         => HasPrincipalKeyBuilder(
             principalEntityType, principalEntityTypeName,
-            b => b.HasPrincipalKey(foreignKeyMembers, ConfigurationSource.Explicit)!);
+            b => b.HasPrincipalKey(
+                b.Metadata.PrincipalEntityType.Builder.GetOrCreateProperties(foreignKeyMembers, ConfigurationSource.Explicit),
+                ConfigurationSource.Explicit)!);
 
     private InternalForeignKeyBuilder HasPrincipalKeyBuilder(
         EntityType? principalEntityType,

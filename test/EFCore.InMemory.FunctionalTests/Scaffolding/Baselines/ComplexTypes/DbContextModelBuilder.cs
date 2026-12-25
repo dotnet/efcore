@@ -11,17 +11,22 @@ namespace TestNamespace;
 public partial class DbContextModel
 {
     private DbContextModel()
-        : base(skipDetectChanges: false, modelId: new Guid("00000000-0000-0000-0000-000000000000"), entityTypeCount: 2)
+        : base(skipDetectChanges: false, modelId: new Guid("00000000-0000-0000-0000-000000000000"), entityTypeCount: 4)
     {
     }
 
     partial void Initialize()
     {
+        var complexForeignKeyDependent = ComplexForeignKeyDependentEntityType.Create(this);
+        var entityWithNoBackingFieldScalar = EntityWithNoBackingFieldScalarEntityType.Create(this);
         var principalBase = PrincipalBaseEntityType.Create(this);
         var principalDerived = PrincipalDerivedEntityType.Create(this, principalBase);
 
+        ComplexForeignKeyDependentEntityType.CreateForeignKey1(complexForeignKeyDependent, entityWithNoBackingFieldScalar);
         PrincipalBaseEntityType.CreateForeignKey1(principalBase, principalBase);
 
+        ComplexForeignKeyDependentEntityType.CreateAnnotations(complexForeignKeyDependent);
+        EntityWithNoBackingFieldScalarEntityType.CreateAnnotations(entityWithNoBackingFieldScalar);
         PrincipalBaseEntityType.CreateAnnotations(principalBase);
         PrincipalDerivedEntityType.CreateAnnotations(principalDerived);
 
