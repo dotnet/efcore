@@ -104,7 +104,7 @@ public abstract class TableSplittingTestBase : NonSharedModelTestBase, IClassFix
                     b.HasOne(c => c.Profile).WithOne().HasForeignKey<CatProfile>(p => p.Id);
                     b.Navigation(c => c.Profile).IsRequired();
                 });
-                modelBuilder.Entity<CatProfile>().ToTable("Animals");
+                modelBuilder.Entity<CatProfile>().ToTable("Animals", t => t.Property(p => p.Note).HasColumnName("ProfileNote"));
             },
             shouldLogCategory: _ => true,
             seed: context =>
@@ -119,6 +119,14 @@ public abstract class TableSplittingTestBase : NonSharedModelTestBase, IClassFix
         var profiles = await context.Set<CatProfile>().ToListAsync();
 
         Assert.Equal("cat", Assert.Single(profiles).Note);
+
+        // The column is read with its name in the table, and the raw SQL isn't filtered to the rows of the dependent
+        var profilesFromSql = await context.Set<CatProfile>()
+            .FromSqlRaw("SELECT Id, ProfileNote FROM Animals WHERE Discriminator = 'Cat'")
+            .AsNoTracking()
+            .ToListAsync();
+
+        Assert.Equal("cat", Assert.Single(profilesFromSql).Note);
     }
 
     [Fact]

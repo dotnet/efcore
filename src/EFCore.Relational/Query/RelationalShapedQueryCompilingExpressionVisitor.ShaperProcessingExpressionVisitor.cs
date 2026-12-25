@@ -2621,23 +2621,14 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             }
         }
 
-        private ParameterExpression GenerateJsonReader(int jsonColumnIndex, ITypeBase structuralType, IColumnBase? jsonColumn = null)
+        private ParameterExpression GenerateJsonReader(int jsonColumnIndex, ITypeBase structuralType)
         {
             Check.DebugAssert(structuralType.IsMappedToJson());
 
-            if (jsonColumn is null)
-            {
-                var jsonColumnName = structuralType.GetContainerColumnName()!;
-                jsonColumn = structuralType.ContainingEntityType.GetQueryMappings()
-                        .Select(m => structuralType is IComplexType complexType
-                            ? m.Table.FindColumn(complexType.ComplexProperty)
-                            : m.Table.FindColumn(jsonColumnName))
-                        .FirstOrDefault(c => c is not null)
-                    ?? throw new UnreachableException(
-                        $"Could not find JSON container column '{jsonColumnName}' for entity type '{structuralType.DisplayName()}'.");
-            }
-
-            var jsonColumnTypeMapping = jsonColumn.StoreTypeMapping;
+            // The type mapping of the SQL expression that projects the JSON is the one of the value the reader receives, whatever is
+            // being queried (e.g. a table, the FromSql query of an entity type that isn't mapped to a table, or OPENJSON ... AS JSON)
+            var jsonColumnTypeMapping = _selectExpression.Projection[jsonColumnIndex].Expression.TypeMapping
+                ?? throw new UnreachableException($"Missing type mapping of the JSON column of '{structuralType.DisplayName()}'.");
 
             var jsonStreamVariable = Variable(typeof(Stream), "jsonStream");
             var jsonReaderDataVariable = Variable(typeof(JsonReaderData), "jsonReader");
@@ -2696,8 +2687,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             ITypeBase structuralType,
             bool isCollection)
         {
-            var jsonReaderDataVariable = GenerateJsonReader(
-                jsonProjectionInfo.JsonColumnIndex, structuralType, jsonProjectionInfo.JsonColumn);
+            var jsonReaderDataVariable = GenerateJsonReader(jsonProjectionInfo.JsonColumnIndex, structuralType);
 
             // we should have keyAccessInfo for every PK property of the entity, unless we are generating shaper for the collection
             // in that case the final key property will be synthesized in the shaper code
