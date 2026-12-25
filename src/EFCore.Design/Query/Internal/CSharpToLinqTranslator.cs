@@ -158,11 +158,18 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
             _ => Visit(node),
         };
 
-        return result is null ? null : ApplyImplicitSpanConversion(result, expectedType);
+        return result is null ? null : ApplyImplicitConversion(result, expectedType);
     }
 
-    private static Expression ApplyImplicitSpanConversion(Expression result, Type expectedType)
+    private static Expression ApplyImplicitConversion(Expression result, Type expectedType)
     {
+        if (result.Type != expectedType
+            && expectedType.IsNullableType()
+            && expectedType.UnwrapNullableType() == result.Type)
+        {
+            return Convert(result, expectedType);
+        }
+
         if (expectedType.IsGenericType
             && (expectedType.GetGenericTypeDefinition() == typeof(ReadOnlySpan<>)
                 || expectedType.GetGenericTypeDefinition() == typeof(Span<>))
@@ -768,7 +775,7 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
         // Prepend the instance to the argument list.
         if (methodSymbol.ReducedFrom is not null)
         {
-            destArguments[0] = ApplyImplicitSpanConversion(instance!, parameters[0].ParameterType);
+            destArguments[0] = ApplyImplicitConversion(instance!, parameters[0].ParameterType);
             paramIndex = 1;
             instance = null;
         }
@@ -1191,27 +1198,28 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
         {
             var body = Visit(lambda.ExpressionBody);
 
-            return expectedType switch
+            if (expectedType is null)
             {
-                // If there's no contextual expected type, we allow the lambda's type to be inferred from its parameters and the body's
-                // return type.
-                null => Lambda(body, translatedParameters),
+                return Lambda(body, translatedParameters);
+            }
 
-                // This is for the case where the expected type is Action<T>, but the lambda body does return something, which needs to get
-                // ignored; for example, the ExecuteUpdateAsync setter parameter is Action<UpdateSettersBuilder>, but the function is
-                // invoked with ExecuteUpdateAsync(s => s.SetProperty(...)), and SetProperty() returns UpdateSettersBuilder for further
-                // chaining. In this case, the body's return type is an UpdateSettersBuilder, meaning that the type of the constructed
-                // lambda here would be Func<UpdateSettersBuilder, UpdateSettersBuilder>, and not Action<UpdateSettersBuilder> as
-                // ExecuteUpdateAsync's signature requires.
-                // Identify this case, and explicitly type the returned lambda as an Action when necessary.
+            var delegateType = expectedType switch
+            {
                 _ when expectedType.IsGenericType && expectedType.IsAssignableTo(typeof(MulticastDelegate))
-                    => Lambda(expectedType, body, translatedParameters),
+                    => expectedType,
 
                 _ when expectedType.IsGenericType && expectedType.GetGenericTypeDefinition() == typeof(Expression<>)
-                    => Lambda(expectedType.GetGenericArguments()[0], body, translatedParameters),
+                    => expectedType.GetGenericArguments()[0],
 
                 _ => throw new UnreachableException()
             };
+
+            if (delegateType.GetMethod("Invoke")?.ReturnType is { } returnType && returnType != typeof(void))
+            {
+                body = ApplyImplicitConversion(body, returnType);
+            }
+
+            return Lambda(delegateType, body, translatedParameters);
         }
         finally
         {
