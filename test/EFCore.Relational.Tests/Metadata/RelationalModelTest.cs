@@ -4087,6 +4087,49 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             Assert.Null(nestedJsonIndex.CollectionIndices);
         }
 
+        [Fact]
+        public void Tpt_unmapped_base_type_propagates_foreign_keys_to_derived_tables()
+        {
+            var modelBuilder = CreateConventionModelBuilder();
+            modelBuilder.Entity<TptUnmappedOwner>();
+            modelBuilder.Entity<TptUnmappedAnimal>(b =>
+            {
+                b.UseTptMappingStrategy().ToTable((string?)null);
+                b.HasOne(a => a.Owner).WithMany().HasForeignKey(a => a.OwnerId);
+            });
+            modelBuilder.Entity<TptUnmappedCat>().ToTable("Cats");
+            modelBuilder.Entity<TptUnmappedDog>().ToTable("Dogs");
+
+            var model = Finalize(modelBuilder);
+            var ownerTable = model.FindTable("TptUnmappedOwner", null)!;
+            var catsTable = model.FindTable("Cats", null)!;
+            var dogsTable = model.FindTable("Dogs", null)!;
+
+            var catFk = Assert.Single(catsTable.ForeignKeyConstraints);
+            Assert.Equal("FK_Cats_TptUnmappedOwner_OwnerId", catFk.Name);
+            Assert.Same(ownerTable, catFk.PrincipalTable);
+
+            var dogFk = Assert.Single(dogsTable.ForeignKeyConstraints);
+            Assert.Equal("FK_Dogs_TptUnmappedOwner_OwnerId", dogFk.Name);
+            Assert.Same(ownerTable, dogFk.PrincipalTable);
+        }
+
+        private class TptUnmappedOwner
+        {
+            public int Id { get; set; }
+        }
+
+        private abstract class TptUnmappedAnimal
+        {
+            public int Id { get; set; }
+            public int OwnerId { get; set; }
+            public TptUnmappedOwner Owner { get; set; } = null!;
+        }
+
+        private class TptUnmappedCat : TptUnmappedAnimal;
+
+        private class TptUnmappedDog : TptUnmappedAnimal;
+
         private static IRelationalModel Finalize(TestHelpers.TestModelBuilder modelBuilder)
             => modelBuilder.FinalizeModel(designTime: true).GetRelationalModel();
 
