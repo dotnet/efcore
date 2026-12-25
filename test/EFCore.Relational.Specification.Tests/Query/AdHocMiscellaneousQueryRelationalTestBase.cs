@@ -3709,6 +3709,74 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
 
         #endregion
 
+        #region 40162
+
+        [Fact]
+        public virtual async Task Overloaded_unary_operator_returning_different_type_over_value_converted_types()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context40162>(seed: Seed40162);
+            using var context = contextFactory.CreateDbContext();
+
+            var debit = new Context40162.Debit(-5);
+
+            var projected = await context.Entries.Select(e => -e.Credit).SingleAsync();
+            Assert.Equal(debit, projected);
+
+            var countParam = await context.Entries.CountAsync(e => -e.Credit == debit);
+            Assert.Equal(1, countParam);
+
+            var countColumn = await context.Entries.CountAsync(e => -e.Credit == e.Debit);
+            Assert.Equal(1, countColumn);
+        }
+
+        private static async Task Seed40162(Context40162 context)
+        {
+            context.Entries.Add(
+                new Context40162.LedgerEntry
+                {
+                    Id = 1,
+                    Credit = new Context40162.Credit(5),
+                    Debit = new Context40162.Debit(-5)
+                });
+            await context.SaveChangesAsync();
+        }
+
+        protected class Context40162(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<LedgerEntry> Entries { get; set; } = null!;
+
+            protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+            {
+                configurationBuilder.Properties<Credit>().HaveConversion<CreditConverter>();
+                configurationBuilder.DefaultTypeMapping<Credit>().HasConversion<CreditConverter>();
+                configurationBuilder.Properties<Debit>().HaveConversion<DebitConverter>();
+                configurationBuilder.DefaultTypeMapping<Debit>().HasConversion<DebitConverter>();
+            }
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<LedgerEntry>().Property(e => e.Id).ValueGeneratedNever();
+
+            public class LedgerEntry
+            {
+                public int Id { get; set; }
+                public Credit Credit { get; set; }
+                public Debit Debit { get; set; }
+            }
+
+            public readonly record struct Credit(long Value)
+            {
+                public static Debit operator -(Credit credit) => new(-credit.Value);
+            }
+
+            public readonly record struct Debit(long Value);
+
+            public class CreditConverter() : ValueConverter<Credit, long>(c => c.Value, v => new Credit(v));
+
+            public class DebitConverter() : ValueConverter<Debit, long>(d => d.Value, v => new Debit(v));
+        }
+
+        #endregion
+
     }
 }
 
