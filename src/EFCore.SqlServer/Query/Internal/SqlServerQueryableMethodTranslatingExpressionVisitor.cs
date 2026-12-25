@@ -145,7 +145,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
                         } entityShaper
                     }:
                 {
-                    if (TranslateLambdaExpression(source, vectorPropertySelector) is not ColumnExpression vectorColumn)
+                    if (TranslateColumnSelector(source, vectorPropertySelector) is not { } vectorColumn)
                     {
                         throw new InvalidOperationException(SqlServerStrings.VectorSearchRequiresColumn);
                     }
@@ -322,6 +322,18 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         return new ShapedQueryExpression(select, shaper);
     }
 
+    // The function searches the column itself, so the presence of an optional dependent sharing the column isn't checked
+    private ColumnExpression? TranslateColumnSelector(ShapedQueryExpression source, LambdaExpression columnSelector)
+        => TranslateLambdaExpression(source, columnSelector) switch
+        {
+            ColumnExpression column => column,
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            { } translation when RelationalSqlTranslatingExpressionVisitor.TryUnwrapGuardedColumn(translation, out var column, out _)
+#pragma warning restore EF1001 // Internal EF Core API usage.
+                => column,
+            _ => null
+        };
+
     private NewArrayExpression? ExtractColumnsFromSelector(LambdaExpression columnSelector, ShapedQueryExpression source)
     {
         var body = columnSelector.Body;
@@ -337,7 +349,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
             // Single column: e => e.Property
             case MemberExpression:
                 // Translate and return the column expression wrapped in an array
-                return TranslateLambdaExpression(source, columnSelector) is ColumnExpression column
+                return TranslateColumnSelector(source, columnSelector) is { } column
                     ? Expression.NewArrayInit(typeof(string), column)
                     : null;
 
@@ -357,7 +369,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
                         // Create a lambda for this single member to translate it
                         var param = columnSelector.Parameters[0];
                         var singleMemberLambda = Expression.Lambda(argBody, param);
-                        if (TranslateLambdaExpression(source, singleMemberLambda) is ColumnExpression col)
+                        if (TranslateColumnSelector(source, singleMemberLambda) is { } col)
                         {
                             columns.Add(col);
                         }

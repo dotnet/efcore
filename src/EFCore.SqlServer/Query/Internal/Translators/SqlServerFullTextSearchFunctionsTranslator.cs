@@ -45,7 +45,16 @@ public class SqlServerFullTextSearchFunctionsTranslator(ISqlExpressionFactory sq
             return null;
         }
 
+        // The function only accepts a column, so for one that is read only when its optional dependent is present, the presence is checked
+        // separately
         var propertyReference = arguments[1];
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        if (RelationalSqlTranslatingExpressionVisitor.TryUnwrapGuardedColumn(propertyReference, out var column, out var presenceCondition))
+#pragma warning restore EF1001 // Internal EF Core API usage.
+        {
+            propertyReference = column;
+        }
+
         if (propertyReference is not ColumnExpression)
         {
             throw new InvalidOperationException(SqlServerStrings.InvalidColumnNameForFreeText);
@@ -61,12 +70,14 @@ public class SqlServerFullTextSearchFunctionsTranslator(ISqlExpressionFactory sq
                 sqlExpressionFactory.Fragment($"LANGUAGE {((SqlConstantExpression)arguments[3]).Value}"));
         }
 
-        return sqlExpressionFactory.Function(
+        var function = sqlExpressionFactory.Function(
             functionName,
             functionArguments,
             nullable: true,
             // TODO: don't propagate for now
             argumentsPropagateNullability: functionArguments.Select(_ => false).ToList(),
             typeof(bool));
+
+        return presenceCondition is null ? function : sqlExpressionFactory.AndAlso(presenceCondition, function);
     }
 }

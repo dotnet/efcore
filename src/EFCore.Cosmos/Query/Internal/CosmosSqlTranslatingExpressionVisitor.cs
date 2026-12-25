@@ -943,14 +943,33 @@ public partial class CosmosSqlTranslatingExpressionVisitor(
             return QueryCompilationContext.NotTranslatedExpression;
         }
 
+        // A type test is false for a null reference, so a nullable reference (e.g. an optional owned navigation or complex property, or
+        // the result of FirstOrDefault, which has no result when nothing matches) must be present. A non-nullable struct is never null:
+        // FirstOrDefault over an empty source returns its default instead.
+        var isNullable = node.Expression.IsNullableThroughConversions()
+            && typeReference switch
+            {
+                { Parameter: { } shaper } => shaper.IsNullable,
+                { Subquery: { } subquery } => subquery.ResultCardinality == ResultCardinality.SingleOrDefault
+                    || subquery.ShaperExpression is StructuralTypeShaperExpression { IsNullable: true },
+                _ => false
+            };
+
         if (typeReference.StructuralType is not IEntityType entityType)
         {
-            return sqlExpressionFactory.Constant(typeReference.StructuralType.ClrType == node.TypeOperand);
+            return typeReference.StructuralType.ClrType != node.TypeOperand
+                ? sqlExpressionFactory.Constant(false)
+                : isNullable
+                    ? TranslatePresence()
+                    : sqlExpressionFactory.Constant(true);
         }
 
         if (entityType.GetAllBaseTypesInclusive().Any(et => et.ClrType == node.TypeOperand))
         {
-            return sqlExpressionFactory.Constant(true);
+            // A keyless entity can't be compared to null, so its presence can't be checked
+            return isNullable && entityType.FindPrimaryKey() is not null
+                ? TranslatePresence()
+                : sqlExpressionFactory.Constant(true);
         }
 
         var derivedType = entityType.GetDerivedTypes().SingleOrDefault(et => et.ClrType == node.TypeOperand);
@@ -975,6 +994,12 @@ public partial class CosmosSqlTranslatingExpressionVisitor(
         }
 
         return QueryCompilationContext.NotTranslatedExpression;
+
+        // Comparing a member missing from the document gives undefined rather than false, so coalesce it to false
+        Expression TranslatePresence()
+            => Visit(Expression.NotEqual(node.Expression, Expression.Constant(null, node.Expression.Type))) is SqlExpression presence
+                ? sqlExpressionFactory.CoalesceUndefined(presence, sqlExpressionFactory.Constant(false, presence.TypeMapping))
+                : QueryCompilationContext.NotTranslatedExpression;
     }
 
     /// <summary>
