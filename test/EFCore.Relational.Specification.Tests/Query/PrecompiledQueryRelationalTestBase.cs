@@ -200,6 +200,35 @@ Assert.Equal("Blog1", blog.Name);
 """);
 
     [Fact]
+    public virtual Task DictionaryInit_no_evaluatability()
+        => Test(
+            """
+var dictionaries = await context.Blogs.OrderBy(b => b.Id).Select(b => new Dictionary<string, int> { { "id", b.Id }, { "next", b.Id + 1 } }).ToListAsync();
+Assert.Equal(8, dictionaries[0]["id"]);
+Assert.Equal(9, dictionaries[0]["next"]);
+""");
+
+    [Fact]
+    public virtual Task DictionaryInit_with_evaluatable_with_captured_variable()
+        => Test(
+            """
+var i = 1;
+var dictionaries = await context.Blogs.OrderBy(b => b.Id).Select(b => new Dictionary<string, int> { { "id", b.Id }, { "i", i } }).ToListAsync();
+Assert.Equal(8, dictionaries[0]["id"]);
+Assert.Equal(1, dictionaries[0]["i"]);
+""");
+
+    [Fact]
+    public virtual Task DictionaryInit_with_object_values()
+        => Test(
+            """
+var dictionaries = await context.Blogs.OrderBy(b => b.Id).Select(b => new Dictionary<string, object?> { { "id", b.Id }, { "name", b.Name }, { "null", null } }).ToListAsync();
+Assert.Equal(8, dictionaries[0]["id"]);
+Assert.Equal("Blog1", dictionaries[0]["name"]);
+Assert.Null(dictionaries[0]["null"]);
+""");
+
+    [Fact]
     public virtual Task MethodCallExpression_no_evaluatability()
         => Test("_ = await context.Blogs.Where(b => b.Name.StartsWith(b.Name)).ToListAsync();");
 
