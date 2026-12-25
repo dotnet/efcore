@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Scaffolding.Metadata;
@@ -1812,6 +1813,175 @@ CREATE TABLE DependentTable (
 DROP TABLE DependentTable;
 DROP TABLE AnotherPrincipalTable;
 DROP TABLE PrincipalTable;");
+
+    [Fact]
+    public void Create_foreign_key_with_deferrability_override()
+        => Test(
+            """
+CREATE TABLE PrincipalTable (Id INTEGER PRIMARY KEY);
+CREATE TABLE DependentTable (
+    ParentId INTEGER REFERENCES PrincipalTable(Id) DEFERRABLE INITIALLY DEFERRED NOT DEFERRABLE
+);
+""",
+            [],
+            [],
+            dbModel =>
+            {
+                var dependentTable = Assert.Single(dbModel.Tables, t => t.Name == "DependentTable");
+                var foreignKey = Assert.Single(dependentTable.ForeignKeys);
+                Assert.Equal(ConstraintDeferrability.NotDeferrable, foreignKey.Deferrability);
+            },
+            """
+DROP TABLE DependentTable;
+DROP TABLE PrincipalTable;
+""");
+
+    [Fact]
+    public void Create_foreign_key_with_deferrability_on_following_column()
+        => Test(
+            """
+CREATE TABLE PrincipalTable (Id INTEGER PRIMARY KEY);
+CREATE TABLE DependentTable (
+    FirstColumn INTEGER DEFERRABLE INITIALLY DEFERRED,
+    FirstId INTEGER REFERENCES PrincipalTable(Id),
+    SecondId INTEGER REFERENCES PrincipalTable(Id),
+    OtherColumn INTEGER DEFERRABLE INITIALLY DEFERRED
+);
+""",
+            [],
+            [],
+            dbModel =>
+            {
+                var dependentTable = Assert.Single(dbModel.Tables, t => t.Name == "DependentTable");
+                Assert.Collection(
+                    dependentTable.ForeignKeys.OrderBy(fk => fk.Columns.Single().Name),
+                    fk =>
+                    {
+                        Assert.Equal("FirstId", Assert.Single(fk.Columns).Name);
+                        Assert.Equal(ConstraintDeferrability.NotDeferrable, fk.Deferrability);
+                    },
+                    fk =>
+                    {
+                        Assert.Equal("SecondId", Assert.Single(fk.Columns).Name);
+                        Assert.Equal(ConstraintDeferrability.InitiallyDeferred, fk.Deferrability);
+                    });
+            },
+            """
+DROP TABLE DependentTable;
+DROP TABLE PrincipalTable;
+""");
+
+    [Fact]
+    public void Create_foreign_keys_with_deferrability()
+        => Test(
+            @"
+CREATE TABLE PrincipalTable (
+    Id int PRIMARY KEY
+);
+
+CREATE TABLE ""Dependent Table"" (
+    Id int PRIMARY KEY,
+    NoneId int REFERENCES PrincipalTable(Id) ON DELETE CASCADE NOT NULL,
+    ""Deferred Id"" int references PrincipalTable(Id) on delete cascade deferrable initially deferred,
+    Name text DEFAULT 'REFERENCES PrincipalTable(Id) DEFERRABLE INITIALLY DEFERRED', -- DEFERRABLE INITIALLY DEFERRED
+    ""DEFERRABLE"" int,
+    ImmediateId int,
+    DeferrableId int,
+    NotDeferrableId int,
+    FOREIGN KEY (ImmediateId) REFERENCES PrincipalTable(Id) ON DELETE SET NULL Deferrable Initially Immediate,
+    FOREIGN KEY (DeferrableId) REFERENCES PrincipalTable /* DEFERRABLE INITIALLY DEFERRED */ (Id) DEFERRABLE,
+    FOREIGN KEY (NotDeferrableId) References PrincipalTable(Id) Not Deferrable Initially Deferred,
+    FOREIGN KEY (""DEFERRABLE"") REFERENCES PrincipalTable(Id)
+);",
+            [],
+            [],
+            dbModel =>
+            {
+                var foreignKeys = dbModel.Tables.Single(t => t.Name == "Dependent Table").ForeignKeys;
+
+                Assert.Equal(6, foreignKeys.Count);
+                Assert.Equal(ConstraintDeferrability.NotDeferrable, GetDeferrability("NoneId"));
+                Assert.Equal(ConstraintDeferrability.InitiallyDeferred, GetDeferrability("Deferred Id"));
+                Assert.Equal(ConstraintDeferrability.InitiallyImmediate, GetDeferrability("ImmediateId"));
+                Assert.Equal(ConstraintDeferrability.InitiallyImmediate, GetDeferrability("DeferrableId"));
+                Assert.Equal(ConstraintDeferrability.NotDeferrable, GetDeferrability("NotDeferrableId"));
+                Assert.Equal(ConstraintDeferrability.NotDeferrable, GetDeferrability("DEFERRABLE"));
+
+                ConstraintDeferrability? GetDeferrability(string columnName)
+                    => Assert.Single(foreignKeys, fk => fk.Columns.Single().Name == columnName).Deferrability;
+            },
+            @"
+DROP TABLE ""Dependent Table"";
+DROP TABLE PrincipalTable;");
+
+    [Fact]
+    public void Reads_main_table_when_temp_table_has_same_name()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+CREATE TABLE PrincipalTable (Id INTEGER PRIMARY KEY);
+CREATE TABLE DependentTable (
+    DeferredId INTEGER REFERENCES PrincipalTable(Id) DEFERRABLE INITIALLY DEFERRED,
+    ImmediateId INTEGER REFERENCES PrincipalTable(Id),
+    MainColumn INTEGER
+);
+CREATE INDEX IX_Main ON DependentTable (MainColumn);
+CREATE TEMP TABLE DependentTable (
+    ImmediateId INTEGER REFERENCES PrincipalTable(Id),
+    DeferredId INTEGER REFERENCES PrincipalTable(Id) DEFERRABLE INITIALLY DEFERRED,
+    TempColumn INTEGER
+);
+CREATE INDEX temp.IX_Temp ON DependentTable (TempColumn);
+""";
+        command.ExecuteNonQuery();
+
+        using var scope = SqliteTestHelpers.Instance.CreateDesignServiceProvider().CreateScope();
+        var databaseModel = scope.ServiceProvider.GetRequiredService<IDatabaseModelFactory>()
+            .Create(connection, new DatabaseModelFactoryOptions());
+        var dependentTable = Assert.Single(databaseModel.Tables, t => t.Name == "DependentTable");
+
+        Assert.Equal(["DeferredId", "ImmediateId", "MainColumn"], dependentTable.Columns.Select(c => c.Name));
+        Assert.Equal("IX_Main", Assert.Single(dependentTable.Indexes).Name);
+
+        Assert.Equal(
+            ConstraintDeferrability.InitiallyDeferred,
+            Assert.Single(dependentTable.ForeignKeys, fk => fk.Columns.Single().Name == "DeferredId").Deferrability);
+        Assert.Equal(
+            ConstraintDeferrability.NotDeferrable,
+            Assert.Single(dependentTable.ForeignKeys, fk => fk.Columns.Single().Name == "ImmediateId").Deferrability);
+    }
+
+    [Theory]
+    [InlineData("NOT DEFERRABLE", "DEFERRABLE INITIALLY DEFERRED")]
+    [InlineData("DEFERRABLE INITIALLY DEFERRED", "NOT DEFERRABLE")]
+    public void Duplicate_foreign_keys_preserve_immediate_enforcement(string firstDeferrability, string secondDeferrability)
+        => Test(
+            $"""
+CREATE TABLE PrincipalTable (Id INTEGER PRIMARY KEY);
+CREATE TABLE DependentTable (
+    Id INTEGER PRIMARY KEY,
+    ParentId INTEGER,
+    FOREIGN KEY (ParentId) REFERENCES PrincipalTable(Id) {firstDeferrability},
+    FOREIGN KEY (ParentId) REFERENCES PrincipalTable(Id) {secondDeferrability}
+);
+""",
+            [],
+            [],
+            (dbModel, scaffoldingFactory) =>
+            {
+                var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions { NoPluralize = true });
+                var dependentTable = model.FindEntityType("DependentTable")!;
+                var foreignKey = Assert.Single(dependentTable.GetForeignKeys());
+                Assert.Equal(ConstraintDeferrability.NotDeferrable, foreignKey.GetDeferrability());
+            },
+            """
+DROP TABLE DependentTable;
+DROP TABLE PrincipalTable;
+""");
 
     [Fact]
     public void Create_foreign_key_referencing_unique_constraint()
