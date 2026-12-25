@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Data;
@@ -2040,6 +2040,15 @@ public class RelationalModelValidator(
             var principalTable = foreignKey.FindPrincipalStoreObject(StoreObjectType.Table);
             if (principalTable == null)
             {
+                if (!foreignKey.DeclaringEntityType.IsMappedToJson()
+                    && foreignKey.PrincipalEntityType.GetMappingStrategy() == RelationalAnnotationNames.TpcMappingStrategy
+                    && foreignKey.Properties.GetColumnNames(table) != null
+                    && foreignKey.PrincipalEntityType.GetDerivedTypes().Any(
+                        et => StoreObjectIdentifier.Create(et, StoreObjectType.Table) != null))
+                {
+                    logger.ForeignKeyTpcPrincipalWarning(foreignKey);
+                }
+
                 continue;
             }
 
