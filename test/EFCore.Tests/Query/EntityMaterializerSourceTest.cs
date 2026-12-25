@@ -539,6 +539,47 @@ public class EntityMaterializerSourceTest
     protected virtual ModelBuilder CreateConventionalModelBuilder(bool sensitiveDataLoggingEnabled = false)
         => InMemoryTestHelpers.Instance.CreateConventionBuilder();
 
+    [Fact]
+    public void Can_create_materializer_for_optional_complex_property_with_non_auto_loaded_required_property()
+    {
+        using var context = new SomeEntityContext(b =>
+            b.Entity<OrderWithOptionalComplex>().ComplexProperty(
+                o => o.Billing,
+                cb =>
+                {
+                    cb.Property(p => p!.Payload).IsRequired().Metadata.IsAutoLoaded = false;
+                }));
+
+        var entityType = context.Model.FindEntityType(typeof(OrderWithOptionalComplex))!;
+        var factory = GetMaterializer(
+            new StructuralTypeMaterializerSource(new StructuralTypeMaterializerSourceDependencies([])), entityType);
+
+        // Payload (index 2) is not auto-loaded, so ValueBuffer only contains Id and Note (indices 0 and 1).
+        var withNote = (OrderWithOptionalComplex)factory(
+            new MaterializationContext(new ValueBuffer([1, "Present"]), context));
+        Assert.Equal(1, withNote.Id);
+        Assert.NotNull(withNote.Billing);
+        Assert.Equal("Present", withNote.Billing!.Note);
+        Assert.Null(withNote.Billing.Payload);
+
+        var withoutNote = (OrderWithOptionalComplex)factory(
+            new MaterializationContext(new ValueBuffer([2, null]), context));
+        Assert.Equal(2, withoutNote.Id);
+        Assert.Null(withoutNote.Billing);
+    }
+
+    private sealed class OrderWithOptionalComplex
+    {
+        public int Id { get; set; }
+        public BillingDetails? Billing { get; set; }
+    }
+
+    private sealed class BillingDetails
+    {
+        public string? Payload { get; set; }
+        public string? Note { get; set; }
+    }
+
     private static readonly ParameterExpression _contextParameter
         = Expression.Parameter(typeof(MaterializationContext), "materializationContext");
 
