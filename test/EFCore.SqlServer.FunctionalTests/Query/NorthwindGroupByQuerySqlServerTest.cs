@@ -8339,6 +8339,127 @@ GROUP BY GROUPING SETS ((), ([c].[Country]))
 """);
     }
 
+    public override async Task GroupBy_aggregate_in_nested_Any_and_All_predicate(bool async)
+    {
+        await base.GroupBy_aggregate_in_nested_Any_and_All_predicate(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Employees] AS [e]
+        WHERE [e].[EmployeeID] > MAX([o].[EmployeeID])) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [Any], CASE
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM [Employees] AS [e0]
+        WHERE CASE
+            WHEN [e0].[EmployeeID] <= MAX([o].[EmployeeID]) THEN CAST(0 AS bit)
+            ELSE CAST(1 AS bit)
+        END = CAST(1 AS bit)) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [All], CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Employees] AS [e1]
+        WHERE [e1].[City] = N'Nowhere' AND [e1].[EmployeeID] > MAX([o].[EmployeeID])) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [AnyOverEmpty], CASE
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM [Employees] AS [e2]
+        WHERE [e2].[City] = N'Nowhere' AND CASE
+            WHEN [e2].[EmployeeID] <= MAX([o].[EmployeeID]) THEN CAST(0 AS bit)
+            ELSE CAST(1 AS bit)
+        END = CAST(1 AS bit)) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [AllOverEmpty]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_projected_aggregate_in_nested_Any_in_Where(bool async)
+    {
+        await base.GroupBy_projected_aggregate_in_nested_Any_in_Where(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], MAX([o].[EmployeeID]) AS [Max]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+HAVING EXISTS (
+    SELECT 1
+    FROM [Employees] AS [e]
+    WHERE [e].[EmployeeID] > MAX([o].[EmployeeID]))
+""");
+    }
+
+    public override async Task GroupBy_projected_aggregate_in_nested_Any_over_Join_and_in_doubly_nested_Any(bool async)
+    {
+        await base.GroupBy_projected_aggregate_in_nested_Any_over_Join_and_in_doubly_nested_Any(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Employees] AS [e]
+        INNER JOIN [Employees] AS [e0] ON [e].[EmployeeID] = [e0].[EmployeeID] + MAX([o].[EmployeeID])) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [Join], CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Employees] AS [e1]
+        WHERE EXISTS (
+            SELECT 1
+            FROM [Employees] AS [e2]
+            WHERE [e2].[ReportsTo] = [e1].[EmployeeID] AND [e2].[EmployeeID] > MAX([o].[EmployeeID]))) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [Nested]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_nullable_aggregate_as_item_of_nested_Contains(bool async)
+    {
+        await base.GroupBy_nullable_aggregate_as_item_of_nested_Contains(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Employees] AS [e]
+        WHERE [e].[ReportsTo] = MIN(CASE
+            WHEN [o].[EmployeeID] < 5 THEN NULL
+            ELSE [o].[EmployeeID]
+        END) OR ([e].[ReportsTo] IS NULL AND MIN(CASE
+            WHEN [o].[EmployeeID] < 5 THEN NULL
+            ELSE [o].[EmployeeID]
+        END) IS NULL)) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [Contains], CASE
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM [Employees] AS [e0]
+        WHERE [e0].[ReportsTo] = MIN(CASE
+            WHEN [o].[EmployeeID] < 5 THEN NULL
+            ELSE [o].[EmployeeID]
+        END) OR ([e0].[ReportsTo] IS NULL AND MIN(CASE
+            WHEN [o].[EmployeeID] < 5 THEN NULL
+            ELSE [o].[EmployeeID]
+        END) IS NULL)) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [NotContains]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 

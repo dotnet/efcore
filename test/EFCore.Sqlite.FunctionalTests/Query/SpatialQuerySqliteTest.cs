@@ -1,6 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.TestModels.SpatialModel;
+using NetTopologySuite.Geometries.Utilities;
+using NetTopologySuite.Operation.Union;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 [ConditionalClass(typeof(SqliteTestEnvironment), nameof(SqliteTestEnvironment.SpatialiteAvailable))]
@@ -183,6 +187,43 @@ FROM "PolygonEntity" AS "p"
             """
 SELECT "p"."Id", Centroid("p"."Polygon") AS "Centroid"
 FROM "PolygonEntity" AS "p"
+""");
+    }
+
+    // SQLite requires COUNT(*) instead of EXISTS for these (#40030).
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_aggregates_in_nested_Any_predicate(bool async)
+    {
+        await AssertQuery(
+            async,
+            ss => ss.Set<PointEntity>().Where(e => e.Point != null).GroupBy(e => e.Group)
+                .Select(g => new
+                {
+                    g.Key,
+                    Union = ss.Set<PointEntity>()
+                        .Any(p => p.Point != null && p.Point.Distance(UnaryUnionOp.Union(g.Select(e => e.Point))) > 0.5),
+                    Combine = ss.Set<PointEntity>()
+                        .Any(p => p.Point != null && p.Point.Distance(GeometryCombiner.Combine(g.Select(e => e.Point))) > 0.5),
+                    Envelope = ss.Set<PointEntity>()
+                        .Any(p => p.Point != null && p.Point.Distance(EnvelopeCombiner.CombineAsGeometry(g.Select(e => e.Point))) > 0.5)
+                }),
+            elementSorter: e => e.Key);
+
+        AssertSql(
+            """
+SELECT "p"."Group" AS "Key", ((
+    SELECT COUNT(*)
+    FROM "PointEntity" AS "p0"
+    WHERE "p0"."Point" IS NOT NULL AND Distance("p0"."Point", GUnion("p"."Point")) > 0.5) > 0) AS "Union", ((
+    SELECT COUNT(*)
+    FROM "PointEntity" AS "p1"
+    WHERE "p1"."Point" IS NOT NULL AND Distance("p1"."Point", Collect("p"."Point")) > 0.5) > 0) AS "Combine", ((
+    SELECT COUNT(*)
+    FROM "PointEntity" AS "p2"
+    WHERE "p2"."Point" IS NOT NULL AND Distance("p2"."Point", Extent("p"."Point")) > 0.5) > 0) AS "Envelope"
+FROM "PointEntity" AS "p"
+WHERE "p"."Point" IS NOT NULL
+GROUP BY "p"."Group"
 """);
     }
 
