@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Migrations.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using IsolationLevel = System.Data.IsolationLevel;
 
 namespace Microsoft.EntityFrameworkCore.Diagnostics;
@@ -2604,6 +2605,43 @@ public static class RelationalLoggerExtensions
         var d = (EventDefinition<string, string>)definition;
         var p = (TwoSqlExpressionsEventData)payload;
         return d.GenerateMessage(p.Left.Print(), p.Right.Print());
+    }
+
+    /// <summary>
+    ///     Logs for the <see cref="RelationalEventId.SetOperationOverUnverifiedElementConvertersWarning" /> event.
+    /// </summary>
+    /// <param name="diagnostics">The diagnostics logger to use.</param>
+    /// <param name="firstConverter">The element value converter of the first collection.</param>
+    /// <param name="secondConverter">The element value converter of the second collection.</param>
+    public static void SetOperationOverUnverifiedElementConvertersWarning(
+        this IDiagnosticsLogger<DbLoggerCategory.Query> diagnostics,
+        ValueConverter firstConverter,
+        ValueConverter secondConverter)
+    {
+        var definition = RelationalResources.LogSetOperationOverUnverifiedElementConverters(diagnostics);
+
+        if (diagnostics.ShouldLog(definition))
+        {
+            definition.Log(diagnostics, firstConverter.GetType().ShortDisplayName(), secondConverter.GetType().ShortDisplayName());
+        }
+
+        if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
+        {
+            var eventData = new TwoValueConvertersEventData(
+                definition,
+                SetOperationOverUnverifiedElementConvertersWarning,
+                firstConverter,
+                secondConverter);
+
+            diagnostics.DispatchEventData(definition, eventData, diagnosticSourceEnabled, simpleLogEnabled);
+        }
+    }
+
+    private static string SetOperationOverUnverifiedElementConvertersWarning(EventDefinitionBase definition, EventData payload)
+    {
+        var d = (EventDefinition<string, string>)definition;
+        var p = (TwoValueConvertersEventData)payload;
+        return d.GenerateMessage(p.FirstConverter.GetType().ShortDisplayName(), p.SecondConverter.GetType().ShortDisplayName());
     }
 
     /// <summary>
