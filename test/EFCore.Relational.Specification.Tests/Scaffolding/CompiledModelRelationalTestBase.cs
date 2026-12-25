@@ -748,6 +748,8 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
         Assert.True(tags.IsCollection);
         AssertSnapshotFactoriesGenerated(groups.ComplexType);
         AssertSnapshotFactoriesGenerated(tags.ComplexType);
+        AssertCollectionAccessorGenerated(groups);
+        AssertCollectionAccessorGenerated(tags);
     }
 
     // Factories missing from the compiled model are compiled at runtime, which isn't supported without dynamic code
@@ -1264,6 +1266,7 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
                 Assert.Equal(
                     "Owned_Tags",
                     owned.GetTableMappings().Single().Table.FindColumn(owned.FindComplexProperty(nameof(OwnedWithComplex.Tags))!)!.Name);
+                AssertCollectionAccessorGenerated(owned.FindComplexProperty(nameof(OwnedWithComplex.Tags))!);
 
                 var jsonOwned = owner.FindNavigation(nameof(OwnerWithComplex.JsonOwned))!.TargetEntityType;
                 Assert.Equal("JsonOwned1", jsonOwned.GetContainerColumnName());

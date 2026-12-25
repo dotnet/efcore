@@ -357,6 +357,12 @@ public partial class OwnedWithComplex0EntityType
                 (CompiledModelRelationalTestBase.OwnedWithComplex structuralObject, int index, CompiledModelRelationalTestBase.TagComplex value) => OwnedWithComplexUnsafeAccessors.Tags(structuralObject)[index] = value,
                 (CompiledModelRelationalTestBase.OwnedWithComplex structuralObject, int index, CompiledModelRelationalTestBase.TagComplex value) => OwnedWithComplexUnsafeAccessors.Tags(structuralObject)[index] = value,
                 List<CompiledModelRelationalTestBase.TagComplex> (int capacity) => new List<CompiledModelRelationalTestBase.TagComplex>(capacity));
+            complexProperty.SetCollectionAccessor<CompiledModelRelationalTestBase.OwnedWithComplex, List<CompiledModelRelationalTestBase.TagComplex>, CompiledModelRelationalTestBase.TagComplex>(
+                List<CompiledModelRelationalTestBase.TagComplex> (CompiledModelRelationalTestBase.OwnedWithComplex entity) => OwnedWithComplexUnsafeAccessors.Tags(entity),
+                (CompiledModelRelationalTestBase.OwnedWithComplex entity, List<CompiledModelRelationalTestBase.TagComplex> collection) => OwnedWithComplexUnsafeAccessors.Tags(entity) = ((List<CompiledModelRelationalTestBase.TagComplex>)collection),
+                (CompiledModelRelationalTestBase.OwnedWithComplex entity, List<CompiledModelRelationalTestBase.TagComplex> collection) => OwnedWithComplexUnsafeAccessors.Tags(entity) = ((List<CompiledModelRelationalTestBase.TagComplex>)collection),
+                List<CompiledModelRelationalTestBase.TagComplex> (CompiledModelRelationalTestBase.OwnedWithComplex entity, Action<CompiledModelRelationalTestBase.OwnedWithComplex, List<CompiledModelRelationalTestBase.TagComplex>> setter) => ClrCollectionAccessorFactory.CreateAndSet<CompiledModelRelationalTestBase.OwnedWithComplex, List<CompiledModelRelationalTestBase.TagComplex>, List<CompiledModelRelationalTestBase.TagComplex>>(entity, setter),
+                List<CompiledModelRelationalTestBase.TagComplex> () => new List<CompiledModelRelationalTestBase.TagComplex>());
             complexProperty.SetAccessors(
                 List<CompiledModelRelationalTestBase.TagComplex> (IInternalEntry entry) => OwnedWithComplexUnsafeAccessors.Tags(((CompiledModelRelationalTestBase.OwnedWithComplex)(entry.Entity))),
                 List<CompiledModelRelationalTestBase.TagComplex> (IInternalEntry entry) => OwnedWithComplexUnsafeAccessors.Tags(((CompiledModelRelationalTestBase.OwnedWithComplex)(entry.Entity))),
