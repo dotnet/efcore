@@ -857,6 +857,20 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
     /// </summary>
     public override Expression VisitLiteralExpression(LiteralExpressionSyntax node)
     {
+        if (node.IsKind(SyntaxKind.DefaultLiteralExpression))
+        {
+            var defaultType = _semanticModel.GetTypeInfo(node) is { ConvertedType: var convertedType, Type: var directType }
+                ? convertedType ?? directType
+                : null;
+            if (defaultType is null)
+            {
+                return Constant(null);
+            }
+
+            var defaultClrType = ResolveType(defaultType);
+            return Constant(defaultClrType.GetDefaultValue(), defaultClrType);
+        }
+
         var value = node.Token.Value;
         if (_semanticModel.GetTypeInfo(node) is not { ConvertedType: { } type })
         {
@@ -874,6 +888,24 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
         }
 
         return Constant(value, clrType);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public override Expression VisitDefaultExpression(DefaultExpressionSyntax node)
+    {
+        var type = _semanticModel.GetTypeInfo(node) is { ConvertedType: var convertedType, Type: var directType }
+            ? convertedType ?? directType
+            : null;
+        var clrType = type is not null
+            ? ResolveType(type)
+            : ResolveType(node.Type);
+
+        return Constant(clrType.GetDefaultValue(), clrType);
     }
 
     /// <summary>
