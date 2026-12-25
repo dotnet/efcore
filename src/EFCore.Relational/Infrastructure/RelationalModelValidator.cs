@@ -2033,29 +2033,81 @@ public class RelationalModelValidator(
             return;
         }
 
-        var foreignKeyMappings = new Dictionary<string, IForeignKey>();
+        // Entity types sharing an entity splitting fragment also share the main table,
+        // so the foreign keys on the fragments of the mapped types are validated here too
+        var foreignKeyMappings = new Dictionary<(StoreObjectIdentifier Table, string Name), IForeignKey>();
 
         foreach (var foreignKey in mappedTypes.SelectMany(et => et.GetDeclaredForeignKeys()))
         {
-            var principalTable = foreignKey.FindPrincipalStoreObject(StoreObjectType.Table);
-            if (principalTable == null)
+            // The warnings are about the foreign key and not its tables, so they're only logged once
+            var nameLogger = logger;
+            foreach (var dependentTable in foreignKey.GetMappedStoreObjects(table))
+            {
+                Validate(foreignKey, dependentTable, nameLogger);
+                nameLogger = null;
+            }
+        }
+
+        // A fragment can also be the main table of other entity types, or a fragment of entity
+        // types with another main table, so their foreign keys on it are validated with these
+        var mainTable = table;
+        var fragments = mappedTypes.SelectMany(et => et.GetMappingFragments(StoreObjectType.Table))
+            .Select(f => f.StoreObject)
+            .Where(f => f != mainTable)
+            .Distinct()
+            .ToList();
+        if (fragments.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var entityType in mappedTypes[0].Model.GetEntityTypes())
+        {
+            if (mappedTypes.Contains(entityType)
+                || entityType.IsMappedToJson()
+                || StoreObjectIdentifier.Create(entityType, StoreObjectType.Table) is not { } entityTypeTable)
             {
                 continue;
             }
 
-            var foreignKeyName = foreignKey.GetConstraintName(table, principalTable.Value, logger);
-            if (foreignKeyName == null)
+            if (!fragments.Contains(entityTypeTable)
+                && !entityType.GetMappingFragments(StoreObjectType.Table).Any(f => fragments.Contains(f.StoreObject)))
             {
                 continue;
             }
 
-            if (!foreignKeyMappings.TryGetValue(foreignKeyName, out var duplicateForeignKey))
+            foreach (var foreignKey in entityType.GetDeclaredForeignKeys())
             {
-                foreignKeyMappings[foreignKeyName] = foreignKey;
-                continue;
+                foreach (var dependentTable in foreignKey.GetMappedStoreObjects(entityTypeTable))
+                {
+                    if (fragments.Contains(dependentTable))
+                    {
+                        // The warnings are logged when validating the main table of the entity type
+                        Validate(foreignKey, dependentTable, nameLogger: null);
+                    }
+                }
+            }
+        }
+
+        return;
+
+        void Validate(
+            IForeignKey foreignKey,
+            in StoreObjectIdentifier dependentTable,
+            IDiagnosticsLogger<DbLoggerCategory.Model.Validation>? nameLogger)
+        {
+            if (foreignKey.FindConstraintName(dependentTable, nameLogger) is not { } foreignKeyName)
+            {
+                return;
             }
 
-            ValidateCompatible(foreignKey, duplicateForeignKey, foreignKeyName, table, logger);
+            if (!foreignKeyMappings.TryGetValue((dependentTable, foreignKeyName), out var duplicateForeignKey))
+            {
+                foreignKeyMappings.Add((dependentTable, foreignKeyName), foreignKey);
+                return;
+            }
+
+            ValidateCompatible(foreignKey, duplicateForeignKey, foreignKeyName, dependentTable, logger);
         }
     }
 

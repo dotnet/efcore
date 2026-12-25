@@ -50,6 +50,34 @@ END"));
         }
     }
 
+    [Fact(Skip = "Issue #27971")]
+    public virtual async Task Creates_foreign_key_renamed_on_main_table_and_fragment_with_unique_names()
+    {
+        // SQL Server requires constraint names to be unique in a schema. The foreign key on CustomerId is renamed because of the
+        // configured name on the fragment, and it keeps different names on the main table and the fragment
+        await InitializeAsync(modelBuilder => modelBuilder.Entity<Order>(b =>
+        {
+            b.ToTable("Orders", t => t.Property(o => o.CustomerId).HasColumnName("CustomerId"));
+            b.SplitToTable("OrderDetails", t =>
+            {
+                t.Property(o => o.CustomerId).HasColumnName("CustomerId");
+                t.Property(o => o.OtherCustomerId);
+                t.Property(o => o.Notes);
+            });
+            b.HasOne<Customer>().WithMany().HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.NoAction);
+            b.HasOne<Customer>().WithMany().HasForeignKey(o => o.OtherCustomerId).OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_OrderDetails_Customer_CustomerId");
+        }));
+
+        await using var context = CreateContext();
+        var names = await context.Database
+            .SqlQueryRaw<string>("SELECT [name] AS [Value] FROM [sys].[foreign_keys] WHERE [parent_object_id] IN (OBJECT_ID('Orders'), OBJECT_ID('OrderDetails'))")
+            .ToListAsync();
+
+        Assert.Equal(4, names.Count);
+        Assert.Contains("FK_OrderDetails_Customer_CustomerId", names);
+    }
+
     public override async Task Can_roundtrip()
     {
         await base.Can_roundtrip();
@@ -81,6 +109,19 @@ SELECT TOP(2) [m].[Id], [m0].[CurrentRead], [m0].[PreviousRead], [m].[ReadingSta
 FROM [MeterReadings] AS [m]
 INNER JOIN [MeterReadingDetails] AS [m0] ON [m].[Id] = [m0].[Id]
 """);
+    }
+
+    protected class Customer
+    {
+        public int Id { get; set; }
+    }
+
+    protected class Order
+    {
+        public int Id { get; set; }
+        public int CustomerId { get; set; }
+        public int OtherCustomerId { get; set; }
+        public string? Notes { get; set; }
     }
 
     protected override ITestStoreFactory NonSharedTestStoreFactory
