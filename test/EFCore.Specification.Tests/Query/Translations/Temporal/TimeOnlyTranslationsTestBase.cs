@@ -45,6 +45,23 @@ public abstract class TimeOnlyTranslationsTestBase<TFixture>(TFixture fixture) :
         => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.TimeOnly.Add(new TimeSpan(3, 0, 0)) == new TimeOnly(18, 30, 10)));
 
     [Fact]
+    public virtual Task Add_TimeSpan_wraps_around_midnight()
+    {
+        var timeSpan = new TimeSpan(1, 10, 0, 0);
+
+        return AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.TimeOnly.Add(timeSpan) == new TimeOnly(1, 30, 10)));
+    }
+
+    [Fact]
+    public virtual Task Add_negative_TimeSpan_wraps_around_midnight()
+        => AssertQuery(
+            ss => ss.Set<BasicTypesEntity>().Where(b => b.TimeOnly.Add(TimeSpan.FromHours(-16)) == new TimeOnly(23, 30, 10)));
+
+    [Fact]
+    public virtual Task ToTimeSpan()
+        => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.TimeOnly.ToTimeSpan() == new TimeSpan(15, 30, 10)));
+
+    [Fact]
     public virtual Task IsBetween()
         => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.TimeOnly.IsBetween(new TimeOnly(14, 0, 0), new TimeOnly(16, 0, 0))));
 

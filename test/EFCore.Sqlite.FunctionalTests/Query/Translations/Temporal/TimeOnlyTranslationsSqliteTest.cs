@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.TestModels.BasicTypesModel;
 
 namespace Microsoft.EntityFrameworkCore.Query.Translations.Temporal;
@@ -112,10 +113,14 @@ WHERE ef_time_add("b"."TimeOnly", 1800000000) = '15:33:10'
 
     public override async Task Add_TimeSpan()
     {
-        // TimeSpan. Issue #18844.
-        await AssertTranslationFailed(base.Add_TimeSpan);
+        await base.Add_TimeSpan();
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE ef_time_add("b"."TimeOnly", 108000000000) = '18:30:10'
+""");
     }
 
     public override async Task IsBetween()
@@ -315,26 +320,40 @@ WHERE ef_time("b"."DateTime") = '15:30:10'
 
     public override async Task FromTimeSpan_compared_to_property()
     {
-        // TimeOnly/DateOnly is not supported. Issue #25103.
-        await AssertTranslationFailed(base.FromTimeSpan_compared_to_property);
+        await base.FromTimeSpan_compared_to_property();
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE ef_time_from_timespan("b"."TimeSpan") < "b"."TimeOnly"
+""");
     }
 
     public override async Task FromTimeSpan_compared_to_parameter()
     {
-        // TimeOnly/DateOnly is not supported. Issue #25103.
-        await AssertTranslationFailed(base.FromTimeSpan_compared_to_parameter);
+        await base.FromTimeSpan_compared_to_parameter();
 
-        AssertSql();
+        AssertSql(
+            """
+@time='01:02' (DbType = Time)
+
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE ef_time_from_timespan("b"."TimeSpan") = @time
+""");
     }
 
     public override async Task Order_by_FromTimeSpan()
     {
-        // TimeOnly/DateOnly is not supported. Issue #25103.
-        await AssertTranslationFailed(base.Order_by_FromTimeSpan);
+        await base.Order_by_FromTimeSpan();
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+ORDER BY ef_time_from_timespan("b"."TimeSpan")
+""");
     }
 
     [Fact]
@@ -451,6 +470,79 @@ WHERE CAST(substr("n"."TimeOnly" || '0000000', 10, 3) AS INTEGER) = 0
 SELECT ef_time("b"."DateTime")
 FROM "BasicTypesEntities" AS "b"
 """);
+    }
+
+    [Fact]
+    public virtual async Task Add_TimeSpan_property_keeps_fraction()
+    {
+        await AssertQuery(ss => ss.Set<BasicTypesEntity>().Select(b => b.TimeOnly.Add(b.TimeSpan)));
+
+        AssertSql(
+            """
+SELECT ef_time_add("b"."TimeOnly", ef_ticks("b"."TimeSpan"))
+FROM "BasicTypesEntities" AS "b"
+""");
+    }
+
+    public override async Task Add_TimeSpan_wraps_around_midnight()
+    {
+        await base.Add_TimeSpan_wraps_around_midnight();
+
+        AssertSql(
+            """
+@timeSpan='1.10:00:00'
+
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE ef_time_add("b"."TimeOnly", ef_ticks(@timeSpan)) = '01:30:10'
+""");
+    }
+
+    public override async Task Add_negative_TimeSpan_wraps_around_midnight()
+    {
+        await base.Add_negative_TimeSpan_wraps_around_midnight();
+
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE ef_time_add("b"."TimeOnly", -576000000000) = '23:30:10'
+""");
+    }
+
+    public override async Task ToTimeSpan()
+    {
+        await base.ToTimeSpan();
+
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE "b"."TimeOnly" = '15:30:10'
+""");
+    }
+
+    [Fact]
+    public virtual async Task Project_ToTimeSpan_members()
+    {
+        await AssertQuery(
+            ss => ss.Set<BasicTypesEntity>().Select(b => new { b.Id, TimeSpan = b.TimeOnly.ToTimeSpan(), b.TimeOnly.ToTimeSpan().Ticks }),
+            elementSorter: e => e.Id);
+
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."TimeOnly" AS "TimeSpan", ef_ticks("b"."TimeOnly") AS "Ticks"
+FROM "BasicTypesEntities" AS "b"
+""");
+    }
+
+    [Fact]
+    public virtual async Task FromTimeSpan_out_of_range_throws()
+    {
+        using var context = Fixture.CreateContext();
+
+        await Assert.ThrowsAsync<SqliteException>(
+            () => context.Set<BasicTypesEntity>().Select(b => TimeOnly.FromTimeSpan(b.TimeSpan - TimeSpan.FromHours(2))).ToListAsync());
     }
 
     [Fact]
