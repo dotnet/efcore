@@ -3709,6 +3709,40 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
 
         #endregion
 
+        [Fact]
+        public virtual async Task GroupBy_with_result_selector_preserves_ordering_on_projected_group()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context40174>(
+                seed: c =>
+                {
+                    c.AddRange(
+                        new Context40174.Order { Id = 1, CustomerId = 1 },
+                        new Context40174.Order { Id = 2, CustomerId = 1 },
+                        new Context40174.Order { Id = 3, CustomerId = 1 });
+                    return c.SaveChangesAsync();
+                });
+
+            await using var context = contextFactory.CreateDbContext();
+
+            var results = await context.Orders
+                .GroupBy(
+                    o => o.CustomerId,
+                    (key, g) => new { key, Orders = g.OrderByDescending(o => o.Id).ToList() })
+                .ToListAsync();
+
+            Assert.Equal([3, 2, 1], results[0].Orders.Select(o => o.Id));
+        }
+
+        private class Context40174(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Order> Orders => Set<Order>();
+
+            public class Order
+            {
+                public int Id { get; set; }
+                public int CustomerId { get; set; }
+            }
+        }
     }
 }
 
