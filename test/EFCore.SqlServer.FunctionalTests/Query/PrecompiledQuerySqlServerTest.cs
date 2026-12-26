@@ -16,6 +16,32 @@ public class PrecompiledQuerySqlServerTest(
 
     #region Expression types
 
+    public override async Task MemberInit_with_required_init_only_properties()
+    {
+        await base.MemberInit_with_required_init_only_properties();
+
+        AssertSql(
+            """
+@id='8'
+
+SELECT TOP(1) [b].[Id], [b].[Name]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = @id
+""");
+    }
+
+    public override async Task Class_constant_in_predicate()
+    {
+        await base.Class_constant_in_predicate();
+
+        AssertSql(
+            """
+SELECT TOP(2) [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = 8
+""");
+    }
+
     public override async Task BinaryExpression()
     {
         await base.BinaryExpression();
@@ -57,6 +83,180 @@ SELECT CASE
     ELSE N'no'
 END
 FROM [Blogs] AS [b]
+""");
+    }
+
+    public override async Task Conditional_test_contains_captured_variable(bool async, bool fullyEvaluatable)
+    {
+        await base.Conditional_test_contains_captured_variable(async, fullyEvaluatable);
+
+        if (fullyEvaluatable)
+        {
+            AssertSql(
+                """
+@p='9'
+
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = @p
+""",
+                //
+                """
+@p='8'
+
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = @p
+""");
+        }
+        else
+        {
+            AssertSql(
+                """
+@flag='False'
+
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+WHERE CASE
+    WHEN @flag = CAST(1 AS bit) THEN CASE
+        WHEN [b].[Id] = 8 THEN CAST(1 AS bit)
+        ELSE CAST(0 AS bit)
+    END
+    WHEN [b].[Id] = 9 THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END = CAST(1 AS bit)
+""",
+                //
+                """
+@flag='True'
+
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+WHERE CASE
+    WHEN @flag = CAST(1 AS bit) THEN CASE
+        WHEN [b].[Id] = 8 THEN CAST(1 AS bit)
+        ELSE CAST(0 AS bit)
+    END
+    WHEN [b].[Id] = 9 THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END = CAST(1 AS bit)
+""");
+        }
+    }
+
+    public override async Task Logical_binary_contains_captured_variable(bool async, bool andAlso, bool capturedOnLeft)
+    {
+        await base.Logical_binary_contains_captured_variable(async, andAlso, capturedOnLeft);
+
+        if (andAlso)
+        {
+            if (capturedOnLeft)
+            {
+                AssertSql(
+                    """
+@flag='False'
+
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+WHERE @flag = CAST(1 AS bit) AND [b].[Id] = 8
+ORDER BY [b].[Id]
+""",
+                    //
+                    """
+@flag='True'
+
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+WHERE @flag = CAST(1 AS bit) AND [b].[Id] = 8
+ORDER BY [b].[Id]
+""");
+            }
+            else
+            {
+                AssertSql(
+                    """
+@flag='False'
+
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = 8 AND @flag = CAST(1 AS bit)
+ORDER BY [b].[Id]
+""",
+                    //
+                    """
+@flag='True'
+
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = 8 AND @flag = CAST(1 AS bit)
+ORDER BY [b].[Id]
+""");
+            }
+        }
+        else
+        {
+            if (capturedOnLeft)
+            {
+                AssertSql(
+                    """
+@flag='False'
+
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+WHERE @flag = CAST(1 AS bit) OR [b].[Id] = 8
+ORDER BY [b].[Id]
+""",
+                    //
+                    """
+@flag='True'
+
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+WHERE @flag = CAST(1 AS bit) OR [b].[Id] = 8
+ORDER BY [b].[Id]
+""");
+            }
+            else
+            {
+                AssertSql(
+                    """
+@flag='False'
+
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = 8 OR @flag = CAST(1 AS bit)
+ORDER BY [b].[Id]
+""",
+                    //
+                    """
+@flag='True'
+
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = 8 OR @flag = CAST(1 AS bit)
+ORDER BY [b].[Id]
+""");
+            }
+        }
+    }
+
+    public override async Task Coalesce_left_contains_captured_variable(bool async)
+    {
+        await base.Coalesce_left_contains_captured_variable(async);
+
+        AssertSql(
+            """
+SELECT COALESCE(NULL, [b].[Name])
+FROM [Blogs] AS [b]
+ORDER BY [b].[Id]
+""",
+            //
+            """
+@name='captured' (Size = 4000)
+
+SELECT @name
+FROM [Blogs] AS [b]
+ORDER BY [b].[Id]
 """);
     }
 
@@ -354,6 +554,103 @@ ORDER BY [b].[Name]
 """);
     }
 
+    public override async Task TakeLast_with_constant()
+    {
+        await base.TakeLast_with_constant();
+
+        AssertSql(
+            """
+@p='2'
+
+SELECT [p0].[Id]
+FROM (
+    SELECT TOP(@p) [p].[Id]
+    FROM [Posts] AS [p]
+    ORDER BY [p].[Id] DESC
+) AS [p0]
+ORDER BY [p0].[Id]
+""");
+    }
+
+    public override async Task SkipLast_with_parameter()
+    {
+        await base.SkipLast_with_parameter();
+
+        AssertSql(
+            """
+@p='2'
+
+SELECT [p0].[Id]
+FROM (
+    SELECT [p].[Id]
+    FROM [Posts] AS [p]
+    ORDER BY [p].[Id] DESC
+    OFFSET @p ROWS
+) AS [p0]
+ORDER BY [p0].[Id]
+""");
+    }
+
+    public override async Task Skip_Take_with_parameters()
+    {
+        await base.Skip_Take_with_parameters();
+
+        AssertSql(
+            """
+@p='0'
+@p1='3'
+
+SELECT [p].[Id]
+FROM [Posts] AS [p]
+ORDER BY [p].[Id]
+OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+""",
+            """
+@p='1'
+@p1='2'
+
+SELECT [p].[Id]
+FROM [Posts] AS [p]
+ORDER BY [p].[Id]
+OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+""",
+            """
+@p='1'
+@p1='1'
+
+SELECT [p].[Id]
+FROM [Posts] AS [p]
+ORDER BY [p].[Id]
+OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+""",
+            """
+@p='5'
+@p1='1'
+
+SELECT [p].[Id]
+FROM [Posts] AS [p]
+ORDER BY [p].[Id]
+OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+""");
+    }
+
+    public override async Task Skip_Take_with_captured_parameters_in_local_function()
+    {
+        await base.Skip_Take_with_captured_parameters_in_local_function();
+
+        AssertSql(
+            """
+@p='1'
+@p1='2'
+
+SELECT [p].[Id]
+FROM [Posts] AS [p]
+WHERE [p].[Id] > 10
+ORDER BY [p].[Id]
+OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+""");
+    }
+
     public override async Task Select_changes_type()
     {
         await base.Select_changes_type();
@@ -371,7 +668,31 @@ FROM [Blogs] AS [b]
 
         AssertSql(
             """
-SELECT COALESCE([b].[Name], N'') + N'Foo' AS [Foo]
+SELECT ISNULL([b].[Name], N'') + N'Foo' AS [Foo]
+FROM [Blogs] AS [b]
+""");
+    }
+
+    public override async Task Select_anonymous_object_with_member_name_inferred_from_parameter()
+    {
+        await base.Select_anonymous_object_with_member_name_inferred_from_parameter();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+""");
+    }
+
+    public override async Task Select_anonymous_object_with_member_name_inferred_from_captured_variable()
+    {
+        await base.Select_anonymous_object_with_member_name_inferred_from_captured_variable();
+
+        AssertSql(
+            """
+@id='8'
+
+SELECT @id AS [id], [b].[Name]
 FROM [Blogs] AS [b]
 """);
     }
@@ -445,6 +766,73 @@ FROM (
     FROM [Blogs] AS [b]
 ) AS [b0]
 WHERE [b0].[row] <= 1
+""");
+    }
+
+    public override async Task GroupBy_aggregate_over_outer_grouping_in_subquery()
+    {
+        await base.GroupBy_aggregate_over_outer_grouping_in_subquery();
+
+        AssertSql(
+            """
+SELECT [b].[Name] AS [Key], ISNULL((
+    SELECT TOP(1) (
+        SELECT COUNT(*)
+        FROM [Blogs] AS [b1]
+        WHERE [b].[Name] = [b1].[Name] OR ([b].[Name] IS NULL AND [b1].[Name] IS NULL))
+    FROM [Blogs] AS [b0]
+    GROUP BY [b0].[Id]
+    ORDER BY [b0].[Id]), 0) AS [Count]
+FROM [Blogs] AS [b]
+GROUP BY [b].[Name]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_as_element_of_inline_collection_Contains()
+    {
+        await base.GroupBy_aggregate_as_element_of_inline_collection_Contains();
+
+        AssertSql(
+            """
+SELECT [b].[Name]
+FROM [Blogs] AS [b]
+GROUP BY [b].[Name]
+HAVING 1 IN (COUNT(*), -1)
+""");
+    }
+
+    public override async Task GroupBy_lifted_aggregate_over_navigation_with_subquery()
+    {
+        await base.GroupBy_lifted_aggregate_over_navigation_with_subquery();
+
+        AssertSql(
+            """
+SELECT [p].[Title] AS [Key], MAX([b].[Name]) AS [BlogName], (
+    SELECT COUNT(*)
+    FROM [Blogs] AS [b0]
+    WHERE [b0].[Name] = [p].[Title] OR ([b0].[Name] IS NULL AND [p].[Title] IS NULL)) AS [Blogs]
+FROM [Posts] AS [p]
+LEFT JOIN [Blogs] AS [b] ON [p].[BlogId] = [b].[Id]
+GROUP BY [p].[Title]
+""");
+    }
+
+    public override async Task GroupBy_let_where_with_captured_variables()
+    {
+        await base.GroupBy_let_where_with_captured_variables();
+
+        AssertSql(
+            """
+@offset='1'
+@threshold='3'
+
+SELECT [p0].[Key], COUNT(*) + @offset AS [Count]
+FROM (
+    SELECT [p].[Id] / 10 AS [Key]
+    FROM [Posts] AS [p]
+) AS [p0]
+GROUP BY [p0].[Key]
+HAVING COUNT(*) + @offset > @threshold
 """);
     }
 
@@ -1563,7 +1951,7 @@ FROM [Blogs] AS [b]
 
 SET NOCOUNT OFF;
 UPDATE [b]
-SET [b].[Name] = COALESCE([b].[Name], N'') + @suffix
+SET [b].[Name] = ISNULL([b].[Name], N'') + @suffix
 FROM [Blogs] AS [b]
 WHERE [b].[Id] > 8
 """,
@@ -1607,7 +1995,7 @@ WHERE [b].[Id] = 9 AND [b].[Name] = N'NewValue'
 
 SET NOCOUNT OFF;
 UPDATE [b]
-SET [b].[Name] = COALESCE([b].[Name], N'') + @suffix
+SET [b].[Name] = ISNULL([b].[Name], N'') + @suffix
 FROM [Blogs] AS [b]
 WHERE [b].[Id] > 8
 """,
@@ -1746,6 +2134,81 @@ FROM (
     WHERE [p0].[Id] < 21
 ) AS [u]
 ORDER BY [u].[Id]
+""");
+    }
+
+    public override async Task MinMaxBy_nullable_keys()
+    {
+        await base.MinMaxBy_nullable_keys();
+
+        AssertSql(
+            """
+SELECT TOP(1) [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+WHERE EXISTS (
+    SELECT [b].[Name]
+    INTERSECT
+    SELECT (
+        SELECT TOP(1) [b0].[Name]
+        FROM [Blogs] AS [b0]
+        WHERE [b0].[Name] IS NOT NULL
+        ORDER BY [b0].[Name]) AS [Name])
+ORDER BY [b].[Id]
+""",
+            //
+            """
+SELECT TOP(1) [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+WHERE EXISTS (
+    SELECT [b].[Name]
+    INTERSECT
+    SELECT (
+        SELECT TOP(1) [b0].[Name]
+        FROM [Blogs] AS [b0]
+        WHERE [b0].[Name] IS NOT NULL
+        ORDER BY [b0].[Name] DESC) AS [Name])
+ORDER BY [b].[Id]
+""",
+            //
+            """
+SELECT TOP(1) [p].[Id], [p].[BlogId], [p].[Title]
+FROM [Posts] AS [p]
+WHERE EXISTS (
+    SELECT [p].[Title]
+    INTERSECT
+    SELECT (
+        SELECT TOP(1) [p0].[Title]
+        FROM [Posts] AS [p0]
+        WHERE [p0].[Title] IS NOT NULL
+        ORDER BY [p0].[Title]) AS [Title])
+ORDER BY [p].[Id]
+""",
+            //
+            """
+SELECT TOP(1) [p].[Id], [p].[BlogId], [p].[Title]
+FROM [Posts] AS [p]
+WHERE EXISTS (
+    SELECT [p].[Title]
+    INTERSECT
+    SELECT (
+        SELECT TOP(1) [p0].[Title]
+        FROM [Posts] AS [p0]
+        WHERE [p0].[Title] IS NOT NULL
+        ORDER BY [p0].[Title] DESC) AS [Title])
+ORDER BY [p].[Id]
+""",
+            //
+            """
+SELECT TOP(1) [p].[Title]
+FROM [Posts] AS [p]
+WHERE EXISTS (
+    SELECT [p].[Title]
+    INTERSECT
+    SELECT (
+        SELECT TOP(1) [p0].[Title]
+        FROM [Posts] AS [p0]
+        WHERE [p0].[Title] IS NOT NULL
+        ORDER BY [p0].[Title]) AS [Title])
 """);
     }
 
@@ -1924,7 +2387,7 @@ _ = context.Blogs
 
         AssertSql(
             """
-SELECT COALESCE(STRING_AGG(COALESCE([b].[Name], N''), N', ') WITHIN GROUP (ORDER BY [b].[Name]), N'')
+SELECT COALESCE(STRING_AGG(ISNULL([b].[Name], N''), N', ') WITHIN GROUP (ORDER BY [b].[Name]), N'')
 FROM [Blogs] AS [b]
 GROUP BY [b].[Id]
 """);
@@ -2088,6 +2551,99 @@ FROM [Blogs] AS [b]
     #endregion Different query roots
 
     #region Captured variable handling
+
+    public override async Task Captured_nullable_value_in_guarded_query(bool async)
+    {
+        await base.Captured_nullable_value_in_guarded_query(async);
+
+        AssertSql(
+            """
+@queryId_Value='8'
+
+SELECT [b].[Id], [b].[Name]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = @queryId_Value
+""",
+            //
+            """
+@queryId_Value='9'
+
+SELECT [b].[Id], [b].[Name]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = @queryId_Value
+""",
+            //
+            """
+SELECT [b].[Id], [b].[Name]
+FROM [Blogs] AS [b]
+""");
+    }
+
+    public override async Task Captured_object_properties(bool async)
+    {
+        await base.Captured_object_properties(async);
+
+        AssertSql(
+            """
+@item_Id='8'
+@item_Name='Blog1' (Size = 4000)
+
+SELECT TOP(1) [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = @item_Id AND [b].[Name] = @item_Name
+""");
+    }
+
+    public override async Task Captured_entity_property()
+    {
+        await base.Captured_entity_property();
+
+        AssertSql(
+            """
+SELECT TOP(2) [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = 8
+""",
+            //
+            """
+@item_Id='8'
+
+SELECT TOP(1) [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = @item_Id
+""");
+    }
+
+    public override async Task Captured_null_object_property_throws_at_runtime()
+    {
+        await base.Captured_null_object_property_throws_at_runtime();
+
+        AssertSql();
+    }
+
+    public override async Task Captured_foreach_object_properties(bool async)
+    {
+        await base.Captured_foreach_object_properties(async);
+
+        AssertSql(
+            """
+@item_Id='8'
+@item_Name='Blog1' (Size = 4000)
+
+SELECT TOP(2) [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = @item_Id AND [b].[Name] = @item_Name
+""",
+            //
+            """
+@item_Id='9'
+@item_Name='Blog2' (Size = 4000)
+
+SELECT TOP(2) [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = @item_Id AND [b].[Name] = @item_Name
+""");
+    }
 
     public override async Task Captured_method_parameter_in_lambda()
     {
@@ -2290,6 +2846,42 @@ ORDER BY [e].[Id]
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
+
+    public override async Task TimeOnly_IsBetween()
+    {
+        await base.TimeOnly_IsBetween();
+
+        AssertSql(
+            """
+@start='22:00' (DbType = Time)
+@end='02:00' (DbType = Time)
+
+SELECT [t].[Id]
+FROM [TimeSlots] AS [t]
+WHERE (@start <= @end AND [t].[Time] >= @start AND [t].[Time] < @end) OR (@start > @end AND ([t].[Time] >= @start OR [t].[Time] < @end))
+ORDER BY [t].[Id]
+""",
+            //
+            """
+@start='14:00' (DbType = Time)
+@end='16:00' (DbType = Time)
+
+SELECT [t].[Id]
+FROM [TimeSlots] AS [t]
+WHERE (@start <= @end AND [t].[Time] >= @start AND [t].[Time] < @end) OR (@start > @end AND ([t].[Time] >= @start OR [t].[Time] < @end))
+ORDER BY [t].[Id]
+""",
+            //
+            """
+@start='14:00' (DbType = Time)
+@end='14:00' (DbType = Time)
+
+SELECT [t].[Id]
+FROM [TimeSlots] AS [t]
+WHERE (@start <= @end AND [t].[Time] >= @start AND [t].[Time] < @end) OR (@start > @end AND ([t].[Time] >= @start OR [t].[Time] < @end))
+ORDER BY [t].[Id]
+""");
+    }
 
     public class PrecompiledQuerySqlServerFixture : PrecompiledQueryRelationalFixture
     {

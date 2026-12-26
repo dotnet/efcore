@@ -68,6 +68,7 @@ public partial class LazyProxiesEntity4EntityType
         id.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyProxiesEntity4UnsafeAccessors.Id", "TestNamespace") });
 
         var content = runtimeEntityType.AddProperty(
             "Content",
@@ -103,6 +104,7 @@ public partial class LazyProxiesEntity4EntityType
             storeGenerationIndex: -1);
         content.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        content.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyProxiesEntity4UnsafeAccessors.Content", "TestNamespace") });
 
         var referenceNavigationId = runtimeEntityType.AddProperty(
             "ReferenceNavigationId",
@@ -157,6 +159,7 @@ public partial class LazyProxiesEntity4EntityType
             storeGenerationIndex: -1);
         title.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        title.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyProxiesEntity4UnsafeAccessors.Title", "TestNamespace") });
 
         var lazyLoader = runtimeEntityType.AddServiceProperty(
             "LazyLoader",
@@ -218,6 +221,7 @@ public partial class LazyProxiesEntity4EntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        referenceNavigation.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyProxiesEntity4UnsafeAccessors._referenceNavigation", "TestNamespace") });
         var collectionNavigation = principalEntityType.AddNavigation("CollectionNavigation",
             runtimeForeignKey,
             onDependent: false,
@@ -258,6 +262,7 @@ public partial class LazyProxiesEntity4EntityType
             (CompiledModelInMemoryTest.LazyProxiesEntity3 entity, ICollection<CompiledModelInMemoryTest.LazyProxiesEntity4> collection) => LazyProxiesEntity3UnsafeAccessors.CollectionNavigation(entity) = ((ICollection<CompiledModelInMemoryTest.LazyProxiesEntity4>)collection),
             ICollection<CompiledModelInMemoryTest.LazyProxiesEntity4> (CompiledModelInMemoryTest.LazyProxiesEntity3 entity, Action<CompiledModelInMemoryTest.LazyProxiesEntity3, ICollection<CompiledModelInMemoryTest.LazyProxiesEntity4>> setter) => ClrCollectionAccessorFactory.CreateAndSetHashSet<CompiledModelInMemoryTest.LazyProxiesEntity3, ICollection<CompiledModelInMemoryTest.LazyProxiesEntity4>, CompiledModelInMemoryTest.LazyProxiesEntity4>(entity, setter),
             ICollection<CompiledModelInMemoryTest.LazyProxiesEntity4> () => ((ICollection<CompiledModelInMemoryTest.LazyProxiesEntity4>)(((ICollection<CompiledModelInMemoryTest.LazyProxiesEntity4>)(new HashSet<CompiledModelInMemoryTest.LazyProxiesEntity4>(ReferenceEqualityComparer.Instance))))));
+        collectionNavigation.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyProxiesEntity3UnsafeAccessors.CollectionNavigation", "TestNamespace") });
         return runtimeForeignKey;
     }
 

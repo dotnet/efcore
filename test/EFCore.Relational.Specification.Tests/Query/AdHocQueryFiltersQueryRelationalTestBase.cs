@@ -234,6 +234,105 @@ public abstract class AdHocQueryFiltersQueryRelationalTestBase(NonSharedFixture 
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_operator_chains_over_required_navigation_with_query_filter(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context38965>(
+            onConfiguring: b => b.ConfigureWarnings(
+                w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Dependents
+            .GroupBy(d => d.GroupId)
+            .Select(g => new
+            {
+                g.Key,
+                Count = g.Count(),
+                Distinct = g.Select(d => d.PrincipalId).Distinct().Count(),
+                Large = g.Where(d => d.Principal.Value > 5).Count(),
+                Sum = g.Select(d => (int?)d.Principal.Value).Sum(),
+                Projected = g.Select(d => d.Principal.Value).Count()
+            });
+
+        var results = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        // An operator chain through a filtered-out principal sees no row, as in the correlated translation, while
+        // one over the dependent's own columns still sees the dependent, and so does a count, which ignores the
+        // projection.
+        Assert.Collection(
+            results.OrderBy(e => e.Key),
+            result =>
+            {
+                Assert.Equal(1, result.Key);
+                Assert.Equal(1, result.Count);
+                Assert.Equal(1, result.Distinct);
+                Assert.Equal(1, result.Large);
+                Assert.Equal(10, result.Sum);
+                Assert.Equal(1, result.Projected);
+            },
+            result =>
+            {
+                Assert.Equal(2, result.Key);
+                Assert.Equal(1, result.Count);
+                Assert.Equal(1, result.Distinct);
+                Assert.Equal(0, result.Large);
+                Assert.Equal(0, result.Sum);
+                Assert.Equal(1, result.Projected);
+            });
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_count_and_any_over_projection_through_required_navigation_with_query_filter(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context38965>(
+            onConfiguring: b => b.ConfigureWarnings(
+                w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Dependents
+            .GroupBy(d => d.GroupId)
+            .Select(g => new
+            {
+                g.Key,
+                Sum = g.Sum(d => d.Principal.Value),
+                Count = g.Select(d => d.Principal.Value).Count(),
+                LongCount = g.Select(d => d.Principal.Value).LongCount(),
+                Any = g.Select(d => d.Principal.Value).Any(),
+                WhereCount = g.Where(d => d.Id > 0).Select(d => d.Principal.Value).Count()
+            });
+
+        var results = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        // Count, LongCount and Any ignore the projection, as when the aggregates aren't lifted, so they still see
+        // the dependent whose principal is filtered out.
+        Assert.Collection(
+            results.OrderBy(e => e.Key),
+            result =>
+            {
+                Assert.Equal(1, result.Key);
+                Assert.Equal(10, result.Sum);
+                Assert.Equal(1, result.Count);
+                Assert.Equal(1, result.LongCount);
+                Assert.True(result.Any);
+                Assert.Equal(1, result.WhereCount);
+            },
+            result =>
+            {
+                Assert.Equal(2, result.Key);
+                Assert.Equal(0, result.Sum);
+                Assert.Equal(1, result.Count);
+                Assert.Equal(1, result.LongCount);
+                Assert.True(result.Any);
+                Assert.Equal(1, result.WhereCount);
+            });
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task GroupBy_aggregate_over_required_navigation_keeps_the_principals_own_filter_exact(bool async)
     {
         var contextFactory = await InitializeNonSharedTest<Context38965_FilterThroughNavigation>(
@@ -870,6 +969,50 @@ public abstract class AdHocQueryFiltersQueryRelationalTestBase(NonSharedFixture 
         var results = async ? await query.ToListAsync() : query.ToList();
 
         Assert.Equal([(1, true), (2, false)], results.Select(r => (r.GroupId, r.HasPrincipal)));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_lifted_aggregate_with_subquery_over_required_navigation_with_query_filter(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context38965>(
+            onConfiguring: b => b.ConfigureWarnings(
+                w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        // The lifted aggregate keeps group 2 and reads null for its filtered-out principal (#38965). The subquery in the
+        // rest of the projection is expanded as it is when nothing is lifted: the required navigation to the filtered
+        // principal is an inner join, so group 2's dependent is not counted.
+        var query = context.Dependents
+            .GroupBy(d => d.GroupId)
+            .Select(g => new
+            {
+                g.Key,
+                MaxValue = g.Max(d => (int?)d.Principal.Value),
+                WithPrincipal = context.Dependents.Count(e => e.GroupId == g.Key && e.Principal.Value > 0)
+            });
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(
+            [(1, (int?)10, 1), (2, null, 0)],
+            results.OrderBy(r => r.Key).Select(r => (r.Key, r.MaxValue, r.WithPrincipal)));
+
+        var queryWithoutFilters = context.Dependents
+            .IgnoreQueryFilters()
+            .GroupBy(d => d.GroupId)
+            .Select(g => new
+            {
+                g.Key,
+                MaxValue = g.Max(d => (int?)d.Principal.Value),
+                WithPrincipal = context.Dependents.IgnoreQueryFilters().Count(e => e.GroupId == g.Key && e.Principal.Value > 0)
+            });
+
+        var resultsWithoutFilters = async ? await queryWithoutFilters.ToListAsync() : queryWithoutFilters.ToList();
+
+        Assert.Equal(
+            [(1, (int?)10, 1), (2, (int?)20, 1)],
+            resultsWithoutFilters.OrderBy(r => r.Key).Select(r => (r.Key, r.MaxValue, r.WithPrincipal)));
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]

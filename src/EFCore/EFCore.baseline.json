@@ -492,7 +492,7 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.DeleteBehavior GetTargetDeleteBehavior(Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey foreignKey);"
         },
         {
-          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
+          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder foreignKeyBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
         },
         {
           "Member": "virtual void ProcessForeignKeyRequirednessChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<bool?> context);"
@@ -1332,6 +1332,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionTypePropertyBuilder HasField(string fieldName);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionTypePropertyBuilder HasJsonValueReaderWriter<TReaderWriter>() where TReaderWriter : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionTypePropertyBuilder HasJsonValueReaderWriter(System.Type? readerWriterType);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionTypePropertyBuilder HasSentinel(object? sentinel);"
         },
         {
@@ -1427,6 +1433,12 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionTypePropertyBuilder<TProperty> HasField(string fieldName);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionTypePropertyBuilder<TProperty> HasJsonValueReaderWriter<TReaderWriter>() where TReaderWriter : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionTypePropertyBuilder<TProperty> HasJsonValueReaderWriter(System.Type? readerWriterType);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionTypePropertyBuilder<TProperty> HasSentinel(object? sentinel);"
@@ -2160,6 +2172,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexTypePropertyBuilder HasField(string fieldName);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexTypePropertyBuilder HasJsonValueReaderWriter<TReaderWriter>() where TReaderWriter : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexTypePropertyBuilder HasJsonValueReaderWriter(System.Type? readerWriterType);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexTypePropertyBuilder HasMaxLength(int maxLength);"
         },
         {
@@ -2285,6 +2303,12 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexTypePropertyBuilder<TProperty> HasField(string fieldName);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexTypePropertyBuilder<TProperty> HasJsonValueReaderWriter<TReaderWriter>() where TReaderWriter : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexTypePropertyBuilder<TProperty> HasJsonValueReaderWriter(System.Type? readerWriterType);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexTypePropertyBuilder<TProperty> HasMaxLength(int maxLength);"
@@ -2557,7 +2581,7 @@
           "Member": "virtual void Replace<TImplementation>(TImplementation newConvention) where TImplementation : Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention;"
         },
         {
-          "Member": "static bool Replace<TConvention, TImplementation>(System.Collections.Generic.List<TConvention> conventionsList, TImplementation newConvention) where TImplementation : TConvention;"
+          "Member": "static bool Replace<TConvention, TImplementation>(System.Collections.Generic.List<TConvention> conventionsList, TImplementation newConvention) where TConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention where TImplementation : TConvention;"
         }
       ],
       "Properties": [
@@ -2688,6 +2712,9 @@
           "Member": "virtual System.Collections.Generic.List<Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationAnnotationChangedConvention> NavigationAnnotationChangedConventions { get; }"
         },
         {
+          "Member": "virtual System.Collections.Generic.List<Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationFieldChangedConvention> NavigationFieldChangedConventions { get; }"
+        },
+        {
           "Member": "virtual System.Collections.Generic.List<Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationRemovedConvention> NavigationRemovedConventions { get; }"
         },
         {
@@ -2787,6 +2814,9 @@
         },
         {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId AccidentalEntityType"
+        },
+        {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId AccidentalScalarCollection"
         },
         {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId AmbiguousEndRequiredWarning"
@@ -2919,6 +2949,9 @@
           "Member": "static readonly Microsoft.Extensions.Logging.EventId OptimisticConcurrencyException"
         },
         {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId OwnedEntitiesWithoutOwnerWarning"
+        },
+        {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning"
         },
         {
@@ -3036,6 +3069,9 @@
         },
         {
           "Member": "static void AccidentalEntityType(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> diagnostics, Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType);"
+        },
+        {
+          "Member": "static void AccidentalScalarCollection(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> diagnostics, Microsoft.EntityFrameworkCore.Metadata.IProperty property);"
         },
         {
           "Member": "static void AmbiguousEndRequiredWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model> diagnostics, Microsoft.EntityFrameworkCore.Metadata.IForeignKey foreignKey);"
@@ -3183,6 +3219,9 @@
         },
         {
           "Member": "static System.Threading.Tasks.ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult> OptimisticConcurrencyExceptionAsync(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Update> diagnostics, Microsoft.EntityFrameworkCore.DbContext context, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Update.IUpdateEntry> entries, Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException exception, System.Func<Microsoft.EntityFrameworkCore.DbContext, Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Update.IUpdateEntry>, Microsoft.EntityFrameworkCore.Diagnostics.EventDefinition<System.Exception>, Microsoft.EntityFrameworkCore.Diagnostics.ConcurrencyExceptionEventData>? createEventData, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken));"
+        },
+        {
+          "Member": "static void OwnedEntitiesWithoutOwnerWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics);"
         },
         {
           "Member": "static void PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> diagnostics, Microsoft.EntityFrameworkCore.Metadata.IForeignKey foreignKey);"
@@ -3343,6 +3382,9 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension WithDetailedErrorsEnabled(bool detailedErrorsEnabled);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension WithExceptionLoggingEnabled(bool exceptionLoggingEnabled);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension WithInterceptors(System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor> interceptors);"
         },
         {
@@ -3418,6 +3460,9 @@
         },
         {
           "Member": "virtual System.IServiceProvider? InternalServiceProvider { get; }"
+        },
+        {
+          "Member": "virtual bool IsExceptionLoggingEnabled { get; }"
         },
         {
           "Member": "virtual bool IsSensitiveDataLoggingEnabled { get; }"
@@ -3815,6 +3860,9 @@
           "Member": "static string ConvertersCannotBeComposed(object? typeOneIn, object? typeOneOut, object? typeTwoIn, object? typeTwoOut);"
         },
         {
+          "Member": "static string ConvertersCannotBeComposedForJsonCollection(object? typeOneIn, object? typeOneOut, object? typeTwoIn, object? typeTwoOut, object? supportedType);"
+        },
+        {
           "Member": "static string DbContextMissingConstructor(object? contextType);"
         },
         {
@@ -3963,6 +4011,9 @@
         },
         {
           "Member": "static string ErrorMaterializingPropertyInvalidCast(object? entityType, object? property, object? expectedType, object? actualType);"
+        },
+        {
+          "Member": "static string ExecuteMergeDuplicateClause(object? method);"
         },
         {
           "Member": "static string ExecuteQueriesNotSupported(object? methodName, object? asyncMethodName);"
@@ -4161,6 +4212,9 @@
           "Member": "static string InvalidSetTypeOwned(object? typeName, object? ownerType);"
         },
         {
+          "Member": "static string InvalidSetTypeWithName(object? typeName, object? entityTypeName);"
+        },
+        {
           "Member": "static string InvalidStructuredJsonPathIndexCount(object? indicesCount, object? arraySegmentCount);"
         },
         {
@@ -4188,7 +4242,22 @@
           "Member": "static string IQueryableNotAsync(object? genericParameter);"
         },
         {
+          "Member": "static string JsonCollectionExpectedArray(object? elementType, object? tokenType);"
+        },
+        {
+          "Member": "static string JsonCollectionInvalidElement(object? elementType, object? tokenType);"
+        },
+        {
           "Member": "static string JsonReaderInvalidTokenType(object? tokenType);"
+        },
+        {
+          "Member": "static string JsonValueReaderWriterOnNonJsonProperty(object? structuralType, object? property, object? readerWriter);"
+        },
+        {
+          "Member": "static string JsonValueReaderWriterOnPrimitiveCollection(object? structuralType, object? property);"
+        },
+        {
+          "Member": "static string JsonValueReaderWriterPropertyMismatch(object? structuralType, object? property, object? readerWriter, object? valueType, object? storeType);"
         },
         {
           "Member": "static string KeyAttributeOnDerivedEntity(object? derivedType, object? property, object? rootType);"
@@ -4350,13 +4419,13 @@
           "Member": "static string NonNotifyingCollection(object? navigation, object? entityType, object? collectionType, object? changeTrackingStrategy);"
         },
         {
+          "Member": "static string NonOwnedCollectionNavigationIsRequired(object? navigation, object? entityType);"
+        },
+        {
           "Member": "static string NonQueryTranslationFailed(object? expression);"
         },
         {
           "Member": "static string NonUniqueRequiredDependentForeignKey(object? foreignKeyProperties, object? declaringEntityType);"
-        },
-        {
-          "Member": "static string NonUniqueRequiredDependentNavigation(object? principalEntityType, object? principalNavigation);"
         },
         {
           "Member": "static string NoParameterlessConstructor(object? entityType);"
@@ -4390,6 +4459,9 @@
         },
         {
           "Member": "static string NoValueGenerator(object? property, object? entityType, object? propertyType);"
+        },
+        {
+          "Member": "static string NullableCollectionNavigationNoSetter(object? navigation, object? entityType);"
         },
         {
           "Member": "static string NullableKey(object? entityType, object? property);"
@@ -4775,10 +4847,19 @@
           "Member": "static string EmptyJsonString { get; }"
         },
         {
+          "Member": "static string EntityReactivatedDuringCascade { get; }"
+        },
+        {
           "Member": "static string EnumerableResetNotSupported { get; }"
         },
         {
           "Member": "static string ErrorInvalidQueryable { get; }"
+        },
+        {
+          "Member": "static string ExecuteMergeEmptyMatch { get; }"
+        },
+        {
+          "Member": "static string ExecuteMergeQuerySource { get; }"
         },
         {
           "Member": "static string ExpressionParameterizationException { get; }"
@@ -4794,6 +4875,9 @@
         },
         {
           "Member": "static string InvalidPoolSize { get; }"
+        },
+        {
+          "Member": "static string InvalidValueConverterExpression { get; }"
         },
         {
           "Member": "static string IQueryableProviderNotAsync { get; }"
@@ -5633,6 +5717,9 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder EnableDetailedErrors(bool detailedErrorsEnabled = true);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder EnableExceptionLogging(bool exceptionLoggingEnabled = true);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder EnableSensitiveDataLogging(bool sensitiveDataLoggingEnabled = true);"
         },
         {
@@ -5725,6 +5812,9 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext> EnableDetailedErrors(bool detailedErrorsEnabled = true);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext> EnableExceptionLogging(bool exceptionLoggingEnabled = true);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext> EnableSensitiveDataLogging(bool sensitiveDataLoggingEnabled = true);"
@@ -6763,6 +6853,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ElementTypeBuilder HasConversion(System.Type conversionType, System.Type? comparerType);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ElementTypeBuilder HasJsonValueReaderWriter<TReaderWriter>() where TReaderWriter : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ElementTypeBuilder HasJsonValueReaderWriter(System.Type? readerWriterType);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ElementTypeBuilder HasMaxLength(int maxLength);"
         },
         {
@@ -7204,6 +7300,22 @@
         },
         {
           "Member": "static System.Threading.Tasks.Task<int> ExecuteDeleteAsync<TSource>(this System.Linq.IQueryable<TSource> source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken));"
+        },
+        {
+          "Member": "static int ExecuteMerge<TTarget, TSource>(this System.Linq.IQueryable<TTarget> target, System.Collections.Generic.IEnumerable<TSource> source, System.Action<Microsoft.EntityFrameworkCore.Query.MergeBuilder<TTarget, TSource>> buildMerge);",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "static System.Threading.Tasks.Task<int> ExecuteMergeAsync<TTarget, TSource>(this System.Linq.IQueryable<TTarget> target, System.Collections.Generic.IEnumerable<TSource> source, System.Action<Microsoft.EntityFrameworkCore.Query.MergeBuilder<TTarget, TSource>> buildMerge, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken));",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "static System.Collections.Generic.IEnumerable<TResult> ExecuteMergeReturning<TTarget, TSource, TResult>(this System.Linq.IQueryable<TTarget> target, System.Collections.Generic.IEnumerable<TSource> source, System.Action<Microsoft.EntityFrameworkCore.Query.MergeBuilder<TTarget, TSource>> buildMerge, System.Linq.Expressions.Expression<System.Func<TTarget, TResult>> returning);",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "static System.Collections.Generic.IAsyncEnumerable<TResult> ExecuteMergeReturningAsync<TTarget, TSource, TResult>(this System.Linq.IQueryable<TTarget> target, System.Collections.Generic.IEnumerable<TSource> source, System.Action<Microsoft.EntityFrameworkCore.Query.MergeBuilder<TTarget, TSource>> buildMerge, System.Linq.Expressions.Expression<System.Func<TTarget, TResult>> returning, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken));",
+          "Stage": "Experimental"
         },
         {
           "Member": "static int ExecuteUpdate<TSource>(this System.Linq.IQueryable<TSource> source, System.Action<Microsoft.EntityFrameworkCore.Query.UpdateSettersBuilder<TSource>> setPropertyCalls);"
@@ -8321,6 +8433,9 @@
         },
         {
           "Member": "virtual void Log<TLoggerCategory>(Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<TLoggerCategory> logger, TParam1 arg1, TParam2 arg2) where TLoggerCategory : Microsoft.EntityFrameworkCore.Diagnostics.LoggerCategory<TLoggerCategory>, new();"
+        },
+        {
+          "Member": "virtual void Log<TLoggerCategory>(Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<TLoggerCategory> logger, TParam1 arg1, TParam2 arg2, System.Exception? exception) where TLoggerCategory : Microsoft.EntityFrameworkCore.Diagnostics.LoggerCategory<TLoggerCategory>, new();"
         }
       ]
     },
@@ -8377,6 +8492,9 @@
         },
         {
           "Member": "virtual void Log<TLoggerCategory>(Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<TLoggerCategory> logger, TParam1 arg1, TParam2 arg2, TParam3 arg3, TParam4 arg4, TParam5 arg5, TParam6 arg6) where TLoggerCategory : Microsoft.EntityFrameworkCore.Diagnostics.LoggerCategory<TLoggerCategory>, new();"
+        },
+        {
+          "Member": "virtual void Log<TLoggerCategory>(Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<TLoggerCategory> logger, TParam1 arg1, TParam2 arg2, TParam3 arg3, TParam4 arg4, TParam5 arg5, TParam6 arg6, System.Exception? exception) where TLoggerCategory : Microsoft.EntityFrameworkCore.Diagnostics.LoggerCategory<TLoggerCategory>, new();"
         }
       ]
     },
@@ -8764,7 +8882,7 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.ForeignKeyAttributeConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.IEntityTypeAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.ISkipNavigationForeignKeyChangedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IPropertyAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IComplexPropertyAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IModelFinalizingConvention",
+      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.ForeignKeyAttributeConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.IEntityTypeAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationFieldChangedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.ISkipNavigationForeignKeyChangedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IPropertyAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IComplexPropertyAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IModelFinalizingConvention",
       "Methods": [
         {
           "Member": "ForeignKeyAttributeConvention(Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.ProviderConventionSetBuilderDependencies dependencies);"
@@ -8776,13 +8894,16 @@
           "Member": "virtual void ProcessEntityTypeAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionEntityTypeBuilder entityTypeBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionEntityTypeBuilder> context);"
         },
         {
-          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
+          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder foreignKeyBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
         },
         {
           "Member": "virtual void ProcessModelFinalizing(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionModelBuilder modelBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionModelBuilder> context);"
         },
         {
           "Member": "virtual void ProcessNavigationAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionNavigationBuilder navigationBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionNavigationBuilder> context);"
+        },
+        {
+          "Member": "virtual void ProcessNavigationFieldChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionNavigationBuilder navigationBuilder, System.Reflection.FieldInfo? newFieldInfo, System.Reflection.FieldInfo? oldFieldInfo, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<System.Reflection.FieldInfo> context);"
         },
         {
           "Member": "virtual void ProcessPropertyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionPropertyBuilder propertyBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionPropertyBuilder> context);"
@@ -8858,10 +8979,16 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.IConventionIndex? CreateIndex(System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Metadata.IConventionProperty> properties, bool unique, Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionEntityTypeBuilder entityTypeBuilder);"
         },
         {
+          "Member": "virtual bool IsPartial(Microsoft.EntityFrameworkCore.Metadata.IConventionIndex index, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Metadata.IConventionPropertyBase> properties);"
+        },
+        {
+          "Member": "virtual void OnIndexPartialityChanged(Microsoft.EntityFrameworkCore.Metadata.IConventionIndex index, bool? partial);"
+        },
+        {
           "Member": "virtual void ProcessEntityTypeBaseTypeChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionEntityTypeBuilder entityTypeBuilder, Microsoft.EntityFrameworkCore.Metadata.IConventionEntityType? newBaseType, Microsoft.EntityFrameworkCore.Metadata.IConventionEntityType? oldBaseType, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.IConventionEntityType> context);"
         },
         {
-          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
+          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder foreignKeyBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
         },
         {
           "Member": "virtual void ProcessForeignKeyPropertiesChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Metadata.IConventionProperty> oldDependentProperties, Microsoft.EntityFrameworkCore.Metadata.IConventionKey oldPrincipalKey, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Metadata.IConventionProperty>> context);"
@@ -8913,7 +9040,7 @@
           "Member": "virtual void ProcessEntityTypePrimaryKeyChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionEntityTypeBuilder entityTypeBuilder, Microsoft.EntityFrameworkCore.Metadata.IConventionKey? newPrimaryKey, Microsoft.EntityFrameworkCore.Metadata.IConventionKey? previousPrimaryKey, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.IConventionKey> context);"
         },
         {
-          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
+          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder foreignKeyBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
         },
         {
           "Member": "virtual void ProcessForeignKeyPrincipalEndChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
@@ -9729,6 +9856,9 @@
           "Member": "bool CanSetIsUnicode(bool? unicode, bool fromDataAnnotation = false);"
         },
         {
+          "Member": "bool CanSetJsonValueReaderWriter(System.Type? readerWriterType, bool fromDataAnnotation = false);"
+        },
+        {
           "Member": "bool CanSetMaxLength(int? maxLength, bool fromDataAnnotation = false);"
         },
         {
@@ -9757,6 +9887,9 @@
         },
         {
           "Member": "Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionElementTypeBuilder? HasConverter(System.Type? converterType, bool fromDataAnnotation = false);"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionElementTypeBuilder? HasJsonValueReaderWriter(System.Type? readerWriterType, bool fromDataAnnotation = false);"
         },
         {
           "Member": "Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionElementTypeBuilder? HasMaxLength(int? maxLength, bool fromDataAnnotation = false);"
@@ -11209,6 +11342,9 @@
           "Member": "bool CanSetIsUnicode(bool? unicode, bool fromDataAnnotation = false);"
         },
         {
+          "Member": "bool CanSetJsonValueReaderWriter(System.Type? readerWriterType, bool fromDataAnnotation = false);"
+        },
+        {
           "Member": "bool CanSetMaxLength(int? maxLength, bool fromDataAnnotation = false);"
         },
         {
@@ -11252,6 +11388,9 @@
         },
         {
           "Member": "Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionPropertyBuilder? HasConverter(System.Type? converterType, bool fromDataAnnotation = false);"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionPropertyBuilder? HasJsonValueReaderWriter(System.Type? readerWriterType, bool fromDataAnnotation = false);"
         },
         {
           "Member": "Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionPropertyBuilder? HasMaxLength(int? maxLength, bool fromDataAnnotation = false);"
@@ -13055,6 +13194,9 @@
           "Member": "bool DetailedErrorsEnabled { get; }"
         },
         {
+          "Member": "bool IsExceptionLoggingEnabled { get; }"
+        },
+        {
           "Member": "bool IsSensitiveDataLoggingEnabled { get; }"
         },
         {
@@ -14274,6 +14416,14 @@
         },
         {
           "Member": "bool SupportsSingleResultLifting { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "interface Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationFieldChangedConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention",
+      "Methods": [
+        {
+          "Member": "void ProcessNavigationFieldChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionNavigationBuilder navigationBuilder, System.Reflection.FieldInfo? newFieldInfo, System.Reflection.FieldInfo? oldFieldInfo, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<System.Reflection.FieldInfo> context);"
         }
       ]
     },
@@ -16087,6 +16237,9 @@
       "Type": "interface Microsoft.EntityFrameworkCore.Metadata.ITypeMappingConfiguration : Microsoft.EntityFrameworkCore.Infrastructure.IAnnotatable, Microsoft.EntityFrameworkCore.Infrastructure.IReadOnlyAnnotatable",
       "Methods": [
         {
+          "Member": "System.Type? GetJsonValueReaderWriterType();"
+        },
+        {
           "Member": "int? GetMaxLength();"
         },
         {
@@ -16128,6 +16281,9 @@
         },
         {
           "Member": "Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping = null);"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping typeMapping, Microsoft.EntityFrameworkCore.Metadata.IModel model);"
         }
       ]
     },
@@ -16243,6 +16399,9 @@
           "Member": "bool IsModified(Microsoft.EntityFrameworkCore.Metadata.IComplexProperty property);"
         },
         {
+          "Member": "bool IsModified(Microsoft.EntityFrameworkCore.Metadata.INavigation navigation);"
+        },
+        {
           "Member": "bool IsStoreGenerated(Microsoft.EntityFrameworkCore.Metadata.IProperty property);"
         },
         {
@@ -16343,7 +16502,7 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.Collections.Generic.IEnumerable<TElement?>>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter where TElement : struct",
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.Collections.Generic.IEnumerable<TElement?>>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter, Microsoft.EntityFrameworkCore.Storage.Internal.IJsonCollectionReaderWriter where TElement : struct",
       "Methods": [
         {
           "Member": "JsonCollectionOfNullableStructsReaderWriter(Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<TElement> elementReaderWriter);"
@@ -16351,7 +16510,7 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<object>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter where TElement : class?",
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<object>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter, Microsoft.EntityFrameworkCore.Storage.Internal.IJsonCollectionReaderWriter where TElement : class?",
       "Methods": [
         {
           "Member": "JsonCollectionOfReferencesReaderWriter(Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter elementReaderWriter);"
@@ -16359,7 +16518,7 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfStructsReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.Collections.Generic.IEnumerable<TElement>>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter where TElement : struct",
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfStructsReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.Collections.Generic.IEnumerable<TElement>>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter, Microsoft.EntityFrameworkCore.Storage.Internal.IJsonCollectionReaderWriter where TElement : struct",
       "Methods": [
         {
           "Member": "JsonCollectionOfStructsReaderWriter(Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<TElement> elementReaderWriter);"
@@ -16392,6 +16551,11 @@
     },
     {
       "Type": "sealed class Microsoft.EntityFrameworkCore.Storage.Json.JsonDateTimeReaderWriter : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.DateTime>",
+      "Methods": [
+        {
+          "Member": "JsonDateTimeReaderWriter(string format);"
+        }
+      ],
       "Properties": [
         {
           "Member": "static Microsoft.EntityFrameworkCore.Storage.Json.JsonDateTimeReaderWriter Instance { get; }"
@@ -16566,19 +16730,39 @@
           "Member": "static Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter? CreateFromType(System.Type? readerWriterType);"
         },
         {
-          "Member": "abstract object FromJson(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager, object? existingObject = null);"
+          "Member": "abstract object FromJson(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager, object? existingObject);",
+          "Stage": "Obsolete"
         },
         {
-          "Member": "object FromJsonString(string json, object? existingObject = null);"
+          "Member": "abstract object FromJson(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager, Microsoft.EntityFrameworkCore.DbContext? context = null, object? existingObject = null);"
         },
         {
-          "Member": "abstract void ToJson(System.Text.Json.Utf8JsonWriter writer, object? value);"
+          "Member": "object FromJsonString(string json, object? existingObject);",
+          "Stage": "Obsolete"
         },
         {
-          "Member": "virtual string ToJsonObjectString(string propertyName, object? value);"
+          "Member": "object FromJsonString(string json, Microsoft.EntityFrameworkCore.DbContext? context = null, object? existingObject = null);"
         },
         {
-          "Member": "string ToJsonString(object? value);"
+          "Member": "abstract void ToJson(System.Text.Json.Utf8JsonWriter writer, object? value);",
+          "Stage": "Obsolete"
+        },
+        {
+          "Member": "abstract void ToJson(System.Text.Json.Utf8JsonWriter writer, object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+        },
+        {
+          "Member": "virtual string ToJsonObjectString(string propertyName, object? value);",
+          "Stage": "Obsolete"
+        },
+        {
+          "Member": "virtual string ToJsonObjectString(string propertyName, object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+        },
+        {
+          "Member": "string ToJsonString(object? value);",
+          "Stage": "Obsolete"
+        },
+        {
+          "Member": "string ToJsonString(object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         }
       ],
       "Properties": [
@@ -16601,10 +16785,18 @@
           "Member": "JsonValueReaderWriter();"
         },
         {
-          "Member": "abstract TValue FromJsonTyped(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager, object? existingObject = null);"
+          "Member": "virtual TValue FromJsonTyped(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager, object? existingObject);",
+          "Stage": "Obsolete"
         },
         {
-          "Member": "abstract void ToJsonTyped(System.Text.Json.Utf8JsonWriter writer, TValue value);"
+          "Member": "abstract TValue FromJsonTyped(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager, Microsoft.EntityFrameworkCore.DbContext? context = null, object? existingObject = null);"
+        },
+        {
+          "Member": "virtual void ToJsonTyped(System.Text.Json.Utf8JsonWriter writer, TValue value);",
+          "Stage": "Obsolete"
+        },
+        {
+          "Member": "abstract void ToJsonTyped(System.Text.Json.Utf8JsonWriter writer, TValue value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         }
       ]
     },
@@ -16747,7 +16939,7 @@
           "Member": "virtual void ProcessEntityTypeMemberIgnored(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionEntityTypeBuilder entityTypeBuilder, string name, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<string> context);"
         },
         {
-          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
+          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder foreignKeyBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
         },
         {
           "Member": "virtual void ProcessForeignKeyOwnershipChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<bool?> context);"
@@ -17006,7 +17198,7 @@
       ]
     },
     {
-      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfNullableValueTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<System.Collections.Generic.IEnumerable<TElement?>>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer> where TElement : struct",
+      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfNullableValueTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<System.Collections.Generic.IEnumerable<TElement?>>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer>, Microsoft.EntityFrameworkCore.ChangeTracking.Internal.IListComparer where TElement : struct",
       "Methods": [
         {
           "Member": "ListOfNullableValueTypesComparer(Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer elementComparer);"
@@ -17019,7 +17211,7 @@
       ]
     },
     {
-      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfReferenceTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<object>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer> where TElement : class",
+      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfReferenceTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<object>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer>, Microsoft.EntityFrameworkCore.ChangeTracking.Internal.IListComparer where TElement : class",
       "Methods": [
         {
           "Member": "ListOfReferenceTypesComparer(Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer elementComparer);"
@@ -17032,7 +17224,7 @@
       ]
     },
     {
-      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfValueTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<System.Collections.Generic.IEnumerable<TElement>>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer> where TElement : struct",
+      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfValueTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<System.Collections.Generic.IEnumerable<TElement>>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer>, Microsoft.EntityFrameworkCore.ChangeTracking.Internal.IListComparer where TElement : struct",
       "Methods": [
         {
           "Member": "ListOfValueTypesComparer(Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer elementComparer);"
@@ -17441,6 +17633,62 @@
         },
         {
           "Member": "string? Name { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "class Microsoft.EntityFrameworkCore.Query.MergeBuilder<TTarget, TSource>",
+      "Stage": "Experimental",
+      "Methods": [
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.MergeBuilder<TTarget, TSource> Match<TKey>(System.Linq.Expressions.Expression<System.Func<TTarget, TKey>> targetKey, System.Linq.Expressions.Expression<System.Func<TSource, TKey>> sourceKey);",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.MergeBuilder<TTarget, TSource> WhenMatched(System.Action<Microsoft.EntityFrameworkCore.Query.MergeUpdateSettersBuilder<TTarget, TSource>> setPropertyCalls);",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.MergeBuilder<TTarget, TSource> WhenNotMatched(System.Action<Microsoft.EntityFrameworkCore.Query.MergeInsertSettersBuilder<TTarget, TSource>> setPropertyCalls);",
+          "Stage": "Experimental"
+        }
+      ]
+    },
+    {
+      "Type": "sealed class Microsoft.EntityFrameworkCore.Query.MergeInsertSettersBuilder<TTarget, TSource> : Microsoft.EntityFrameworkCore.Query.MergeSettersBuilder",
+      "Stage": "Experimental",
+      "Methods": [
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Query.MergeInsertSettersBuilder<TTarget, TSource> SetProperty<TProperty>(System.Linq.Expressions.Expression<System.Func<TTarget, TProperty>> propertyExpression, System.Linq.Expressions.Expression<System.Func<TSource, TProperty>> valueExpression);",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Query.MergeInsertSettersBuilder<TTarget, TSource> SetProperty<TProperty>(System.Linq.Expressions.Expression<System.Func<TTarget, TProperty>> propertyExpression, TProperty valueExpression);",
+          "Stage": "Experimental"
+        }
+      ]
+    },
+    {
+      "Type": "abstract class Microsoft.EntityFrameworkCore.Query.MergeSettersBuilder",
+      "Stage": "Experimental",
+      "Methods": [
+        {
+          "Member": "MergeSettersBuilder();",
+          "Stage": "Experimental"
+        }
+      ]
+    },
+    {
+      "Type": "sealed class Microsoft.EntityFrameworkCore.Query.MergeUpdateSettersBuilder<TTarget, TSource> : Microsoft.EntityFrameworkCore.Query.MergeSettersBuilder",
+      "Stage": "Experimental",
+      "Methods": [
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Query.MergeUpdateSettersBuilder<TTarget, TSource> SetProperty<TProperty>(System.Linq.Expressions.Expression<System.Func<TTarget, TProperty>> propertyExpression, System.Linq.Expressions.Expression<System.Func<TTarget, TSource, TProperty>> valueExpression);",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Query.MergeUpdateSettersBuilder<TTarget, TSource> SetProperty<TProperty>(System.Linq.Expressions.Expression<System.Func<TTarget, TProperty>> propertyExpression, TProperty valueExpression);",
+          "Stage": "Experimental"
         }
       ]
     },
@@ -17919,6 +18167,9 @@
           "Member": "ModelValidator(Microsoft.EntityFrameworkCore.Infrastructure.ModelValidatorDependencies dependencies);"
         },
         {
+          "Member": "virtual bool IsJsonProperty(Microsoft.EntityFrameworkCore.Metadata.IProperty property);"
+        },
+        {
           "Member": "virtual bool IsOwned(System.Type targetType, Microsoft.EntityFrameworkCore.Metadata.IModel model);"
         },
         {
@@ -17986,6 +18237,9 @@
         },
         {
           "Member": "virtual void ValidateMutableKey(Microsoft.EntityFrameworkCore.Metadata.IKey key, Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> logger);"
+        },
+        {
+          "Member": "virtual void ValidateNavigation(Microsoft.EntityFrameworkCore.Metadata.INavigation navigation, Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> logger);"
         },
         {
           "Member": "virtual void ValidateNonNullPrimaryKey(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType, Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> logger);"
@@ -18103,6 +18357,12 @@
         },
         {
           "Member": "virtual void ProcessNavigationAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionNavigationBuilder navigationBuilder, TAttribute attribute, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionNavigationBuilder> context);"
+        },
+        {
+          "Member": "virtual void ProcessNavigationFieldChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionNavigationBuilder navigationBuilder, System.Reflection.FieldInfo? newFieldInfo, System.Reflection.FieldInfo? oldFieldInfo, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<System.Reflection.FieldInfo> context);"
+        },
+        {
+          "Member": "virtual void ProcessNavigationFieldChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionNavigationBuilder navigationBuilder, TAttribute attribute, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<System.Reflection.FieldInfo> context);"
         },
         {
           "Member": "virtual void ProcessSkipNavigationAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionSkipNavigationBuilder skipNavigationBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionSkipNavigationBuilder> context);"
@@ -18334,6 +18594,9 @@
         },
         {
           "Member": "virtual void ProcessForeignKeyPrincipalEndChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
+        },
+        {
+          "Member": "virtual void ProcessNavigation(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionNavigationBuilder navigationBuilder);"
         },
         {
           "Member": "virtual void ProcessNavigationAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionNavigationBuilder navigationBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionNavigationBuilder> context);"
@@ -18573,6 +18836,66 @@
       "Type": "class Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder : Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionEntityTypeBuilder>",
       "Methods": [
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder ComplexCollection(string propertyName);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement> ComplexCollection<TProperty, TElement>(string propertyName) where TProperty : System.Collections.Generic.IEnumerable<TElement> where TElement : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement> ComplexCollection<TProperty, TElement>(string propertyName, string complexTypeName) where TProperty : System.Collections.Generic.IEnumerable<TElement> where TElement : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder ComplexCollection(System.Type propertyType, string propertyName);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder ComplexCollection(System.Type propertyType, string propertyName, string complexTypeName);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder ComplexCollection(string propertyName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder> buildAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder ComplexCollection<TProperty, TElement>(string propertyName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement>> buildAction) where TProperty : System.Collections.Generic.IEnumerable<TElement> where TElement : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder ComplexCollection<TProperty, TElement>(string propertyName, string complexTypeName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement>> buildAction) where TProperty : System.Collections.Generic.IEnumerable<TElement> where TElement : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder ComplexCollection(System.Type propertyType, string propertyName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder> buildAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder ComplexCollection(System.Type propertyType, string propertyName, string complexTypeName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder> buildAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder ComplexProperty(string propertyName);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty> ComplexProperty<TProperty>(string propertyName) where TProperty : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty> ComplexProperty<TProperty>(string propertyName, string complexTypeName) where TProperty : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder ComplexProperty(System.Type propertyType, string propertyName);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder ComplexProperty(System.Type propertyType, string propertyName, string complexTypeName);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder ComplexProperty(string propertyName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder> buildAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder ComplexProperty<TProperty>(string propertyName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty>> buildAction) where TProperty : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder ComplexProperty<TProperty>(string propertyName, string complexTypeName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty>> buildAction) where TProperty : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder ComplexProperty(System.Type propertyType, string propertyName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder> buildAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder ComplexProperty(System.Type propertyType, string propertyName, string complexTypeName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder> buildAction);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder HasAnnotation(string annotation, object? value);"
         },
         {
@@ -18687,6 +19010,84 @@
     {
       "Type": "class Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicFields | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicFields | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicProperties | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.Interfaces)] TOwnerEntity, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicFields | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicFields | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicProperties | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.Interfaces)] TDependentEntity> : Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder where TOwnerEntity : class where TDependentEntity : class",
       "Methods": [
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexCollection(string propertyName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder> buildAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexCollection<TProperty, TElement>(string propertyName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement>> buildAction) where TProperty : System.Collections.Generic.IEnumerable<TElement> where TElement : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexCollection<TProperty, TElement>(string propertyName, string complexTypeName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement>> buildAction) where TProperty : System.Collections.Generic.IEnumerable<TElement> where TElement : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexCollection(System.Type propertyType, string propertyName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder> buildAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexCollection(System.Type propertyType, string propertyName, string complexTypeName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder> buildAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement> ComplexCollection<TElement>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, System.Collections.Generic.IEnumerable<TElement?>?>> propertyExpression) where TElement : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement> ComplexCollection<TElement>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, System.Collections.Generic.IEnumerable<TElement?>?>> propertyExpression, string complexTypeName) where TElement : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexCollection<TElement>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, System.Collections.Generic.IEnumerable<TElement?>?>> propertyExpression, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement>> buildAction) where TElement : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexCollection<TElement>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, System.Collections.Generic.IEnumerable<TElement?>?>> propertyExpression, string complexTypeName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement>> buildAction) where TElement : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement> ComplexCollection<TElement>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, System.Collections.Generic.IEnumerable<TElement?>?>> propertyExpression) where TElement : struct;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement> ComplexCollection<TElement>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, System.Collections.Generic.IEnumerable<TElement?>?>> propertyExpression, string complexTypeName) where TElement : struct;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexCollection<TElement>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, System.Collections.Generic.IEnumerable<TElement?>?>> propertyExpression, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement>> buildAction) where TElement : struct;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexCollection<TElement>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, System.Collections.Generic.IEnumerable<TElement?>?>> propertyExpression, string complexTypeName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TElement>> buildAction) where TElement : struct;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexProperty(string propertyName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder> buildAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexProperty<TProperty>(string propertyName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty>> buildAction) where TProperty : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexProperty<TProperty>(string propertyName, string complexTypeName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty>> buildAction) where TProperty : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexProperty(System.Type propertyType, string propertyName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder> buildAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexProperty(System.Type propertyType, string propertyName, string complexTypeName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder> buildAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty> ComplexProperty<TProperty>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, TProperty?>> propertyExpression) where TProperty : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty> ComplexProperty<TProperty>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, TProperty?>> propertyExpression, string complexTypeName) where TProperty : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexProperty<TProperty>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, TProperty?>> propertyExpression, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty>> buildAction) where TProperty : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexProperty<TProperty>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, TProperty?>> propertyExpression, string complexTypeName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty>> buildAction) where TProperty : notnull;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty> ComplexProperty<TProperty>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, TProperty?>> propertyExpression) where TProperty : struct;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty> ComplexProperty<TProperty>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, TProperty?>> propertyExpression, string complexTypeName) where TProperty : struct;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexProperty<TProperty>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, TProperty?>> propertyExpression, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty>> buildAction) where TProperty : struct;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ComplexProperty<TProperty>(System.Linq.Expressions.Expression<System.Func<TDependentEntity, TProperty?>> propertyExpression, string complexTypeName, System.Action<Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TProperty>> buildAction) where TProperty : struct;"
+        },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> HasAnnotation(string annotation, object? value);"
         },
@@ -19401,6 +19802,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder HasField(string fieldName);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder HasJsonValueReaderWriter<TReaderWriter>() where TReaderWriter : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder HasJsonValueReaderWriter(System.Type? readerWriterType);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder HasMaxLength(int maxLength);"
         },
         {
@@ -19480,6 +19887,9 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasConversion<TProvider>(System.Linq.Expressions.Expression<System.Func<TProperty, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, TProperty>> convertFromProviderExpression);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasConversion<TProvider>(System.Linq.Expressions.Expression<System.Func<TProperty, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TProperty>> convertFromProviderExpression);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasConversion<TProvider>(Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<TProperty, TProvider>? converter);"
         },
         {
@@ -19529,6 +19939,12 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasField(string fieldName);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasJsonValueReaderWriter<TReaderWriter>() where TReaderWriter : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasJsonValueReaderWriter(System.Type? readerWriterType);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasMaxLength(int maxLength);"
@@ -19800,7 +20216,7 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Conventions.ConventionSet CreateConventionSet();"
         },
         {
-          "Member": "virtual bool ReplaceConvention<TConvention, TImplementation>(System.Collections.Generic.List<TConvention> conventionsList, TImplementation newConvention) where TImplementation : TConvention;"
+          "Member": "virtual bool ReplaceConvention<TConvention, TImplementation>(System.Collections.Generic.List<TConvention> conventionsList, TImplementation newConvention) where TConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention where TImplementation : TConvention;"
         }
       ],
       "Properties": [
@@ -19907,6 +20323,9 @@
           "Member": "static System.Reflection.MethodInfo AnyWithPredicate { get; }"
         },
         {
+          "Member": "static System.Reflection.MethodInfo Append { get; }"
+        },
+        {
           "Member": "static System.Reflection.MethodInfo AsQueryable { get; }"
         },
         {
@@ -19917,6 +20336,9 @@
         },
         {
           "Member": "static System.Reflection.MethodInfo Contains { get; }"
+        },
+        {
+          "Member": "static System.Reflection.MethodInfo CountBy { get; }"
         },
         {
           "Member": "static System.Reflection.MethodInfo CountWithoutPredicate { get; }"
@@ -19958,6 +20380,9 @@
           "Member": "static System.Reflection.MethodInfo FullJoin { get; }"
         },
         {
+          "Member": "static System.Reflection.MethodInfo FullJoinWithoutResultSelector { get; }"
+        },
+        {
           "Member": "static System.Reflection.MethodInfo GroupByWithKeyElementResultSelector { get; }"
         },
         {
@@ -19979,6 +20404,9 @@
           "Member": "static System.Reflection.MethodInfo Join { get; }"
         },
         {
+          "Member": "static System.Reflection.MethodInfo JoinWithoutResultSelector { get; }"
+        },
+        {
           "Member": "static System.Reflection.MethodInfo LastOrDefaultWithoutPredicate { get; }"
         },
         {
@@ -19992,6 +20420,9 @@
         },
         {
           "Member": "static System.Reflection.MethodInfo LeftJoin { get; }"
+        },
+        {
+          "Member": "static System.Reflection.MethodInfo LeftJoinWithoutResultSelector { get; }"
         },
         {
           "Member": "static System.Reflection.MethodInfo LongCountWithoutPredicate { get; }"
@@ -20033,10 +20464,16 @@
           "Member": "static System.Reflection.MethodInfo OrderDescending { get; }"
         },
         {
+          "Member": "static System.Reflection.MethodInfo Prepend { get; }"
+        },
+        {
           "Member": "static System.Reflection.MethodInfo Reverse { get; }"
         },
         {
           "Member": "static System.Reflection.MethodInfo RightJoin { get; }"
+        },
+        {
+          "Member": "static System.Reflection.MethodInfo RightJoinWithoutResultSelector { get; }"
         },
         {
           "Member": "static System.Reflection.MethodInfo Select { get; }"
@@ -20063,10 +20500,16 @@
           "Member": "static System.Reflection.MethodInfo Skip { get; }"
         },
         {
+          "Member": "static System.Reflection.MethodInfo SkipLast { get; }"
+        },
+        {
           "Member": "static System.Reflection.MethodInfo SkipWhile { get; }"
         },
         {
           "Member": "static System.Reflection.MethodInfo Take { get; }"
+        },
+        {
+          "Member": "static System.Reflection.MethodInfo TakeLast { get; }"
         },
         {
           "Member": "static System.Reflection.MethodInfo TakeWhile { get; }"
@@ -20141,6 +20584,10 @@
         },
         {
           "Member": "virtual System.Linq.Expressions.Expression TranslateExecuteDelete(Microsoft.EntityFrameworkCore.Query.ShapedQueryExpression source);"
+        },
+        {
+          "Member": "virtual System.Linq.Expressions.Expression TranslateExecuteMerge(Microsoft.EntityFrameworkCore.Query.ShapedQueryExpression source, Microsoft.EntityFrameworkCore.Query.QueryParameterExpression sourceRows, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.ExecuteMergeMatch> matches, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.ExecuteUpdateSetter>? whenMatchedSetters, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.ExecuteUpdateSetter>? whenNotMatchedSetters, System.Linq.Expressions.LambdaExpression? returningSelector);",
+          "Stage": "Experimental"
         },
         {
           "Member": "virtual System.Linq.Expressions.Expression TranslateExecuteUpdate(Microsoft.EntityFrameworkCore.Query.ShapedQueryExpression source, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.ExecuteUpdateSetter> setters);"
@@ -20248,6 +20695,46 @@
         },
         {
           "Member": "virtual string? TranslationErrorDetails { get; private set; }"
+        }
+      ]
+    },
+    {
+      "Type": "sealed record Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.ExecuteMergeMatch",
+      "Stage": "Experimental",
+      "Methods": [
+        {
+          "Member": "ExecuteMergeMatch(System.Linq.Expressions.LambdaExpression TargetKeySelector, System.Linq.Expressions.LambdaExpression SourceKeySelector);",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.ExecuteMergeMatch <Clone>$();",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "void Deconstruct(out System.Linq.Expressions.LambdaExpression TargetKeySelector, out System.Linq.Expressions.LambdaExpression SourceKeySelector);",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "bool Equals(Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.ExecuteMergeMatch? other);",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "static bool operator ==(Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.ExecuteMergeMatch? left, Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.ExecuteMergeMatch? right);",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "static bool operator !=(Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.ExecuteMergeMatch? left, Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.ExecuteMergeMatch? right);",
+          "Stage": "Experimental"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "System.Linq.Expressions.LambdaExpression SourceKeySelector { get; init; }",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "System.Linq.Expressions.LambdaExpression TargetKeySelector { get; init; }",
+          "Stage": "Experimental"
         }
       ]
     },
@@ -21022,10 +21509,16 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.RequiredNavigationAttributeConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.NavigationAttributeConventionBase<System.ComponentModel.DataAnnotations.RequiredAttribute>, Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.ISkipNavigationAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyPrincipalEndChangedConvention",
+      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.RequiredNavigationAttributeConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.NavigationAttributeConventionBase<System.ComponentModel.DataAnnotations.RequiredAttribute>, Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationFieldChangedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.ISkipNavigationAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyPrincipalEndChangedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyOwnershipChangedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IModelFinalizedConvention",
       "Methods": [
         {
           "Member": "RequiredNavigationAttributeConvention(Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.ProviderConventionSetBuilderDependencies dependencies);"
+        },
+        {
+          "Member": "virtual void ProcessForeignKeyOwnershipChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<bool?> context);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.IModel ProcessModelFinalized(Microsoft.EntityFrameworkCore.Metadata.IModel model);"
         }
       ]
     },
@@ -21404,7 +21897,7 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.RuntimeEntityType AddEntityType(string name, System.Type type, Microsoft.EntityFrameworkCore.Metadata.RuntimeEntityType? baseType = null, bool sharedClrType = false, Microsoft.EntityFrameworkCore.ChangeTrackingStrategy changeTrackingStrategy = Microsoft.EntityFrameworkCore.ChangeTrackingStrategy.Snapshot, System.Reflection.PropertyInfo? indexerPropertyInfo = null, bool propertyBag = false, string? discriminatorProperty = null, object? discriminatorValue = null, int derivedTypesCount = 0, int propertyCount = 0, int complexPropertyCount = 0, int navigationCount = 0, int skipNavigationCount = 0, int servicePropertyCount = 0, int foreignKeyCount = 0, int unnamedIndexCount = 0, int namedIndexCount = 0, int keyCount = 0, int triggerCount = 0);"
         },
         {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.RuntimeTypeMappingConfiguration AddTypeMappingConfiguration(System.Type clrType, int? maxLength = null, bool? unicode = null, int? precision = null, int? scale = null, System.Type? providerPropertyType = null, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter? valueConverter = null);"
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.RuntimeTypeMappingConfiguration AddTypeMappingConfiguration(System.Type clrType, int? maxLength = null, bool? unicode = null, int? precision = null, int? scale = null, System.Type? providerPropertyType = null, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter? valueConverter = null, System.Type? jsonValueReaderWriterType = null);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.RuntimeEntityType? FindAdHocEntityType(System.Type clrType);"
@@ -22124,6 +22617,15 @@
         },
         {
           "Member": "virtual System.Linq.Expressions.Expression InjectStructuralTypeMaterializers(System.Linq.Expressions.Expression expression);"
+        },
+        {
+          "Member": "virtual void PrepareOwnedEntityTracking(System.Linq.Expressions.Expression shaperExpression, System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Metadata.IEntityType>? implicitEntityTypes = null);"
+        },
+        {
+          "Member": "virtual void ReportOwnedEntitiesWithoutOwner();"
+        },
+        {
+          "Member": "virtual bool ShouldTrackEntity(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType);"
         },
         {
           "Member": "virtual void VerifyNoClientConstant(System.Linq.Expressions.Expression expression);"
@@ -22949,6 +23451,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TypeMappingConfigurationBuilder HasConversion(System.Type conversionType);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TypeMappingConfigurationBuilder HasJsonValueReaderWriter<TReaderWriter>() where TReaderWriter : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TypeMappingConfigurationBuilder HasJsonValueReaderWriter(System.Type? readerWriterType);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TypeMappingConfigurationBuilder HasMaxLength(int maxLength);"
         },
         {
@@ -22976,6 +23484,12 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TypeMappingConfigurationBuilder<TProperty> HasConversion(System.Type conversionType);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TypeMappingConfigurationBuilder<TProperty> HasJsonValueReaderWriter<TReaderWriter>() where TReaderWriter : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter;"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TypeMappingConfigurationBuilder<TProperty> HasJsonValueReaderWriter(System.Type? readerWriterType);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TypeMappingConfigurationBuilder<TProperty> HasMaxLength(int maxLength);"
@@ -23085,6 +23599,9 @@
           "Member": "TypeMappingSourceBase(Microsoft.EntityFrameworkCore.Storage.TypeMappingSourceDependencies dependencies);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? FindElementMapping(Microsoft.EntityFrameworkCore.Storage.TypeMappingInfo mappingInfo, Microsoft.EntityFrameworkCore.Metadata.IModel model);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? FindMapping(in Microsoft.EntityFrameworkCore.Storage.TypeMappingInfo mappingInfo);"
         },
         {
@@ -23098,6 +23615,9 @@
         },
         {
           "Member": "abstract Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping = null);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping typeMapping, Microsoft.EntityFrameworkCore.Metadata.IModel model);"
         },
         {
           "Member": "abstract Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? FindMapping(System.Reflection.MemberInfo member);"
@@ -23360,7 +23880,7 @@
           "Member": "static Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer CreateDefault<T>(bool favorStructuralComparisons);"
         },
         {
-          "Member": "abstract bool Equals(object? left, object? right);"
+          "Member": "abstract bool Equals(object? x, object? y);"
         },
         {
           "Member": "virtual System.Linq.Expressions.Expression ExtractEqualsBody(System.Linq.Expressions.Expression leftExpression, System.Linq.Expressions.Expression rightExpression);"
@@ -23372,7 +23892,7 @@
           "Member": "virtual System.Linq.Expressions.Expression ExtractSnapshotBody(System.Linq.Expressions.Expression expression);"
         },
         {
-          "Member": "abstract int GetHashCode(object? instance);"
+          "Member": "abstract int GetHashCode(object? obj);"
         },
         {
           "Member": "abstract object? Snapshot(object? instance);"
@@ -23418,10 +23938,10 @@
           "Member": "static System.Linq.Expressions.Expression<System.Func<T, T>> CreateDefaultSnapshotExpression(bool favorStructuralComparisons);"
         },
         {
-          "Member": "virtual bool Equals(T? left, T? right);"
+          "Member": "virtual bool Equals(T? x, T? y);"
         },
         {
-          "Member": "virtual int GetHashCode(T instance);"
+          "Member": "virtual int GetHashCode(T obj);"
         },
         {
           "Member": "virtual T Snapshot(T instance);"
@@ -23472,7 +23992,7 @@
           "Stage": "Experimental"
         },
         {
-          "Member": "abstract System.Func<object?, object?> ConvertFromProvider { get; }"
+          "Member": "abstract System.Func<object?, Microsoft.EntityFrameworkCore.DbContext?, object?> ConvertFromProvider { get; }"
         },
         {
           "Member": "virtual System.Linq.Expressions.LambdaExpression ConvertFromProviderExpression { get; }"
@@ -23481,7 +24001,7 @@
           "Member": "virtual bool ConvertsNulls { get; }"
         },
         {
-          "Member": "abstract System.Func<object?, object?> ConvertToProvider { get; }"
+          "Member": "abstract System.Func<object?, Microsoft.EntityFrameworkCore.DbContext?, object?> ConvertToProvider { get; }"
         },
         {
           "Member": "virtual System.Linq.Expressions.LambdaExpression ConvertToProviderExpression { get; }"
@@ -23505,20 +24025,26 @@
         },
         {
           "Member": "ValueConverter(System.Linq.Expressions.Expression<System.Func<TModel, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, TModel>> convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ConverterMappingHints? mappingHints);"
+        },
+        {
+          "Member": "ValueConverter(System.Linq.Expressions.Expression<System.Func<TModel, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TModel>> convertFromProviderExpression);"
+        },
+        {
+          "Member": "ValueConverter(System.Linq.Expressions.Expression<System.Func<TModel, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TModel>> convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ConverterMappingHints? mappingHints);"
         }
       ],
       "Properties": [
         {
-          "Member": "virtual System.Linq.Expressions.Expression<System.Func<TProvider, TModel>> ConvertFromProviderExpression { get; }"
+          "Member": "virtual System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TModel>> ConvertFromProviderExpression { get; }"
         },
         {
-          "Member": "virtual System.Func<TProvider, TModel> ConvertFromProviderTyped { get; }"
+          "Member": "virtual System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TModel> ConvertFromProviderTyped { get; }"
         },
         {
-          "Member": "virtual System.Linq.Expressions.Expression<System.Func<TModel, TProvider>> ConvertToProviderExpression { get; }"
+          "Member": "virtual System.Linq.Expressions.Expression<System.Func<TModel, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> ConvertToProviderExpression { get; }"
         },
         {
-          "Member": "virtual System.Func<TModel, TProvider> ConvertToProviderTyped { get; }"
+          "Member": "virtual System.Func<TModel, Microsoft.EntityFrameworkCore.DbContext?, TProvider> ConvertToProviderTyped { get; }"
         }
       ]
     },
@@ -23645,7 +24171,7 @@
           "Member": "virtual void ProcessEntityTypePrimaryKeyChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionEntityTypeBuilder entityTypeBuilder, Microsoft.EntityFrameworkCore.Metadata.IConventionKey? newPrimaryKey, Microsoft.EntityFrameworkCore.Metadata.IConventionKey? previousPrimaryKey, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.IConventionKey> context);"
         },
         {
-          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
+          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder foreignKeyBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
         },
         {
           "Member": "virtual void ProcessForeignKeyOwnershipChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<bool?> context);"

@@ -18,6 +18,194 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
     protected ComplexCollectionJsonContext CreateContext()
         => (ComplexCollectionJsonContext)Fixture.CreateContext();
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual Task Save_nested_complex_collection_with_nullable_property(bool async)
+        => TestHelpers.ExecuteWithStrategyInTransactionAsync(
+            CreateContext,
+            UseTransaction,
+            async context =>
+            {
+                var blog = new Blog
+                {
+                    Id = 1,
+                    Posts =
+                    [
+                        new Post { Revisions = [new Revision { PublishedOn = null }] },
+                        new Post { Revisions = [new Revision { PublishedOn = new DateOnly(2000, 1, 1) }] }
+                    ]
+                };
+
+                context.Add(blog);
+
+                if (async)
+                {
+                    await context.SaveChangesAsync();
+                }
+                else
+                {
+                    context.SaveChanges();
+                }
+
+                blog.Posts[0].Revisions[0].PublishedOn = new DateOnly(2001, 2, 3);
+                blog.Posts[1].Revisions[0].PublishedOn = null;
+                context.ChangeTracker.DetectChanges();
+                Assert.Equal(EntityState.Modified, Assert.Single(context.ChangeTracker.Entries<Blog>()).State);
+
+                ClearLog();
+
+                if (async)
+                {
+                    await context.SaveChangesAsync();
+                }
+                else
+                {
+                    context.SaveChanges();
+                }
+            },
+            async context =>
+            {
+                using (SuspendRecordingEvents())
+                {
+                    var blog = async
+                        ? await context.Set<Blog>().SingleAsync()
+                        : context.Set<Blog>().Single();
+
+                    Assert.Equal(2, blog.Posts.Count);
+                    Assert.Equal(new DateOnly(2001, 2, 3), Assert.Single(blog.Posts[0].Revisions).PublishedOn);
+                    Assert.Null(Assert.Single(blog.Posts[1].Revisions).PublishedOn);
+                }
+            });
+
+    [Theory, InlineData(false), InlineData(true)] // #39780
+    public virtual Task Save_complex_collection_mapped_to_json_with_null_element_and_nested_collection(bool async)
+        => TestHelpers.ExecuteWithStrategyInTransactionAsync(
+            CreateContext,
+            UseTransaction,
+            async context =>
+            {
+                var company = new CompanyWithComplexCollections
+                {
+                    Id = 100,
+                    Name = "Null element",
+                    Contacts = [new Contact { Name = "First", PhoneNumbers = ["555-0001"] }, null!]
+                };
+
+                context.Add(company);
+
+                if (async)
+                {
+                    await context.SaveChangesAsync();
+                }
+                else
+                {
+                    context.SaveChanges();
+                }
+
+                Assert.Equal(EntityState.Unchanged, context.Entry(company).State);
+                Assert.Collection(company.Contacts, c => Assert.Equal("First", c.Name), Assert.Null);
+            });
+
+    [Fact] // #39780
+    public virtual Task Save_complex_collection_mapped_to_json_with_null_element_and_required_complex_property()
+        => TestHelpers.ExecuteWithStrategyInTransactionAsync(
+            CreateContext,
+            UseTransaction,
+            async context =>
+            {
+                var company = new CompanyWithComplexCollections
+                {
+                    Id = 101,
+                    Name = "Null element",
+                    Employees =
+                    [
+                        null!,
+                        new Employee
+                        {
+                            Name = "Second",
+                            PhoneNumbers = ["555-0002"],
+                            Address = new Address
+                            {
+                                Street = "1 Main St",
+                                City = "Springfield",
+                                PostalCode = "12345",
+                                Country = "USA"
+                            }
+                        }
+                    ]
+                };
+
+                context.Add(company);
+                await context.SaveChangesAsync();
+
+                Assert.Equal(EntityState.Unchanged, context.Entry(company).State);
+                Assert.Collection(company.Employees, Assert.Null, e => Assert.Equal("Second", e.Name));
+            });
+
+    [Fact] // #39780
+    public virtual Task Add_null_element_to_complex_collection_mapped_to_json()
+        => TestHelpers.ExecuteWithStrategyInTransactionAsync(
+            CreateContext,
+            UseTransaction,
+            async context =>
+            {
+                var company = await context.Companies.OrderBy(c => c.Id).FirstAsync();
+
+                company.Contacts!.Add(null!);
+
+                context.ChangeTracker.DetectChanges();
+                Assert.Equal(EntityState.Modified, context.Entry(company).State);
+
+                ClearLog();
+
+                await context.SaveChangesAsync();
+
+                Assert.Equal(EntityState.Unchanged, context.Entry(company).State);
+                Assert.Null(company.Contacts[^1]);
+            });
+
+    [Fact]
+    public virtual Task Prepend_and_evict_json_complex_collection_element_after_detect_changes()
+        => TestHelpers.ExecuteWithStrategyInTransactionAsync(
+            CreateContext,
+            UseTransaction,
+            async context =>
+            {
+                var company = await context.Companies.OrderBy(c => c.Id).FirstAsync().ConfigureAwait(false);
+                var widget = await context.Widgets.SingleAsync().ConfigureAwait(false);
+                company.Contacts = [new() { Name = "t0" }, new() { Name = "t1" }, new() { Name = "t2" }, new() { Name = "t3" }];
+                widget.Deep = new DeepData
+                {
+                    Mid = new MiddleData
+                    {
+                        Items = [new() { Title = "t0" }, new() { Title = "t1" }, new() { Title = "t2" }, new() { Title = "t3" }]
+                    }
+                };
+                await context.SaveChangesAsync().ConfigureAwait(false);
+            },
+            async context =>
+            {
+                var company = await context.Companies.OrderBy(c => c.Id).FirstAsync().ConfigureAwait(false);
+                var widget = await context.Widgets.SingleAsync().ConfigureAwait(false);
+                company.Contacts = [new() { Name = "new" }, .. company.Contacts!.Take(3)];
+                widget.Deep.Mid.Items = [new() { Title = "new" }, .. widget.Deep.Mid.Items.Take(3)];
+
+                context.ChangeTracker.DetectChanges();
+                ClearLog();
+                await context.SaveChangesAsync().ConfigureAwait(false);
+            },
+            async context =>
+            {
+                using (SuspendRecordingEvents())
+                {
+                    var company = await context.Companies.OrderBy(c => c.Id).FirstAsync().ConfigureAwait(false);
+                    var widget = await context.Widgets.SingleAsync().ConfigureAwait(false);
+                    Assert.Equal(["new", "t0", "t1", "t2"], company.Contacts!.Select(c => c.Name));
+                    Assert.Equal(["new", "t0", "t1", "t2"], widget.Deep.Mid.Items.Select(i => i.Title));
+                }
+            });
+
     [Fact]
     public virtual Task Add_element_to_complex_collection_mapped_to_json()
         => TestHelpers.ExecuteWithStrategyInTransactionAsync(
@@ -674,6 +862,62 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
                 }
             });
 
+    [Fact]
+    public virtual Task Modify_elements_in_nested_complex_collection_mapped_to_json()
+        => TestHelpers.ExecuteWithStrategyInTransactionAsync(
+            CreateContext,
+            UseTransaction,
+            async context =>
+            {
+                var entity = await context.Set<EntityWithNestedCollections>().OrderBy(e => e.Id).FirstAsync();
+
+                entity.Items[0].Inner[1].Value = "inner-1-modified";
+                entity.Items[0].Inner.Insert(0, new InnerEntry { Value = "inner-new" });
+                entity.Items[1].Inner.Clear();
+                entity.Items.Add(new DeepItem { Title = "Item3", Inner = [new InnerEntry { Value = "inner-3" }], Others = [] });
+
+                ClearLog();
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                using (SuspendRecordingEvents())
+                {
+                    var entity = await context.Set<EntityWithNestedCollections>().OrderBy(e => e.Id).FirstAsync();
+                    Assert.Equal(["Item1", "Item2", "Item3"], entity.Items.Select(i => i.Title));
+                    Assert.Equal(["inner-new", "inner-0", "inner-1-modified"], entity.Items[0].Inner.Select(i => i.Value));
+                    Assert.Empty(entity.Items[1].Inner);
+                    Assert.Equal(["inner-3"], entity.Items[2].Inner.Select(i => i.Value));
+                }
+            });
+
+    [Fact]
+    public virtual Task Remove_element_with_nested_complex_collection_mapped_to_json()
+        => TestHelpers.ExecuteWithStrategyInTransactionAsync(
+            CreateContext,
+            UseTransaction,
+            async context =>
+            {
+                var entity = await context.Set<EntityWithNestedCollections>().OrderBy(e => e.Id).FirstAsync();
+
+                // The nested elements of the remaining item move to a different ordinal
+                entity.Items.RemoveAt(0);
+                entity.Items[0].Inner.Add(new InnerEntry { Value = "inner-3" });
+
+                ClearLog();
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                using (SuspendRecordingEvents())
+                {
+                    var entity = await context.Set<EntityWithNestedCollections>().OrderBy(e => e.Id).FirstAsync();
+                    var item = Assert.Single(entity.Items);
+                    Assert.Equal("Item2", item.Title);
+                    Assert.Equal(["inner-2", "inner-3"], item.Inner.Select(i => i.Value));
+                }
+            });
+
     [Fact] // Issue #38625
     public virtual Task Complex_collection_absent_from_json_is_materialized_as_empty()
         => TestHelpers.ExecuteWithStrategyInTransactionAsync(
@@ -805,9 +1049,9 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
                     Assert.All(widget.Data.Items, i => Assert.Empty(i.TextCodes));
                     Assert.All(widget.Data.Items, i => Assert.Empty(Assert.IsType<ReadOnlyCollection<int>>(i.ReadOnlyCodes)));
 
-                    // An optional collection and one with its own reader/writer are left alone, so an absent key stays null
+                    // Custom element readers do not change collection initialization; optional collections are left null.
+                    Assert.All(widget.Data.Items, i => Assert.Empty(i.CustomCodes));
                     Assert.All(widget.Data.Items, i => Assert.Null(i.OptionalCodes));
-                    Assert.All(widget.Data.Items, i => Assert.Null(i.CustomCodes));
                 }
             });
 
@@ -840,22 +1084,20 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
             });
 
     [Fact] // Issue #38625
-    public virtual Task Primitive_collection_with_custom_reader_writer_explicitly_null_in_json_throws()
+    public virtual Task Primitive_collection_with_custom_element_reader_writer_explicitly_null_in_json_is_materialized_as_empty()
         => TestHelpers.ExecuteWithStrategyInTransactionAsync(
             CreateContext,
             UseTransaction,
             async context =>
             {
-                // A property-level reader/writer decides how the collection is created, so nothing is synthesized in its place: an
-                // explicit null for a required collection keeps the property-named error rather than a value the reader did not make
                 await SetStoredDocumentAsync(
                     context, "CodeWidgets", "Data", id: 1,
                     """{"Items":[{"Label":"C1","CustomCodes":null}]}""");
 
-                var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-                    () => context.Set<CodeWidget>().OrderBy(w => w.Id).FirstAsync());
-
-                Assert.Equal(RelationalStrings.NullValueInRequiredJsonProperty("CustomCodes"), exception.Message);
+                var widget = await context.Set<CodeWidget>().OrderBy(w => w.Id).FirstAsync();
+                Assert.Empty(Assert.Single(widget.Data.Items).CustomCodes);
+                widget = await context.Set<CodeWidget>().AsNoTracking().OrderBy(w => w.Id).FirstAsync();
+                Assert.Empty(Assert.Single(widget.Data.Items).CustomCodes);
             });
 
     [Fact] // Issue #38625
@@ -886,9 +1128,8 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
             UseTransaction,
             async context =>
             {
-                // CustomCodes has its own reader/writer, so it is not synthesized and has to be present for the row to be saveable
                 await SetStoredDocumentAsync(
-                    context, "CodeWidgets", "Data", id: 1, """{"Items":[{"Label":"C1","CustomCodes":[9]}]}""");
+                    context, "CodeWidgets", "Data", id: 1, """{"Items":[{"Label":"C1"}]}""");
 
                 var widget = await context.Set<CodeWidget>().OrderBy(w => w.Id).FirstAsync();
 
@@ -980,6 +1221,7 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
         public DbSet<CodeWidget> CodeWidgets { get; set; } = null!;
         public DbSet<OwnedCodeWidget> OwnedCodeWidgets { get; set; } = null!;
         public DbSet<EntityWithNullableMeta> EntitiesWithNullableMeta { get; set; } = null!;
+        public DbSet<EntityWithNestedCollections> EntitiesWithNestedCollections { get; set; } = null!;
     }
 
     protected class CompanyWithComplexCollections
@@ -1089,43 +1331,22 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
         // Optional, so an absent key legitimately means null and nothing is synthesized
         public List<int>? OptionalCodes { get; set; }
 
-        // Configured with its own reader/writer below, so nothing is synthesized for it when the key is absent
         public List<int> CustomCodes { get; set; } = [];
     }
 
-    protected class CodeListReaderWriter : JsonValueReaderWriter<List<int>>
+    protected class CodeReaderWriter : JsonValueReaderWriter<int>
     {
-        private static readonly ConstructorInfo Constructor = typeof(CodeListReaderWriter).GetConstructor([])!;
+        private static readonly ConstructorInfo Constructor = typeof(CodeReaderWriter).GetConstructor([])!;
 
         [Experimental(EFDiagnostics.PrecompiledQueryExperimental)]
         public override Expression ConstructorExpression
             => Expression.New(Constructor);
 
-        public override List<int> FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
-        {
-            var values = new List<int>();
-            while (manager.CurrentReader.TokenType != JsonTokenType.EndArray)
-            {
-                manager.MoveNext();
-                if (manager.CurrentReader.TokenType == JsonTokenType.Number)
-                {
-                    values.Add(manager.CurrentReader.GetInt32());
-                }
-            }
+        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => manager.CurrentReader.GetInt32();
 
-            return values;
-        }
-
-        public override void ToJsonTyped(Utf8JsonWriter writer, List<int> value)
-        {
-            writer.WriteStartArray();
-            foreach (var item in value)
-            {
-                writer.WriteNumberValue(item);
-            }
-
-            writer.WriteEndArray();
-        }
+        public override void ToJsonTyped(Utf8JsonWriter writer, int value, DbContext? context = null)
+            => writer.WriteNumberValue(value);
     }
 
     protected class StructWidget
@@ -1161,13 +1382,38 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
         public List<MetaEntry> Entries { get; set; } = [];
     }
 
+    protected class Blog
+    {
+        public int Id { get; set; }
+        public List<Post> Posts { get; set; } = [];
+    }
+
+    protected class Post
+    {
+        public List<Revision> Revisions { get; set; } = [];
+    }
+
+    protected class Revision
+    {
+        public DateOnly? PublishedOn { get; set; }
+    }
+
     protected class MetaEntry
     {
         public required string Value { get; set; }
     }
 
+    protected class EntityWithNestedCollections
+    {
+        public int Id { get; set; }
+        public List<DeepItem> Items { get; set; } = [];
+    }
+
     public abstract class ComplexCollectionJsonUpdateFixtureBase : SharedStoreFixtureBase<DbContext>
     {
+        public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
+            => base.AddOptions(builder).EnableDetailedErrors();
+
         protected override string StoreName
             => "ComplexCollectionJsonUpdateTest";
 
@@ -1182,6 +1428,12 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
 
         protected override void OnModelCreating(ModelBuilder modelBuilder, DbContext context)
         {
+            modelBuilder.Entity<Blog>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.ComplexCollection(e => e.Posts, b => b.ToJson());
+            });
+
             modelBuilder.Entity<CompanyWithComplexCollections>(b =>
             {
                 b.Property(x => x.Id).ValueGeneratedNever();
@@ -1246,8 +1498,8 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
                         db.ToJson();
                         db.ComplexCollection(
                             d => d.Items,
-                            ib => ib.PrimitiveCollection(i => i.CustomCodes).Metadata
-                                .SetJsonValueReaderWriterType(typeof(CodeListReaderWriter)));
+                            ib => ib.PrimitiveCollection(i => i.CustomCodes).ElementType()
+                                .HasJsonValueReaderWriter<CodeReaderWriter>());
                     });
             });
 
@@ -1270,6 +1522,19 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
                         ib.ComplexProperty(
                             x => x.Meta, mb =>
                                 mb.ComplexCollection(m => m.Entries));
+                    });
+            });
+
+            modelBuilder.Entity<EntityWithNestedCollections>(b =>
+            {
+                b.Property(x => x.Id).ValueGeneratedNever();
+
+                b.ComplexCollection(
+                    x => x.Items, ib =>
+                    {
+                        ib.ToJson();
+                        ib.ComplexCollection(i => i.Inner);
+                        ib.ComplexCollection(i => i.Others);
                     });
             });
         }
@@ -1375,6 +1640,23 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
             };
 
             context.Add(entityWithNullableMeta);
+
+            context.Add(
+                new EntityWithNestedCollections
+                {
+                    Id = 1,
+                    Items =
+                    [
+                        new DeepItem
+                        {
+                            Title = "Item1",
+                            Inner = [new InnerEntry { Value = "inner-0" }, new InnerEntry { Value = "inner-1" }],
+                            Others = []
+                        },
+                        new DeepItem { Title = "Item2", Inner = [new InnerEntry { Value = "inner-2" }], Others = [] }
+                    ]
+                });
+
             return context.SaveChangesAsync();
         }
     }

@@ -215,7 +215,7 @@ public abstract class AdHocQuerySplittingQueryTestBase(NonSharedFixture fixture)
         }
     }
 
-    private async Task<(Context25225, Context25225)> CreateTwoContext25225()
+    private async Task<(Context25225 First, Context25225 Second)> CreateTwoContext25225()
     {
         var factory = await CreateContext25225Async();
         var context1 = factory.CreateDbContext();
@@ -702,6 +702,295 @@ public abstract class AdHocQuerySplittingQueryTestBase(NonSharedFixture fixture)
             public int Id { get; set; }
             public int ParentId { get; set; }
             public DateTime ModifiedAt { get; set; }
+        }
+    }
+
+    #endregion
+
+    #region 39206
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Split_query_paging_with_non_unique_ordering_and_reference_navigation_in_projection(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39206>(
+            seed: c => c.SeedAsync(),
+            onConfiguring: o => SetQuerySplittingBehavior(o, QuerySplittingBehavior.SplitQuery));
+
+        using var context = contextFactory.CreateDbContext();
+
+        // All parents have the same Name, so the page is only deterministic if the key is part of the
+        // ordering in the subquery that applies Skip/Take (the reference navigation forces that subquery).
+        var query = context.Parents
+            .Select(p => new
+            {
+                p.Id,
+                p.Name,
+                LocationName = p.Location.Name,
+                ChildIds = p.Children.Select(c => c.Id).ToList()
+            })
+            .OrderBy(x => x.Name)
+            .Skip(1)
+            .Take(2);
+
+        var results = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        Assert.Equal(2, results.Count);
+        foreach (var result in results)
+        {
+            Assert.Equal(Context39206.ExpectedChildIds(result.Id), result.ChildIds.Order());
+        }
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Split_query_paging_with_non_unique_ordering_and_reference_include(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39206>(
+            seed: c => c.SeedAsync(),
+            onConfiguring: o => SetQuerySplittingBehavior(o, QuerySplittingBehavior.SplitQuery));
+
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Parents
+            .Include(p => p.Location)
+            .Include(p => p.Children)
+            .OrderBy(p => p.Name)
+            .Skip(1)
+            .Take(2);
+
+        var results = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        Assert.Equal(2, results.Count);
+        foreach (var result in results)
+        {
+            Assert.NotNull(result.Location);
+            Assert.Equal(Context39206.ExpectedChildIds(result.Id), result.Children.Select(c => c.Id).Order());
+        }
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Split_query_paging_with_non_unique_ordering_and_distinct_before_reference_and_collection_includes(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39206>(
+            seed: c => c.SeedAsync(),
+            onConfiguring: o => SetQuerySplittingBehavior(o, QuerySplittingBehavior.SplitQuery));
+
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Parents
+            .OrderBy(p => p.Name)
+            .Skip(1)
+            .Take(2)
+            .Distinct()
+            .Include(p => p.Location)
+            .Include(p => p.Children);
+
+        var results = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        Assert.Equal(2, results.Count);
+        foreach (var result in results)
+        {
+            Assert.NotNull(result.Location);
+            Assert.Equal(Context39206.ExpectedChildIds(result.Id), result.Children.Select(c => c.Id).Order());
+        }
+    }
+
+    protected class Context39206(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Parent39206> Parents
+            => Set<Parent39206>();
+
+        public static IEnumerable<int> ExpectedChildIds(int parentId)
+            => [parentId * 10 + 1, parentId * 10 + 2];
+
+        public Task SeedAsync()
+        {
+            for (var i = 1; i <= 4; i++)
+            {
+                Parents.Add(
+                    new Parent39206
+                    {
+                        Id = i,
+                        Name = "Same",
+                        Location = new Location39206 { Id = i, Name = "Location " + i },
+                        Children = ExpectedChildIds(i).Select(id => new Child39206 { Id = id }).ToList()
+                    });
+            }
+
+            return SaveChangesAsync();
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Parent39206>().Property(p => p.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Location39206>().Property(l => l.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Child39206>().Property(c => c.Id).ValueGeneratedNever();
+        }
+
+        public class Parent39206
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = null!;
+            public int LocationId { get; set; }
+            public Location39206 Location { get; set; } = null!;
+            public List<Child39206> Children { get; set; } = [];
+        }
+
+        public class Location39206
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = null!;
+        }
+
+        public class Child39206
+        {
+            public int Id { get; set; }
+        }
+    }
+
+    #endregion
+
+    #region 38660
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public virtual async Task To_one_join_with_keyless_inner_preserves_outer_collection_identifiers(bool async, bool splitQuery)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context38660>(seed: c => c.SeedAsync());
+
+        using var context = contextFactory.CreateDbContext();
+        var pivot = context.TaxesA
+            .Select(t => new Context38660.TaxRow
+            {
+                OrderId = t.OrderId,
+                LineNo = t.LineNo,
+                Kind = t.Kind,
+            })
+            .Concat(
+                context.TaxesB.Select(t => new Context38660.TaxRow
+                {
+                    OrderId = t.OrderId,
+                    LineNo = t.LineNo,
+                    Kind = t.Kind,
+                }));
+
+        var query = context.Orders.Select(o => new Context38660.OrderDto
+        {
+            Lines = o.Lines.Select(l => new Context38660.LineDto
+            {
+                LineNo = l.LineNo,
+                Tax = pivot
+                    .Where(r => r.OrderId == l.OrderId && r.LineNo == l.LineNo)
+                    .Select(r => new Context38660.TaxDto { Kind = r.Kind })
+                    .FirstOrDefault(),
+            }).ToList(),
+        });
+
+        query = splitQuery ? query.AsSplitQuery() : query.AsSingleQuery();
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Collection(
+            result.Lines.OrderBy(l => l.LineNo),
+            line =>
+            {
+                Assert.Equal(1, line.LineNo);
+                Assert.Equal(10, line.Tax!.Kind);
+            },
+            line =>
+            {
+                Assert.Equal(2, line.LineNo);
+                Assert.Equal(20, line.Tax!.Kind);
+            });
+    }
+
+    protected class Context38660(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Order> Orders { get; set; } = null!;
+        public DbSet<TaxA> TaxesA { get; set; } = null!;
+        public DbSet<TaxB> TaxesB { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Order>().Property(o => o.Id).ValueGeneratedNever();
+            modelBuilder.Entity<OrderLine>().HasKey(l => new { l.OrderId, l.LineNo });
+            modelBuilder.Entity<Order>().HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.OrderId);
+        }
+
+        public Task SeedAsync()
+        {
+            Add(
+                new Order
+                {
+                    Id = 1,
+                    Lines =
+                    [
+                        new OrderLine { OrderId = 1, LineNo = 1 },
+                        new OrderLine { OrderId = 1, LineNo = 2 },
+                    ],
+                });
+            Add(new TaxA { OrderId = 1, LineNo = 1, Kind = 10 });
+            Add(new TaxB { OrderId = 1, LineNo = 2, Kind = 20 });
+
+            return SaveChangesAsync();
+        }
+
+        public class Order
+        {
+            public int Id { get; set; }
+            public List<OrderLine> Lines { get; set; } = [];
+        }
+
+        public class OrderLine
+        {
+            public int OrderId { get; set; }
+            public int LineNo { get; set; }
+        }
+
+        public class TaxA
+        {
+            public int Id { get; set; }
+            public int OrderId { get; set; }
+            public int LineNo { get; set; }
+            public int Kind { get; set; }
+        }
+
+        public class TaxB
+        {
+            public int Id { get; set; }
+            public int OrderId { get; set; }
+            public int LineNo { get; set; }
+            public int Kind { get; set; }
+        }
+
+        public class TaxRow
+        {
+            public int OrderId { get; init; }
+            public int LineNo { get; init; }
+            public int Kind { get; init; }
+        }
+
+        public class OrderDto
+        {
+            public List<LineDto> Lines { get; set; } = [];
+        }
+
+        public class LineDto
+        {
+            public int LineNo { get; set; }
+            public TaxDto? Tax { get; set; }
+        }
+
+        public class TaxDto
+        {
+            public int Kind { get; set; }
         }
     }
 

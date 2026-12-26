@@ -1140,11 +1140,27 @@ WHERE (c["Terminator"] = "Star")
 """);
             });
 
-    public override Task Throw_for_owned_entities_without_owner_in_tracking_query(bool async)
+    public override Task Project_owned_entities_without_owner_in_tracking_query(bool async)
         => CosmosTestHelpers.Instance.NoSyncTest(
             async, async a =>
             {
-                await base.Throw_for_owned_entities_without_owner_in_tracking_query(a);
+                using var context = CreateContext();
+                var query = context.Set<OwnedPerson>()
+                    .AsTracking()
+                    .Select(e => e.PersonAddress!);
+                var result = a
+                    ? await query.ToListAsync()
+                    : query.ToList();
+
+                Assert.Equal(4, result.Count);
+                Assert.All(
+                    result,
+                    address =>
+                    {
+                        Assert.Equal("Land", address.PlaceType);
+                        Assert.Equal("USA", address.Country!.Name);
+                    });
+                Assert.Empty(context.ChangeTracker.Entries());
 
                 AssertSql(
                     """
@@ -1352,7 +1368,7 @@ FROM root c
 WHERE (c["Terminator"] IN ("OwnedPerson", "Branch", "LeafB", "LeafA") AND (DateTimePart("yyyy", (ARRAY(
     SELECT VALUE o["OrderDate"]
     FROM o IN c["Orders"]
-    WHERE (o["Id"] > -20))[0] ?? "0001-01-01T00:00:00")) = 2018))
+    WHERE (o["Id"] > -20))[0] ?? "0001-01-01T00:00:00.0000000")) = 2018))
 """);
             });
 

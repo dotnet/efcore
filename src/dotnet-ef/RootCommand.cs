@@ -54,13 +54,11 @@ internal class RootCommand : CommandBase
         _command = command;
     }
 
-    protected override int Execute(string[] _)
+    protected override int Execute(string[] args)
     {
-        var commands = _args!.TakeWhile(a => a[0] != '-').ToList();
-        if (_help!.HasValue()
-            || ShouldHelp(commands, _args!))
+        if (!ValidateCommand(_command!.Name, _command.FullName, _args!, _help!.HasValue()))
         {
-            return ShowHelp(_help.HasValue(), commands);
+            return 0;
         }
 
         var config = DotNetEfConfigLoader.Load(Directory.GetCurrentDirectory());
@@ -69,8 +67,6 @@ internal class RootCommand : CommandBase
         var framework = _framework!.Value() ?? config?.Framework;
         var configuration = _configuration!.Value() ?? config?.Configuration;
         var runtime = _runtime!.Value() ?? config?.Runtime;
-        var context = ResolveContext(_args!, config?.Context);
-        var remainingArguments = CreateRemainingArguments(_args!, context);
 
         if (config?.Verbose == true && !ContainsOption(_args!, "-v", "--verbose"))
         {
@@ -111,6 +107,8 @@ internal class RootCommand : CommandBase
             configuration,
             runtime);
 
+        var remainingArguments = CreateRemainingArguments(_args!, config, project.ProjectDir!);
+
         if (!_noBuild!.HasValue())
         {
             Reporter.WriteInformation(Resources.BuildStarted);
@@ -120,9 +118,9 @@ internal class RootCommand : CommandBase
         }
 
         string executable;
-        var args = new List<string>();
+        var processArguments = new List<string>();
 
-        var toolsPath = Path.Combine(
+        var toolsPath = Path.Join(
             Path.GetDirectoryName(typeof(Program).Assembly.Location)!,
             "tools");
 
@@ -146,6 +144,8 @@ internal class RootCommand : CommandBase
                 Resources.PlatformSpecificProject(startupProject.ProjectName, startupProject.TargetFramework));
         }
 
+        var additionalProbingPaths = new List<string>();
+
         var targetFramework = new FrameworkName(startupProject.TargetFrameworkMoniker!);
         if (targetFramework.Identifier == ".NETFramework")
         {
@@ -162,36 +162,39 @@ internal class RootCommand : CommandBase
             }
 
             executable = "dotnet";
-            args.Add("exec");
-            args.Add("--depsfile");
-            args.Add(depsFile);
+            processArguments.Add("exec");
+            processArguments.Add("--depsfile");
+            processArguments.Add(depsFile);
 
             if (!string.IsNullOrEmpty(projectAssetsFile))
             {
                 using var file = File.OpenRead(projectAssetsFile);
                 using var reader = JsonDocument.Parse(file);
                 var projectAssets = reader.RootElement;
-                var packageFolders = projectAssets.GetProperty("packageFolders").EnumerateObject().Select(p => p.Name);
+                var packageFolders = projectAssets.GetProperty("packageFolders")
+                    .EnumerateObject().Select(p => Path.TrimEndingDirectorySeparator(p.Name)).ToList();
 
                 foreach (var packageFolder in packageFolders)
                 {
-                    args.Add("--additionalprobingpath");
-                    args.Add(packageFolder.TrimEnd(Path.DirectorySeparatorChar));
+                    processArguments.Add("--additionalprobingpath");
+                    processArguments.Add(packageFolder);
                 }
+
+                additionalProbingPaths = packageFolders;
             }
 
             if (File.Exists(runtimeConfig))
             {
-                args.Add("--runtimeconfig");
-                args.Add(runtimeConfig);
+                processArguments.Add("--runtimeconfig");
+                processArguments.Add(runtimeConfig);
             }
-            else if (startupProject.RuntimeFrameworkVersion!.Length != 0)
+            else if (!string.IsNullOrEmpty(startupProject.RuntimeFrameworkVersion))
             {
-                args.Add("--fx-version");
-                args.Add(startupProject.RuntimeFrameworkVersion);
+                processArguments.Add("--fx-version");
+                processArguments.Add(startupProject.RuntimeFrameworkVersion);
             }
 
-            args.Add(Path.Combine(toolsPath, "net", "ef.dll"));
+            processArguments.Add(Path.Join(toolsPath, "net", "ef.dll"));
         }
         else if (targetFramework.Identifier == ".NETStandard")
         {
@@ -203,71 +206,125 @@ internal class RootCommand : CommandBase
                 Resources.UnsupportedFramework(startupProject.ProjectName, targetFramework.Identifier));
         }
 
-        args.AddRange(remainingArguments);
-        args.Add("--assembly");
-        args.Add(targetPath);
-        args.Add("--project");
-        args.Add(projectFile);
-        args.Add("--startup-assembly");
-        args.Add(startupTargetPath);
-        args.Add("--startup-project");
-        args.Add(startupProjectFile);
-        args.Add("--project-dir");
-        args.Add(project.ProjectDir!);
-        args.Add("--root-namespace");
-        args.Add(project.RootNamespace!);
-        args.Add("--language");
-        args.Add(project.Language!);
-        args.Add("--framework");
-        args.Add(startupProject.TargetFramework!);
+        processArguments.AddRange(remainingArguments);
+        processArguments.Add("--assembly");
+        processArguments.Add(targetPath);
+        processArguments.Add("--project");
+        processArguments.Add(projectFile);
+        processArguments.Add("--startup-assembly");
+        processArguments.Add(startupTargetPath);
+        processArguments.Add("--startup-project");
+        processArguments.Add(startupProjectFile);
+        processArguments.Add("--project-dir");
+        processArguments.Add(project.ProjectDir!);
+        processArguments.Add("--root-namespace");
+        processArguments.Add(project.RootNamespace!);
+        processArguments.Add("--language");
+        processArguments.Add(project.Language!);
+        processArguments.Add("--framework");
+        processArguments.Add(project.TargetFramework!);
+        if (startupProject.TargetFramework != project.TargetFramework)
+        {
+            processArguments.Add("--startup-framework");
+            processArguments.Add(startupProject.TargetFramework!);
+        }
 
         var designAssembly = startupProject.DesignAssembly;
         if (!string.IsNullOrEmpty(designAssembly))
         {
-            args.Add("--design-assembly");
-            args.Add(designAssembly);
+            processArguments.Add("--design-assembly");
+            processArguments.Add(designAssembly);
         }
 
         if (configuration != null)
         {
-            args.Add("--configuration");
-            args.Add(configuration);
+            processArguments.Add("--configuration");
+            processArguments.Add(configuration);
         }
 
         if (string.Equals(project.Nullable, "enable", StringComparison.OrdinalIgnoreCase)
             || string.Equals(project.Nullable, "annotations", StringComparison.OrdinalIgnoreCase))
         {
-            args.Add("--nullable");
+            processArguments.Add("--nullable");
         }
 
-        args.Add("--working-dir");
-        args.Add(Directory.GetCurrentDirectory());
+        processArguments.Add("--working-dir");
+        processArguments.Add(Directory.GetCurrentDirectory());
 
         if (Reporter.IsVerbose)
         {
-            args.Add("--verbose");
+            processArguments.Add("--verbose");
         }
 
         if (Reporter.NoColor)
         {
-            args.Add("--no-color");
+            processArguments.Add("--no-color");
         }
 
         if (Reporter.PrefixOutput)
         {
-            args.Add("--prefix-output");
+            processArguments.Add("--prefix-output");
+        }
+
+        // Only `migrations bundle` understands these (it launches a child ef.dll for DbContext discovery);
+        // every other ef.dll command rejects unrecognized options.
+        var commands = _args!.TakeWhile(a => a[0] != '-').ToList();
+        if (IsMigrationsBundle(commands))
+        {
+            processArguments.AddRange(GetBundleHostArgs(depsFile, runtimeConfig, startupProject.RuntimeFrameworkVersion, additionalProbingPaths));
         }
 
         if (_applicationArgs!.Any())
         {
-            args.Add("--");
-            args.AddRange(_applicationArgs!);
+            processArguments.Add("--");
+            processArguments.AddRange(_applicationArgs!);
         }
 
-        return Exe.Run(executable, args, startupProject.ProjectDir);
+        return Exe.Run(executable, processArguments, startupProject.ProjectDir);
     }
 
-    private static (string, string) ResolveProjects(
+    internal static bool IsMigrationsBundle(IList<string> commands)
+        => IsCommand(commands, "migrations", "bundle");
+
+    // The startup project's host context, forwarded so `migrations bundle` can launch its out-of-process
+    // discovery child the same way this tool launched ef.dll. See https://github.com/dotnet/efcore/issues/25555.
+    internal static IReadOnlyList<string> GetBundleHostArgs(
+        string depsFile,
+        string runtimeConfig,
+        string? runtimeFrameworkVersion,
+        IReadOnlyList<string> additionalProbingPaths)
+    {
+        var args = new List<string>();
+
+        if (File.Exists(depsFile))
+        {
+            args.Add("--deps-file");
+            args.Add(depsFile);
+        }
+
+        if (File.Exists(runtimeConfig))
+        {
+            args.Add("--runtime-config");
+            args.Add(runtimeConfig);
+        }
+        else if (!string.IsNullOrEmpty(runtimeFrameworkVersion))
+        {
+            // Mirrors the host --fx-version so the child can pin the same shared framework when there is
+            // no runtimeconfig.json.
+            args.Add("--runtime-framework-version");
+            args.Add(runtimeFrameworkVersion);
+        }
+
+        foreach (var additionalProbingPath in additionalProbingPaths)
+        {
+            args.Add("--additional-probing-path");
+            args.Add(additionalProbingPath);
+        }
+
+        return args;
+    }
+
+    private static (string ProjectPath, string StartupProjectPath) ResolveProjects(
         string? projectPath,
         string? startupProjectPath)
     {
@@ -365,16 +422,49 @@ internal class RootCommand : CommandBase
                 ? configValue
                 : null;
 
+    // `migrations remove` searches the project directory anyway, and its --output-dir requires EF Core 12, so it only gets
+    // the configured directory when that is outside the project.
+    internal static string? ResolveOutputDir(IList<string> args, string? configValue, string projectDir)
+        => configValue != null
+            && (IsCommand(args, "migrations", "add")
+                || (IsCommand(args, "migrations", "remove") && !IsInDirectory(projectDir, configValue))
+                || (IsCommand(args, "database", "update") && ContainsOption(args, "--add"))
+                || IsCommand(args, "dbcontext", "scaffold")
+                || IsCommand(args, "dbcontext", "optimize"))
+            && !ContainsOption(args, "-o", "--output-dir")
+                ? configValue
+                : null;
+
+    // Resolves the path the same way as ef.dll resolves --output-dir: against the project directory.
+    internal static bool IsInDirectory(string directory, string path)
+    {
+        var relativePath = Path.GetRelativePath(directory, Path.Combine(directory, path));
+
+        return !Path.IsPathRooted(relativePath)
+            && relativePath != ".."
+            && !relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
+
     internal static List<string> CreateRemainingArguments(
         IList<string> args,
-        string? context)
+        DotNetEfConfig? config,
+        string projectDir)
     {
         var remainingArguments = new List<string>(args);
 
+        var context = ResolveContext(args, config?.Context);
         if (context != null)
         {
             remainingArguments.Add("--context");
             remainingArguments.Add(context);
+        }
+
+        var outputDir = ResolveOutputDir(args, config?.OutputDir, projectDir);
+        if (outputDir != null)
+        {
+            Reporter.WriteInformation(Resources.UsingOutputDir(outputDir, config!.Path));
+            remainingArguments.Add("--output-dir");
+            remainingArguments.Add(outputDir);
         }
 
         return remainingArguments;
@@ -382,7 +472,7 @@ internal class RootCommand : CommandBase
 
     private static bool AppliesToContext(IList<string> args)
         => args.Count >= 2
-            && (args[0], args[1]) switch
+            && (args[0].ToLowerInvariant(), args[1].ToLowerInvariant()) switch
             {
                 ("database", "drop") => true,
                 ("database", "update") => true,
@@ -397,6 +487,12 @@ internal class RootCommand : CommandBase
                 ("migrations", "script") => true,
                 _ => false
             };
+
+    // Command names are not case-sensitive, unlike option names.
+    private static bool IsCommand(IList<string> args, string command, string subcommand)
+        => args.Count >= 2
+            && string.Equals(args[0], command, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(args[1], subcommand, StringComparison.OrdinalIgnoreCase);
 
     private static bool ContainsOption(
         IList<string> args,
@@ -434,29 +530,43 @@ internal class RootCommand : CommandBase
         return dashIndex > 0 && dashIndex < targetFramework.Length - 1;
     }
 
-    private static bool ShouldHelp(IReadOnlyList<string> commands, IList<string> args)
-        => args.Count == 0
-            || commands.Count == 0
-            || (args.Count == 1
-                && commands.Count == 1
-                && (commands[0] == "database"
-                    || commands[0] == "dbcontext"
-                    || commands[0] == "migrations"));
-
-    private int ShowHelp(bool help, IEnumerable<string> commands)
+    internal static bool ValidateCommand(
+        string? name,
+        string? fullName,
+        IList<string> remainingArgs,
+        bool help)
     {
-        var app = new CommandLineApplication { Name = _command!.Name };
+        var app = new CommandLineApplication { Name = name };
 
         new EFCommand().Configure(app);
 
-        app.FullName = _command.FullName;
+        app.FullName = fullName;
 
-        var args = new List<string>(commands);
-        if (help)
+        var stack = new Stack<CommandLineApplication>();
+        stack.Push(app);
+        while (stack.Count > 0)
         {
-            args.Add("--help");
+            var current = stack.Pop();
+            if (current.Commands.Count == 0)
+            {
+                current.OnExecute(_ => 0);
+            }
+            else
+            {
+                foreach (var subcommand in current.Commands)
+                {
+                    stack.Push(subcommand);
+                }
+            }
         }
 
-        return app.Execute(args.ToArray());
+        // Help only needs the command path; anything after it isn't validated, so `--help` still wins over bad options.
+        var args = help
+            ? [.. remainingArgs.TakeWhile(a => !a.StartsWith("-", StringComparison.Ordinal)), "--help"]
+            : remainingArgs.ToArray();
+
+        app.Execute(args);
+
+        return !app.IsShowingInformation;
     }
 }

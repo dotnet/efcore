@@ -1,12 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
+using Microsoft.EntityFrameworkCore.TestModels;
 
 // ReSharper disable UnusedMember.Local
 // ReSharper disable UnusedAutoPropertyAccessor.Local
@@ -218,9 +220,9 @@ public class ChangeDetectorTest
         baxter.Demands![2] = 33;
 
         var entityEntry = context.Entry(baxter);
-    #pragma warning disable CS8620
+#pragma warning disable CS8620
         AssertDetected(entityEntry, entityEntry.Property(e => e.Demands));
-    #pragma warning restore CS8620
+#pragma warning restore CS8620
 
         context.SaveChanges();
 
@@ -713,6 +715,80 @@ public class ChangeDetectorTest
         Assert.Null(testListener.CollectionChange);
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public void Detection_preserves_configured_runtime_getter_exceptions(bool cascade)
+    {
+        var services = CreateContextServices(BuildRelationshipModel());
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var principal = new RelationshipNode { Id = 10 };
+        var node = new RelationshipNode { Id = 1, ParentId = 10 };
+        principal.Children.Add(node);
+        var principalEntry = stateManager.GetOrCreateEntry(principal);
+        var entry = stateManager.GetOrCreateEntry(node);
+        entry.SetEntityState(EntityState.Unchanged);
+        var property = (RuntimeProperty)entry.EntityType.FindProperty(nameof(RelationshipNode.Id))!;
+        property.SetGetter<RelationshipNode, int>(
+            _ => throw new InvalidOperationException("Configured key getter failed."),
+            entity => entity.Id == 0);
+        var detector = services.GetRequiredService<IChangeDetector>();
+
+        void DetectChanges()
+        {
+            if (cascade)
+            {
+                stateManager.CascadeDelete(
+                    principalEntry, force: true, foreignKeys: [entry.EntityType.FindNavigation(nameof(RelationshipNode.Parent))!.ForeignKey]);
+            }
+            else
+            {
+                detector.DetectChanges(entry);
+            }
+        }
+
+        Assert.Equal(
+            "Configured key getter failed.",
+            Assert.Throws<InvalidOperationException>(DetectChanges).Message);
+        Assert.Equal(EntityState.Unchanged, entry.EntityState);
+        Assert.False(entry.IsModified(property));
+        Assert.Equal(1, node.Id);
+        Assert.Equal(1, entry.GetRelationshipSnapshotValue(property));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Full_detection_visits_a_shared_principal_once_in_a_cycle_and_blocks_reentrant_detection(bool selfReference)
+    {
+        var services = CreateContextServices(BuildRelationshipModel());
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var root = new RelationshipNode { Id = 3, ParentId = selfReference ? 3 : 1, OtherId = selfReference ? 3 : 1 };
+        var principal = selfReference ? root : new RelationshipNode { Id = 1, ParentId = 3 };
+        if (!selfReference)
+        {
+            stateManager.GetOrCreateEntry(principal).SetEntityState(EntityState.Unchanged);
+        }
+        var entry = stateManager.GetOrCreateEntry(root);
+        entry.SetEntityState(EntityState.Unchanged);
+        var detector = services.GetRequiredService<IChangeDetector>();
+        var detected = new List<object>();
+        detector.DetectingEntityChanges += (_, args) =>
+        {
+            detected.Add(args.Entry.Entity);
+            detector.DetectChanges(entry);
+        };
+
+        detector.DetectChanges(entry);
+
+        Assert.Equal(selfReference ? 1 : 2, detected.Count);
+        Assert.Same(principal, detected[0]);
+        Assert.Same(root, detected[^1]);
+        detected.Clear();
+
+        detector.DetectChanges(entry);
+
+        Assert.Equal(selfReference ? 1 : 2, detected.Count);
+        Assert.Same(principal, detected[0]);
+        Assert.Same(root, detected[^1]);
+    }
+
     [Fact]
     public void Ignores_no_change_to_foreign_key()
     {
@@ -985,6 +1061,122 @@ public class ChangeDetectorTest
         Assert.Null(testListener.ReferenceChange);
     }
 
+    [Theory]
+    [InlineData(0, 0, 0, false, false)]
+    [InlineData(0, 0, 1, false, false)]
+    [InlineData(1, 0, 0, false, false)]
+    [InlineData(1, 1, 0, false, false)]
+    [InlineData(1, 0, 1, false, false)]
+    [InlineData(1, 1, 2, false, false)]
+    [InlineData(3, 1, 0, false, false)]
+    [InlineData(3, 0, 0, false, false)]
+    [InlineData(3, 3, 0, false, false)]
+    [InlineData(3, 3, 0, true, false)]
+    [InlineData(3, 1, 2, false, false)]
+    [InlineData(1, 1, 0, false, true)]
+    [InlineData(0, 0, 1, false, true)]
+    [InlineData(3, 3, 0, false, true)]
+    [InlineData(-1, 0, 0, false, false)]
+    [InlineData(-1, 0, 1, false, false)]
+    [InlineData(0, -1, 0, false, false)]
+    [InlineData(1, -1, 0, false, false)]
+    public void Full_detection_differences_collections_by_reference_in_one_enumeration(
+        int originalCount,
+        int retainedCount,
+        int addedCount,
+        bool reverse,
+        bool duplicate)
+    {
+        var builder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        builder.Entity<CollectionPrincipal>()
+            .HasMany(e => e.Items).WithOne(e => e.Principal).HasForeignKey(e => e.PrincipalId);
+        var services = CreateContextServices(builder.Model.FinalizeModel());
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var originals = Enumerable.Range(1, Math.Max(0, originalCount))
+            .Select(id => new CollectionDependent { Id = id }).ToArray();
+        var additions = Enumerable.Range(10, addedCount)
+            .Select(id => new CollectionDependent { Id = id }).ToArray();
+        foreach (var item in originals.Concat(additions))
+        {
+            stateManager.GetOrCreateEntry(item).SetEntityState(EntityState.Unchanged);
+        }
+
+        var collection = new SingleEnumerationCollection<CollectionDependent>();
+        foreach (var item in originals)
+        {
+            collection.Add(item);
+        }
+
+        var principal = new CollectionPrincipal { Id = 77, Items = originalCount < 0 ? null : collection };
+        var entry = stateManager.GetOrCreateEntry(principal);
+        entry.SetEntityState(EntityState.Unchanged);
+
+        var retained = originals.Take(Math.Max(0, retainedCount)).ToArray();
+        var current = retained.Concat(additions).ToList();
+        if (reverse)
+        {
+            current.Reverse();
+        }
+
+        if (duplicate)
+        {
+            current.Add(current[0]);
+        }
+
+        collection.Clear();
+        foreach (var item in current)
+        {
+            collection.Add(item);
+        }
+
+        principal.Items = retainedCount < 0 ? null : collection;
+        var listener = services.GetRequiredService<TestRelationshipListener>();
+        listener.CollectionChange = null!;
+        collection.StartCounting();
+
+        services.GetRequiredService<IChangeDetector>().DetectChanges(entry);
+
+        Assert.Equal(retainedCount < 0 ? 0 : 1, collection.Enumerations);
+        Assert.Equal(collection.Enumerations, collection.Disposals);
+        var expectedAdded = additions.ToList();
+        if (duplicate && retained.Length > 0)
+        {
+            // A repeated snapshot member is an addition on its second occurrence,
+            // just as in the original set-based differencing algorithm.
+            expectedAdded.Add(retained[0]);
+        }
+
+        var expectedRemoved = originals.Skip(Math.Max(0, retainedCount)).ToArray();
+        if (expectedAdded.Count == 0 && expectedRemoved.Length == 0)
+        {
+            Assert.Null(listener.CollectionChange);
+        }
+        else
+        {
+            Assert.Same(entry, listener.CollectionChange.Item1);
+            Assert.Equal(nameof(CollectionPrincipal.Items), listener.CollectionChange.Item2.Name);
+            var actualAdded = listener.CollectionChange.Item3.ToArray();
+            var actualRemoved = listener.CollectionChange.Item4.ToArray();
+            Assert.Equal(expectedAdded.Count, actualAdded.Length);
+            Assert.Equal(expectedRemoved.Length, actualRemoved.Length);
+            Assert.All(expectedAdded, item => Assert.Contains(actualAdded, value => ReferenceEquals(item, value)));
+            Assert.All(expectedRemoved, item => Assert.Contains(actualRemoved, value => ReferenceEquals(item, value)));
+        }
+
+        Assert.Equal(EntityState.Unchanged, entry.EntityState);
+        foreach (var item in retained.Concat(additions))
+        {
+            Assert.Equal(77, item.PrincipalId);
+            Assert.Same(principal, item.Principal);
+        }
+
+        foreach (var item in expectedRemoved)
+        {
+            Assert.Null(item.PrincipalId);
+            Assert.Null(item.Principal);
+        }
+    }
+
     [Fact]
     public void Skips_detecting_changes_to_primary_principal_key_for_notification_entities()
     {
@@ -1029,6 +1221,10 @@ public class ChangeDetectorTest
         Assert.Null(testListener.KeyChange);
         Assert.Null(testListener.ReferenceChange);
         Assert.Null(testListener.CollectionChange);
+        Assert.Equal(EntityState.Unchanged, entry.EntityState);
+        Assert.False(entry.IsModified(entry.EntityType.FindProperty(nameof(ProductWithChanged.DependentId))!));
+        Assert.Equal(77, entry.GetRelationshipSnapshotValue(entry.EntityType.FindProperty(nameof(ProductWithChanged.DependentId))!));
+        Assert.Equal(78, product.DependentId);
     }
 
     [Fact]
@@ -1049,7 +1245,8 @@ public class ChangeDetectorTest
         var entry = stateManager.GetOrCreateEntry(product);
         entry.SetEntityState(EntityState.Unchanged);
 
-        product.Category = new CategoryWithChanged { Id = 2 };
+        var replacement = new CategoryWithChanged { Id = 2 };
+        product.Category = replacement;
 
         changeDetector.DetectChanges(stateManager);
 
@@ -1058,6 +1255,10 @@ public class ChangeDetectorTest
         Assert.Null(testListener.ReferenceChange);
         Assert.Null(testListener.CollectionChange);
         Assert.Null(testListener.KeyChange);
+        Assert.Equal(EntityState.Unchanged, entry.EntityState);
+        Assert.Equal(1, product.DependentId);
+        Assert.Same(category, entry.GetRelationshipSnapshotValue(entry.EntityType.FindNavigation(nameof(ProductWithChanged.Category))!));
+        Assert.Null(stateManager.TryGetEntry(replacement));
     }
 
     [Fact]
@@ -1738,6 +1939,987 @@ public class ChangeDetectorTest
         Assert.Equal(EntityState.Added, testAttacher.Attached.Item2);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Detects_change_of_nullable_collection_navigation_between_null_and_non_null(bool startNull, bool withChild)
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent
+        {
+            Id = 1,
+            Children = startNull ? null : withChild ? [new NullableCollectionChild { Id = 2 }] : []
+        };
+        context.Attach(parent);
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+
+        parent.Children = startNull ? [] : null;
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Ignores_replacement_of_nullable_collection_navigation_by_another_non_null_collection()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [] };
+        context.Attach(parent);
+
+        parent.Children = [new NullableCollectionChild { Id = 2 }];
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Ignores_change_from_empty_to_null_of_collection_navigation_that_is_not_nullable()
+    {
+        using var context = new NotNullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [] };
+        context.Attach(parent);
+
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Reverting_a_nullness_change_before_saving_keeps_the_modification_like_for_a_property()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [] };
+        context.Attach(parent);
+
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+
+        parent.Children = [];
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Unmodifying_a_nullable_collection_navigation_through_the_internal_entry_reverts_and_is_not_detected_again(
+        bool detectChanges)
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var children = new List<NullableCollectionChild>();
+        var parent = new NullableCollectionParent { Id = 1, Children = children };
+        context.Attach(parent);
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+
+        var entry = context.Entry(parent);
+        entry.GetInfrastructure().SetNavigationModified(
+            (INavigation)entry.Metadata.FindNavigation(nameof(NullableCollectionParent.Children))!, isModified: false);
+        if (detectChanges)
+        {
+            context.ChangeTracker.DetectChanges();
+        }
+
+        Assert.Same(children, parent.Children);
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Unmodifying_a_nullable_collection_navigation_can_accept_the_current_value_instead_of_reverting()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [] };
+        context.Attach(parent);
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+
+        var entry = context.Entry(parent);
+        entry.GetInfrastructure().SetNavigationModified(
+            (INavigation)entry.Metadata.FindNavigation(nameof(NullableCollectionParent.Children))!, isModified: false, acceptChanges: true);
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Null(parent.Children);
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Unmodifying_an_unrelated_property_does_not_revert_a_nullness_change()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Name = "A", Children = [] };
+        context.Attach(parent);
+
+        parent.Name = "B";
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+
+        context.Entry(parent).Property(p => p.Name).IsModified = false;
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Detecting_nullness_changes_repeatedly_keeps_the_same_result()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [] };
+        context.Attach(parent);
+
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Accepting_a_nullness_change_resets_the_baseline(bool save)
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [] };
+        if (save)
+        {
+            context.Add(parent);
+            context.SaveChanges();
+            Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        }
+        else
+        {
+            context.Attach(parent);
+        }
+
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        if (save)
+        {
+            context.SaveChanges();
+        }
+        else
+        {
+            context.ChangeTracker.AcceptAllChanges();
+        }
+
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        context.ChangeTracker.DetectChanges();
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+
+        parent.Children = [];
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Setting_state_to_Modified_flags_a_nullable_collection_navigation(bool empty)
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = empty ? [] : null };
+        context.Attach(parent);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        context.Entry(parent).State = EntityState.Modified;
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Update_flags_a_collection_navigation_of_a_disconnected_entity_only_if_nullable(bool nullable)
+    {
+        using DbContext context = nullable
+            ? new NullableCollectionNavigationContext()
+            : new NotNullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = null };
+
+        context.Update(parent);
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.Equal(nullable, NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Flag_of_a_nullable_collection_navigation_set_by_an_explicit_Modified_state_survives_DetectChanges()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = null };
+        context.Update(parent);
+
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Theory]
+    [InlineData(EntityState.Unchanged)]
+    [InlineData(EntityState.Added)]
+    public void Setting_state_from_Modified_clears_the_flag_of_a_nullable_collection_navigation(EntityState state)
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = null };
+        context.Update(parent);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        context.Entry(parent).State = state;
+
+        Assert.Equal(state, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+        Assert.False(context.Entry(parent).Collection(p => p.Children!).IsModified);
+    }
+
+    [Fact]
+    public void Saving_an_explicitly_modified_entity_clears_the_flag_of_a_nullable_collection_navigation()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [] };
+        context.Add(parent);
+        context.SaveChanges();
+
+        context.Entry(parent).State = EntityState.Modified;
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        context.SaveChanges();
+
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Setting_the_original_value_of_a_nullable_collection_navigation_to_null_detects_a_nullness_change(bool startNull)
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = startNull ? null : [] };
+        context.Attach(parent);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        var entry = context.Entry(parent);
+        entry.GetInfrastructure().SetOriginalValue(entry.Metadata.FindNavigation(nameof(NullableCollectionParent.Children))!, null);
+
+        // Setting the original value to match the current value is not a change.
+        Assert.Equal(startNull ? EntityState.Unchanged : EntityState.Modified, context.Entry(parent).State);
+        Assert.Equal(!startNull, NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Setting_the_original_value_of_a_nullable_collection_navigation_does_not_unmodify_a_detected_change()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [] };
+        context.Attach(parent);
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        var entry = context.Entry(parent);
+        entry.GetInfrastructure().SetOriginalValue(entry.Metadata.FindNavigation(nameof(NullableCollectionParent.Children))!, null);
+
+        // Like for properties, changing the original value does not unmodify what was already modified.
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Setting_state_to_Unchanged_after_a_detected_nullness_change_is_not_detected_again()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [new NullableCollectionChild { Id = 2 }] };
+        context.Attach(parent);
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        context.Entry(parent).State = EntityState.Unchanged;
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Detects_nullness_change_of_an_entity_with_more_original_values_than_fit_in_one_snapshot()
+    {
+        using var context = new ManyPropertiesNullableCollectionContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [] };
+        context.Attach(parent);
+        var entry = context.Entry(parent);
+        entry.Property<int>("P27").CurrentValue = 27;
+        entry.Property<int>("P27").OriginalValue = 27;
+
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+
+        // The original values are split across several snapshots, and the navigation starts the second one
+        Assert.Equal(EntityState.Modified, entry.State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+        Assert.NotNull(((InternalEntityEntry)entry.GetInfrastructure()).GetOriginalValue(entry.Metadata.FindNavigation("Children")!));
+        Assert.Equal(27, entry.Property<int>("P27").OriginalValue);
+    }
+
+    private class ManyPropertiesNullableCollectionContext : NullableCollectionNavigationContext
+    {
+        protected internal override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            // With Id and Name, the navigation is the 31st original value
+            for (var i = 0; i < Snapshot.MaxGenericTypes - 2; i++)
+            {
+                modelBuilder.Entity<NullableCollectionParent>().Property<int>("P" + i);
+            }
+        }
+    }
+
+    [Fact]
+    public void Setting_state_to_Unchanged_rejects_a_nullness_change_like_a_property_change()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Name = "A", Children = null };
+        context.Attach(parent);
+
+        // Neither change has been detected yet
+        parent.Children = [];
+        parent.Name = "B";
+        context.Entry(parent).State = EntityState.Modified;
+        context.Entry(parent).State = EntityState.Unchanged;
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal("A", parent.Name);
+        Assert.Null(parent.Children);
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Setting_an_Added_entity_with_a_nullness_change_to_Unchanged_accepts_the_change()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = null };
+        context.Add(parent);
+        parent.Children = [];
+        context.ChangeTracker.DetectChanges();
+
+        context.Entry(parent).State = EntityState.Unchanged;
+        context.ChangeTracker.DetectChanges();
+
+        Assert.NotNull(parent.Children);
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Original_value_of_a_nullable_collection_navigation_is_not_a_copy_of_the_collection()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var children = new List<NullableCollectionChild> { new() { Id = 2 } };
+        var parent = new NullableCollectionParent { Id = 1, Children = children };
+        context.Attach(parent);
+
+        var entry = context.Entry(parent);
+        var original = entry.GetInfrastructure().GetOriginalValue(
+            entry.Metadata.FindNavigation(nameof(NullableCollectionParent.Children))!);
+
+        Assert.Same(children, original);
+    }
+
+    [Fact]
+    public void Detects_nullness_change_of_a_navigation_declared_on_a_base_type_for_a_derived_entity()
+    {
+        using var context = new DerivedNullableCollectionNavigationContext();
+        var parent = new DerivedNullableCollectionParent { Id = 1, Children = [], Extra = "X" };
+        context.Attach(parent);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Detects_nullness_change_of_a_snapshot_tracked_derived_entity_whose_base_type_uses_notifications(bool startNull)
+    {
+        using var context = new MixedStrategiesNullableCollectionContext();
+        Assert.Equal(
+            ChangeTrackingStrategy.Snapshot,
+            context.Model.FindEntityType(typeof(DerivedNotifyingNullableCollectionParent))!.GetChangeTrackingStrategy());
+
+        var parent = new DerivedNotifyingNullableCollectionParent { Id = 1, Children = startNull ? null : [] };
+        context.Attach(parent);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        parent.Children = startNull ? [] : null;
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Detects_nullness_change_of_a_notifying_base_entity_whose_derived_type_uses_snapshot_tracking(bool startNull)
+    {
+        using var context = new MixedStrategiesNullableCollectionContext();
+        var parent = new NotifyingNullableCollectionParent { Id = 1, Children = startNull ? null : [] };
+        context.Attach(parent);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        parent.Children = startNull ? [] : null;
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        // Changing it back is not a nullness change from the original value, but, like for a property, the navigation stays modified
+        parent.Children = startNull ? null : [];
+        context.ChangeTracker.DetectChanges();
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Nullness_change_of_a_derived_entity_does_not_affect_its_other_properties()
+    {
+        using var context = new DerivedNullableCollectionNavigationContext();
+        var parent = new DerivedNullableCollectionParent { Id = 1, Children = [], Extra = "X" };
+        context.Attach(parent);
+
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+
+        var entry = context.Entry(parent);
+        Assert.False(entry.Property(p => p.Extra).IsModified);
+        Assert.False(entry.Property(p => p.Name).IsModified);
+    }
+
+    [Fact]
+    public void Changing_the_nullness_of_an_Added_entity_does_not_flag_the_navigation()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = null };
+        context.Add(parent);
+
+        parent.Children = [];
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Added, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Deleting_an_entity_with_a_detected_nullness_change_saves_without_error()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [] };
+        context.Add(parent);
+        context.SaveChanges();
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        context.Remove(parent);
+        context.SaveChanges();
+
+        Assert.Equal(EntityState.Detached, context.Entry(parent).State);
+    }
+
+    [Fact]
+    public void Ignores_nullness_change_on_a_Deleted_entity()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [] };
+        context.Attach(parent);
+        context.Entry(parent).State = EntityState.Deleted;
+
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Deleted, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Pending_change_from_null_to_empty_is_kept_by_a_second_DetectChanges()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = null };
+        context.Attach(parent);
+        parent.Children = [];
+        context.ChangeTracker.DetectChanges();
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        parent.Children = [new NullableCollectionChild { Id = 5 }];
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Theory]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications, false)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotifications, false)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues, false)]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications, true)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotifications, true)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues, true)]
+    public void Handles_notification_of_nullable_collection_navigation_change_between_null_and_empty(
+        ChangeTrackingStrategy strategy,
+        bool startNull)
+    {
+        using var context = NotifyingNullableCollectionContext.Create(strategy);
+        var parent = new NotifyingNullableCollectionParent { Id = 1, Children = startNull ? null : [] };
+        context.Attach(parent);
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+
+        parent.Children = startNull ? [] : null;
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Fact]
+    public void Handles_notification_of_replacing_a_nullable_collection_navigation_with_another_collection_as_no_nullness_change()
+    {
+        using var context = NotifyingNullableCollectionContext.Create(ChangeTrackingStrategy.ChangedNotifications);
+        var parent = new NotifyingNullableCollectionParent { Id = 1, Children = [] };
+        context.Attach(parent);
+
+        parent.Children = [new NotifyingNullableCollectionChild { Id = 2 }];
+
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Theory]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications, true)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotifications, true)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues, true)]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications, false)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotifications, false)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues, false)]
+    public void Brings_in_elements_on_notification_of_a_populated_collection_assigned_to_a_nullable_collection_navigation(
+        ChangeTrackingStrategy strategy,
+        bool startNull)
+    {
+        using var context = NotifyingNullableCollectionContext.Create(strategy);
+        var tracked = new NotifyingNullableCollectionChild { Id = 100 };
+        var parent = new NotifyingNullableCollectionParent { Id = 1, Children = startNull ? null : [tracked] };
+        context.Attach(parent);
+
+        var child = new NotifyingNullableCollectionChild();
+        parent.Children = startNull ? [child] : [tracked, child];
+
+        Assert.Equal(EntityState.Added, context.Entry(child).State);
+        Assert.Equal(1, context.Entry(child).Property<int>("NotifyingNullableCollectionParentId").CurrentValue);
+        if (!startNull)
+        {
+            Assert.Equal(EntityState.Unchanged, context.Entry(tracked).State);
+        }
+
+        // Without original values, any assignment marks the navigation as modified
+        Assert.Equal(
+            startNull || strategy == ChangeTrackingStrategy.ChangingAndChangedNotifications,
+            NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        // Adding to the assigned collection is also tracked
+        var another = new NotifyingNullableCollectionChild();
+        parent.Children!.Add(another);
+        Assert.Equal(EntityState.Added, context.Entry(another).State);
+    }
+
+    [Theory]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications, true)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotifications, true)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues, true)]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications, false)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotifications, false)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues, false)]
+    public void Removes_elements_on_notification_of_a_populated_nullable_collection_navigation_being_replaced(
+        ChangeTrackingStrategy strategy,
+        bool toNull)
+    {
+        using var context = NotifyingNullableCollectionContext.Create(strategy);
+        var removed = new NotifyingNullableCollectionChild { Id = 2 };
+        var kept = new NotifyingNullableCollectionChild { Id = 3 };
+        var parent = new NotifyingNullableCollectionParent { Id = 1, Children = [removed, kept] };
+        context.Attach(parent);
+
+        parent.Children = toNull ? null : [kept];
+
+        // Like for snapshot change tracking, an owned element that is removed is deleted
+        Assert.Equal(EntityState.Deleted, context.Entry(removed).State);
+        Assert.Equal(toNull ? EntityState.Deleted : EntityState.Unchanged, context.Entry(kept).State);
+    }
+
+    [Theory]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotifications)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues)]
+    public void Removes_elements_on_notification_of_a_nullable_collection_navigation_replaced_more_than_once(
+        ChangeTrackingStrategy strategy)
+    {
+        using var context = NotifyingNullableCollectionContext.Create(strategy);
+        var parent = new NotifyingNullableCollectionParent { Id = 1, Children = [] };
+        context.Attach(parent);
+
+        var child = new NotifyingNullableCollectionChild();
+        parent.Children = [child];
+        Assert.Equal(EntityState.Added, context.Entry(child).State);
+
+        // The elements of the collection that is replaced aren't the ones the navigation had originally
+        parent.Children = null;
+        Assert.Equal(EntityState.Detached, context.Entry(child).State);
+        Assert.Single(context.ChangeTracker.Entries());
+    }
+
+    [Theory]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications, false)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues, false)]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications, true)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues, true)]
+    public void Rejecting_a_nullness_change_on_notification_restores_the_elements_and_tracks_the_restored_collection(
+        ChangeTrackingStrategy strategy,
+        bool setUnchanged)
+    {
+        using var context = NotifyingNullableCollectionContext.Create(strategy);
+        var child = new NotifyingNullableCollectionChild { Id = 2 };
+        var children = new ObservableHashSet<NotifyingNullableCollectionChild> { child };
+        var parent = new NotifyingNullableCollectionParent { Id = 1, Children = children };
+        context.Attach(parent);
+
+        parent.Children = null;
+        Assert.Equal(EntityState.Deleted, context.Entry(child).State);
+
+        if (setUnchanged)
+        {
+            context.Entry(parent).State = EntityState.Unchanged;
+        }
+        else
+        {
+            context.Entry(parent).Collection(p => p.Children!).IsModified = false;
+        }
+
+        Assert.Same(children, parent.Children);
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        // Like an owned element that is removed and added back, the element is undeleted
+        Assert.Equal(EntityState.Modified, context.Entry(child).State);
+
+        var added = new NotifyingNullableCollectionChild();
+        children.Add(added);
+        Assert.Equal(EntityState.Added, context.Entry(added).State);
+        Assert.Equal(3, context.ChangeTracker.Entries().Count());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rejecting_a_nullness_change_restores_the_elements(bool setUnchanged)
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var child = new NullableCollectionChild { Id = 2 };
+        var children = new List<NullableCollectionChild> { child };
+        var parent = new NullableCollectionParent { Id = 1, Children = children };
+        context.Attach(parent);
+
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+        Assert.Equal(EntityState.Deleted, context.Entry(child).State);
+
+        if (setUnchanged)
+        {
+            context.Entry(parent).State = EntityState.Unchanged;
+        }
+        else
+        {
+            context.Entry(parent).Collection(p => p.Children!).IsModified = false;
+        }
+
+        Assert.Same(children, parent.Children);
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        // Like an owned element that is removed and added back, the element is undeleted
+        Assert.Equal(EntityState.Modified, context.Entry(child).State);
+
+        context.ChangeTracker.DetectChanges();
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        Assert.Equal(EntityState.Modified, context.Entry(child).State);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Modified_flag_of_a_nullable_collection_whose_index_is_past_the_last_property_is_cleared(bool acceptChanges)
+    {
+        using var context = new ManyNullableCollectionsContext();
+        var parent = new ManyNullableCollectionsParent { Id = 1, First = [], Second = [], Third = [] };
+        context.Attach(parent);
+        var entry = context.Entry(parent);
+
+        // With a single property, the flag of the last navigation is stored in a slot that no property uses
+        Assert.Equal(1, entry.Metadata.GetProperties().Count());
+        parent.Third = null;
+        context.ChangeTracker.DetectChanges();
+        Assert.Equal(EntityState.Modified, entry.State);
+        Assert.True(entry.Collection(p => p.Third!).IsModified);
+
+        if (acceptChanges)
+        {
+            context.ChangeTracker.AcceptAllChanges();
+            Assert.Null(parent.Third);
+        }
+        else
+        {
+            entry.State = EntityState.Unchanged;
+            Assert.NotNull(parent.Third);
+        }
+
+        Assert.Equal(EntityState.Unchanged, entry.State);
+        Assert.False(entry.Collection(p => p.Third!).IsModified);
+
+        context.ChangeTracker.DetectChanges();
+        Assert.Equal(EntityState.Unchanged, entry.State);
+    }
+
+    private class ManyNullableCollectionsParent
+    {
+        public int Id { get; set; }
+        public List<NullableCollectionChild>? First { get; set; }
+        public List<NullableCollectionChild>? Second { get; set; }
+        public List<NullableCollectionChild>? Third { get; set; }
+    }
+
+    private class ManyNullableCollectionsContext : DbContext
+    {
+        public ManyNullableCollectionsContext()
+            => ChangeTracker.AutoDetectChangesEnabled = false;
+
+        protected internal override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+            => optionsBuilder
+                .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                .ReplaceService<IModelValidator, ModelValidator>();
+
+        protected internal override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<ManyNullableCollectionsParent>(b =>
+            {
+                b.OwnsMany(p => p.First);
+                b.OwnsMany(p => p.Second);
+                b.OwnsMany(p => p.Third);
+                b.Navigation(p => p.First).IsRequired(false);
+                b.Navigation(p => p.Second).IsRequired(false);
+                b.Navigation(p => p.Third).IsRequired(false);
+            });
+    }
+
+    [Fact]
+    public void Nullness_change_is_not_reported_as_modified_for_an_entity_that_is_not_Modified()
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var parent = new NullableCollectionParent { Id = 1, Children = [] };
+        context.Attach(parent);
+
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        // Like for properties, the navigation of a deleted entity isn't modified
+        context.Remove(parent);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+        Assert.False(context.Entry(parent).Collection(p => p.Children!).IsModified);
+
+        // Nor is the navigation of an added entity
+        var added = new NullableCollectionParent { Id = 2, Children = null };
+        context.Add(added);
+        context.Entry(added).Collection(p => p.Children!).IsModified = true;
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, added));
+    }
+
+    [Theory]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotifications)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues)]
+    public void Update_flags_a_notifying_nullable_collection_navigation_of_a_disconnected_entity(ChangeTrackingStrategy strategy)
+    {
+        using var context = NotifyingNullableCollectionContext.Create(strategy);
+        var parent = new NotifyingNullableCollectionParent { Id = 1, Children = null };
+
+        context.Update(parent);
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Theory]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotifications)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues)]
+    public void Saving_a_notifying_nullness_change_resets_the_baseline(ChangeTrackingStrategy strategy)
+    {
+        using var context = NotifyingNullableCollectionContext.Create(strategy);
+        var parent = new NotifyingNullableCollectionParent { Id = 1, Children = [] };
+        context.Add(parent);
+        context.SaveChanges();
+
+        parent.Children = null;
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+        context.SaveChanges();
+
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        parent.Children = [];
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    private static IModel BuildRelationshipModel()
+    {
+        var builder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        builder.Entity<RelationshipNode>(b =>
+        {
+            b.Property(e => e.Id).ValueGeneratedNever();
+            b.Ignore(e => e.ThrowOnNameRead);
+            b.Property(e => e.Name).UsePropertyAccessMode(PropertyAccessMode.Property);
+            b.HasOne(e => e.Parent).WithMany(e => e.Children).HasForeignKey(e => e.ParentId);
+            b.HasOne(e => e.Other).WithMany().HasForeignKey(e => e.OtherId);
+        });
+
+        return builder.Model.FinalizeModel();
+    }
+
+    private class RelationshipNode
+    {
+        private string _name = "";
+
+        public int Id { get; set; }
+        public int? ParentId { get; set; }
+        public RelationshipNode? Parent { get; set; }
+        public int? OtherId { get; set; }
+        public RelationshipNode? Other { get; set; }
+        public List<RelationshipNode> Children { get; } = [];
+        public bool ThrowOnNameRead { get; set; }
+
+        public string Name
+        {
+            get => ThrowOnNameRead ? throw new InvalidOperationException("Unrelated accessor was read.") : _name;
+            set => _name = value;
+        }
+    }
+
+    private class CollectionPrincipal
+    {
+        public int Id { get; set; }
+        public ICollection<CollectionDependent>? Items { get; set; }
+    }
+
+    private class CollectionDependent
+    {
+        public int Id { get; set; }
+        public int? PrincipalId { get; set; }
+        public CollectionPrincipal? Principal { get; set; }
+
+        public override bool Equals(object? obj)
+            => throw new InvalidOperationException("Entity equality must not be used.");
+
+        public override int GetHashCode()
+            => throw new InvalidOperationException("Entity hashing must not be used.");
+    }
+
+    private class SingleEnumerationCollection<T> : ICollection<T>
+        where T : class
+    {
+        private readonly List<T> _items = [];
+        private bool _counting;
+
+        public int Enumerations { get; private set; }
+        public int Disposals { get; private set; }
+        public int Count => _items.Count;
+        public bool IsReadOnly => false;
+
+        public void StartCounting()
+            => _counting = true;
+
+        public void Add(T item)
+            => _items.Add(item);
+
+        public void Clear()
+            => _items.Clear();
+
+        public bool Contains(T item)
+            => _items.Any(value => ReferenceEquals(value, item));
+
+        public void CopyTo(T[] array, int arrayIndex)
+            => _items.CopyTo(array, arrayIndex);
+
+        public bool Remove(T item)
+        {
+            var index = _items.FindIndex(value => ReferenceEquals(value, item));
+            if (index < 0)
+            {
+                return false;
+            }
+
+            _items.RemoveAt(index);
+            return true;
+        }
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            if (_counting)
+            {
+                Assert.Equal(1, ++Enumerations);
+            }
+
+            return Enumerate().GetEnumerator();
+        }
+
+        private IEnumerable<T> Enumerate()
+        {
+            try
+            {
+                foreach (var item in _items)
+                {
+                    yield return item;
+                }
+            }
+            finally
+            {
+                if (_counting)
+                {
+                    Disposals++;
+                }
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator()
+            => GetEnumerator();
+    }
+
     private class Category
     {
         public int Id { get; set; }
@@ -2118,6 +3300,8 @@ public class ChangeDetectorTest
         attacher, new StructuralTypeMaterializerSource(
             new StructuralTypeMaterializerSourceDependencies([])))
     {
+        public List<(InternalEntityEntry Entry, IProperty Property)> KeyChanges { get; } = [];
+
         public Tuple<InternalEntityEntry, IProperty, IEnumerable<IKey>, IEnumerable<IForeignKey>, object?, object?> KeyChange
         {
             get;
@@ -2140,14 +3324,14 @@ public class ChangeDetectorTest
 
         public override void NavigationCollectionChanged(
             InternalEntityEntry entry,
-            INavigationBase navigation,
+            INavigationBase navigationBase,
             IEnumerable<object> added,
             IEnumerable<object> removed)
         {
             // ReSharper disable PossibleMultipleEnumeration
-            CollectionChange = Tuple.Create(entry, navigation, added, removed);
+            CollectionChange = Tuple.Create(entry, navigationBase, added, removed);
 
-            base.NavigationCollectionChanged(entry, navigation, added, removed);
+            base.NavigationCollectionChanged(entry, navigationBase, added, removed);
             // ReSharper restore PossibleMultipleEnumeration
         }
 
@@ -2159,6 +3343,7 @@ public class ChangeDetectorTest
             object? oldValue,
             object? newValue)
         {
+            KeyChanges.Add((entry, property));
             KeyChange = Tuple.Create(entry, property, containingPrincipalKeys, containingForeignKeys, oldValue, newValue);
 
             base.KeyPropertyChanged(entry, property, containingPrincipalKeys, containingForeignKeys, oldValue, newValue);

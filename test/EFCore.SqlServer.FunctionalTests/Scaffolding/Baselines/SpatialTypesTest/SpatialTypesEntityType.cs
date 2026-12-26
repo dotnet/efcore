@@ -66,6 +66,7 @@ public partial class SpatialTypesEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.IdentityColumn);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("AbstractBaseUnsafeAccessors.Id", "TestNamespace") });
 
         var point = runtimeEntityType.AddProperty(
             "Point",

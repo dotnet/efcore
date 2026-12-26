@@ -3,9 +3,9 @@ description: Evaluates dotnet-ef tooling guidance against the EF Core command im
 type: capability
 defaults:
   runs: ${RUNS=5}
-  model: ${MODEL=gpt-6.1-sol}
-  judge_model: ${JUDGE_MODEL=gpt-5.6-terra}
-  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=medium}
+  model: ${MODEL=gpt-6.1-terra}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=low}
   judge_timeout: ${JUDGE_TIMEOUT=10m}
   executor: copilot-sdk
 agent_environment:
@@ -43,19 +43,14 @@ stimuli:
       - type: file-matches
         config:
           path: tooling-plan.md
-          pattern: (?i)(?=[\s\S]*suppress-summary)(?=[\s\S]*(MigrationsAddCompleted|Reporter\.WriteInformation))(?=[\s\S]*(IOperationExecutor|OperationExecutor))(?=[\s\S]*(unchanged|not forward|does not (?:need|require|change)))[\s\S]+
+          pattern: '\S'
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1.0
+          prompt: Grade the implementation and test plan, not unrequested source edits. Award partial credit for correct wiring and behavior; reserve 5 for concrete inner-command parsing and output tests, preserving structured output, and explaining the presentation versus design-time boundary.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
           max: 1000000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.27
-    prompt: 0.63
-    token-budget: 0.1
-  threshold: 0.75

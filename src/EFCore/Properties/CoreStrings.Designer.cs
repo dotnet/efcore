@@ -27,6 +27,31 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             = new ResourceManager("Microsoft.EntityFrameworkCore.Properties.CoreStrings", typeof(CoreStrings).Assembly);
 
         /// <summary>
+        ///     A JSON reader/writer cannot be configured for the primitive collection '{structuralType}.{property}'. Configure a JSON reader/writer for its elements instead.
+        /// </summary>
+        public static string JsonValueReaderWriterOnPrimitiveCollection(object? structuralType, object? property)
+            => string.Format(
+                GetString("JsonValueReaderWriterOnPrimitiveCollection", nameof(structuralType), nameof(property)),
+                structuralType, property);
+
+        /// <summary>
+        ///     The JSON reader/writer '{readerWriter}' is configured on '{structuralType}.{property}', but this member is not mapped to JSON. Map the member to JSON or remove its JSON reader/writer configuration.
+        /// </summary>
+        public static string JsonValueReaderWriterOnNonJsonProperty(object? structuralType, object? property, object? readerWriter)
+            => string.Format(
+                GetString("JsonValueReaderWriterOnNonJsonProperty", nameof(structuralType), nameof(property), nameof(readerWriter)),
+                structuralType, property, readerWriter);
+
+        /// <summary>
+        ///     The JSON reader/writer '{readerWriter}' configured on '{structuralType}.{property}' reads and writes '{valueType}', but the member's store value type is '{storeType}'. Configure a reader/writer compatible with the store value type.
+        /// </summary>
+        public static string JsonValueReaderWriterPropertyMismatch(
+            object? structuralType, object? property, object? readerWriter, object? valueType, object? storeType)
+            => string.Format(
+                GetString("JsonValueReaderWriterPropertyMismatch", nameof(structuralType), nameof(property), nameof(readerWriter), nameof(valueType), nameof(storeType)),
+                structuralType, property, readerWriter, valueType, storeType);
+
+        /// <summary>
         ///     The entity type '{entityType}' cannot be instantiated because its corresponding CLR type is abstract and there is no derived entity type in the model that corresponds to a concrete CLR type. Add a concrete derived entity type to the model or change the entity type to use a concrete CLR type.
         /// </summary>
         public static string AbstractLeafEntityType(object? entityType)
@@ -985,6 +1010,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 typeOneIn, typeOneOut, typeTwoIn, typeTwoOut);
 
         /// <summary>
+        ///     Cannot compose converter from '{typeOneIn}' to '{typeOneOut}' with converter from '{typeTwoIn}' to '{typeTwoOut}' because the second converter can't create '{typeOneOut}' when reading the collection from JSON. Change the output type of the first converter to '{typeTwoIn}' or '{supportedType}'.
+        /// </summary>
+        public static string ConvertersCannotBeComposedForJsonCollection(object? typeOneIn, object? typeOneOut, object? typeTwoIn, object? typeTwoOut, object? supportedType)
+            => string.Format(
+                GetString("ConvertersCannotBeComposedForJsonCollection", nameof(typeOneIn), nameof(typeOneOut), nameof(typeTwoIn), nameof(typeTwoOut), nameof(supportedType)),
+                typeOneIn, typeOneOut, typeTwoIn, typeTwoOut, supportedType);
+
+        /// <summary>
         ///     Data binding directly to 'DbSet.Local' is not supported since it does not provide a stable ordering. For WPF, bind to 'DbSet.Local.ToObservableCollection'. For WinForms, bind to 'DbSet.Local.ToBindingList'. For ASP.NET WebForms, bind to 'DbSet.ToList' or use Model Binding.
         /// </summary>
         public static string DataBindingToLocalWithIListSource
@@ -1353,6 +1386,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 comparisonOperator, entityType);
 
         /// <summary>
+        ///     An entity scheduled for delete fixup was reactivated during a state-change callback. Changing relationships or reattaching entities in these callbacks is not supported.
+        /// </summary>
+        public static string EntityReactivatedDuringCascade
+            => GetString("EntityReactivatedDuringCascade");
+
+        /// <summary>
         ///     The entity type '{entityType}' requires a primary key to be defined. If you intended to use a keyless entity type, call 'HasNoKey' in 'OnModelCreating'. For more information on keyless entity types, see https://go.microsoft.com/fwlink/?linkid=2141943.
         /// </summary>
         public static string EntityRequiresKey(object? entityType)
@@ -1443,6 +1482,26 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => string.Format(
                 GetString("ErrorMaterializingPropertyInvalidCast", nameof(entityType), nameof(property), nameof(expectedType), nameof(actualType)),
                 entityType, property, expectedType, actualType);
+
+        /// <summary>
+        ///     '{method}' can only be called once when configuring 'ExecuteMerge'.
+        /// </summary>
+        public static string ExecuteMergeDuplicateClause(object? method)
+            => string.Format(
+                GetString("ExecuteMergeDuplicateClause", nameof(method)),
+                method);
+
+        /// <summary>
+        ///     The 'Match' call in 'ExecuteMerge' must select at least one property.
+        /// </summary>
+        public static string ExecuteMergeEmptyMatch
+            => GetString("ExecuteMergeEmptyMatch");
+
+        /// <summary>
+        ///     The source of 'ExecuteMerge' is an EF query, which isn't supported. Materialize it first, e.g. with 'ToList'.
+        /// </summary>
+        public static string ExecuteMergeQuerySource
+            => GetString("ExecuteMergeQuerySource");
 
         /// <summary>
         ///     The methods '{methodName}' and '{asyncMethodName}' are not supported by the current database provider. Please contact the publisher of the database provider for more information.
@@ -1996,6 +2055,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 typeName, ownerType);
 
         /// <summary>
+        ///     Cannot create a DbSet for '{typeName}' with entity type name '{entityTypeName}' because no entity type with this name is included in the model for the context.
+        /// </summary>
+        public static string InvalidSetTypeWithName(object? typeName, object? entityTypeName)
+            => string.Format(
+                GetString("InvalidSetTypeWithName", nameof(typeName), nameof(entityTypeName)),
+                typeName, entityTypeName);
+
+        /// <summary>
         ///     The number of indices provided ({indicesCount}) must match the number of array segments in the JSON path ({arraySegmentCount}).
         /// </summary>
         public static string InvalidStructuredJsonPathIndexCount(object? indicesCount, object? arraySegmentCount)
@@ -2026,6 +2093,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => string.Format(
                 GetString("InvalidTypeConversionWithInclude", nameof(includeExpression), nameof(type)),
                 includeExpression, type);
+
+        /// <summary>
+        ///     Value converter expressions must have one parameter or two parameters with the second parameter of type 'DbContext'.
+        /// </summary>
+        public static string InvalidValueConverterExpression
+            => GetString("InvalidValueConverterExpression");
 
         /// <summary>
         ///     A call was made to '{useService}', but Entity Framework is not building its own internal service provider. Either allow Entity Framework to build the service provider by removing the call to '{useInternalServiceProvider}', or build the '{service}' services to use into the service provider before passing it to '{useInternalServiceProvider}'.
@@ -2072,6 +2145,22 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
         /// </summary>
         public static string IQueryableProviderNotAsync
             => GetString("IQueryableProviderNotAsync");
+
+        /// <summary>
+        ///     The JSON for a collection of '{elementType}' contains a '{tokenType}' token when a JSON array was expected.
+        /// </summary>
+        public static string JsonCollectionExpectedArray(object? elementType, object? tokenType)
+            => string.Format(
+                GetString("JsonCollectionExpectedArray", nameof(elementType), nameof(tokenType)),
+                elementType, tokenType);
+
+        /// <summary>
+        ///     The JSON array for a collection of '{elementType}' contains a '{tokenType}' token, which is not a valid element.
+        /// </summary>
+        public static string JsonCollectionInvalidElement(object? elementType, object? tokenType)
+            => string.Format(
+                GetString("JsonCollectionInvalidElement", nameof(elementType), nameof(tokenType)),
+                elementType, tokenType);
 
         /// <summary>
         ///     Invalid token type: '{tokenType}'.
@@ -2574,20 +2663,20 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 expression);
 
         /// <summary>
+        ///     The collection navigation '{entityType}.{navigation}' is configured using 'IsRequired', but it is not owned. For a collection navigation, 'IsRequired' configures whether an owned collection can be null as distinct from empty. To configure whether the relationship is required, call 'IsRequired' on the relationship instead, for example 'HasMany(...).WithOne(...).IsRequired()'.
+        /// </summary>
+        public static string NonOwnedCollectionNavigationIsRequired(object? navigation, object? entityType)
+            => string.Format(
+                GetString("NonOwnedCollectionNavigationIsRequired", nameof(navigation), nameof(entityType)),
+                navigation, entityType);
+
+        /// <summary>
         ///     The foreign key {foreignKeyProperties} on the entity type '{declaringEntityType}' cannot have a required dependent end since it is not unique.
         /// </summary>
         public static string NonUniqueRequiredDependentForeignKey(object? foreignKeyProperties, object? declaringEntityType)
             => string.Format(
                 GetString("NonUniqueRequiredDependentForeignKey", nameof(foreignKeyProperties), nameof(declaringEntityType)),
                 foreignKeyProperties, declaringEntityType);
-
-        /// <summary>
-        ///     '{principalEntityType}.{principalNavigation}' cannot be configured as required since it was configured as a collection.
-        /// </summary>
-        public static string NonUniqueRequiredDependentNavigation(object? principalEntityType, object? principalNavigation)
-            => string.Format(
-                GetString("NonUniqueRequiredDependentNavigation", nameof(principalEntityType), nameof(principalNavigation)),
-                principalEntityType, principalNavigation);
 
         /// <summary>
         ///     A parameterless constructor was not found on entity type '{entityType}'. In order to create an instance of '{entityType}', Entity Framework requires that a parameterless constructor be declared.
@@ -2694,6 +2783,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => string.Format(
                 GetString("NoValueGenerator", "0_property", "1_entityType", nameof(propertyType)),
                 property, entityType, propertyType);
+
+        /// <summary>
+        ///     The collection navigation '{entityType}.{navigation}' is configured as optional, so that null and an empty collection are different values (for example, because it is annotated as nullable or with 'IsRequired(false)'), but it has no setter or backing field that can be used to set it to null. Add a setter or a backing field, or configure the navigation as required using 'IsRequired()'.
+        /// </summary>
+        public static string NullableCollectionNavigationNoSetter(object? navigation, object? entityType)
+            => string.Format(
+                GetString("NullableCollectionNavigationNoSetter", nameof(navigation), nameof(entityType)),
+                navigation, entityType);
 
         /// <summary>
         ///     A key on entity type '{entityType}' cannot contain the property '{property}' because it is nullable/optional. All properties on which a key is declared must be marked as non-nullable/required.
@@ -3795,6 +3892,31 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
             }
 
             return (EventDefinition<string>)definition;
+        }
+
+        /// <summary>
+        ///     The property '{entityType}.{property}' has collection type '{collectionType}' but is mapped as a scalar property. If this property should be mapped as a primitive collection, configure it using 'PrimitiveCollection()' instead of 'Property()'.
+        /// </summary>
+        public static EventDefinition<string, string, string> LogAccidentalScalarCollection(IDiagnosticsLogger logger)
+        {
+            var definition = ((LoggingDefinitions)logger.Definitions).LogAccidentalScalarCollection;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((LoggingDefinitions)logger.Definitions).LogAccidentalScalarCollection,
+                    logger,
+                    static logger => new EventDefinition<string, string, string>(
+                        logger.Options,
+                        CoreEventId.AccidentalScalarCollection,
+                        LogLevel.Warning,
+                        "CoreEventId.AccidentalScalarCollection",
+                        level => LoggerMessage.Define<string, string, string>(
+                            level,
+                            CoreEventId.AccidentalScalarCollection,
+                            _resourceManager.GetString("LogAccidentalScalarCollection")!)));
+            }
+
+            return (EventDefinition<string, string, string>)definition;
         }
 
         /// <summary>
@@ -5420,6 +5542,31 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
             }
 
             return (EventDefinition<string, string>)definition;
+        }
+
+        /// <summary>
+        ///     A tracking query is attempting to project an owned entity without a corresponding owner in its result, but owned entities cannot be tracked without their owner. Either include the owner entity in the result or make the query non-tracking using 'AsNoTracking'.
+        /// </summary>
+        public static EventDefinition LogOwnedEntitiesWithoutOwner(IDiagnosticsLogger logger)
+        {
+            var definition = ((LoggingDefinitions)logger.Definitions).LogOwnedEntitiesWithoutOwner;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((LoggingDefinitions)logger.Definitions).LogOwnedEntitiesWithoutOwner,
+                    logger,
+                    static logger => new EventDefinition(
+                        logger.Options,
+                        CoreEventId.OwnedEntitiesWithoutOwnerWarning,
+                        LogLevel.Warning,
+                        "CoreEventId.OwnedEntitiesWithoutOwnerWarning",
+                        level => LoggerMessage.Define(
+                            level,
+                            CoreEventId.OwnedEntitiesWithoutOwnerWarning,
+                            _resourceManager.GetString("LogOwnedEntitiesWithoutOwner")!)));
+            }
+
+            return (EventDefinition)definition;
         }
 
         /// <summary>

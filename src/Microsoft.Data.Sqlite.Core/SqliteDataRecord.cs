@@ -17,7 +17,12 @@ using static SQLitePCL.raw;
 
 namespace Microsoft.Data.Sqlite;
 
-internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnection connection, Action<int> addChanges)
+internal class SqliteDataRecord(
+    sqlite3_stmt stmt,
+    bool hasRows,
+    SqliteConnection connection,
+    Action<int> addChanges,
+    int totalChangesBefore)
     : SqliteValueReader, IDisposable
 {
     internal class RowIdInfo(int ordinal, string tableName)
@@ -35,6 +40,7 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
 
     private bool _alreadyThrown;
     private bool _alreadyAddedChanges;
+    private bool? _databaseEncodingIsUtf8;
 
     public virtual object this[string name]
         => GetValue(GetOrdinal(name));
@@ -58,6 +64,11 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
         => !_stepped || sqlite3_data_count(Handle) == 0
             ? throw new InvalidOperationException(Resources.NoData)
             : base.GetValue(ordinal)!;
+
+    public override int GetValues(object?[] values)
+        => !_stepped || sqlite3_data_count(Handle) == 0
+            ? throw new InvalidOperationException(Resources.NoData)
+            : base.GetValues(values);
 
     protected override double GetDoubleCore(int ordinal)
         => sqlite3_column_double(Handle, ordinal);
@@ -261,7 +272,7 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
 
     public virtual long GetChars(int ordinal, long dataOffset, char[]? buffer, int bufferOffset, int length)
     {
-        using var reader = new StreamReader(GetStream(ordinal), Encoding.UTF8);
+        using var reader = CreateTextReader(ordinal);
 
         if (buffer == null)
         {
@@ -395,7 +406,16 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
     public virtual TextReader GetTextReader(int ordinal)
         => IsDBNull(ordinal)
             ? new StringReader(string.Empty)
+            : CreateTextReader(ordinal);
+
+    private TextReader CreateTextReader(int ordinal)
+        // A stream exposes text in the database encoding. SQLite only converts it when it's read as a string.
+        => GetSqliteType(ordinal) == SQLITE_TEXT && !DatabaseEncodingIsUtf8()
+            ? new StringReader(GetString(ordinal))
             : new StreamReader(GetStream(ordinal), Encoding.UTF8);
+
+    private bool DatabaseEncodingIsUtf8()
+        => _databaseEncodingIsUtf8 ??= connection.ExecuteScalar<string>("PRAGMA encoding;") == "UTF-8";
 
     public bool Read()
     {
@@ -457,6 +477,8 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
             && sqlite3_stmt_readonly(Handle) == 0
             && sqlite3_stmt_busy(Handle) != 0)
         {
+            // The statement is already mid-write and so already holds the write lock, which means this commit can't
+            // fail with SQLITE_BUSY_SNAPSHOT. Hence the overload that doesn't check for it.
             while ((rc = sqlite3_step(Handle)) == SQLITE_ROW
                 || IsBusy(rc))
             {
@@ -495,7 +517,12 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
             return;
         }
 
-        var changes = sqlite3_changes(connection.Handle);
+        // sqlite3_changes() keeps returning the row count of the most recent INSERT, UPDATE, or DELETE when
+        // the statement didn't change any rows itself (e.g. PRAGMA journal_mode), so only use it when
+        // sqlite3_total_changes() shows that this statement actually changed something.
+        var changes = sqlite3_total_changes(connection.Handle) - totalChangesBefore > 0
+            ? sqlite3_changes(connection.Handle)
+            : 0;
         addChanges(changes);
     }
 

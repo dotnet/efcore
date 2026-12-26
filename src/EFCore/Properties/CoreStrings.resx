@@ -117,6 +117,15 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="JsonValueReaderWriterOnPrimitiveCollection" xml:space="preserve">
+    <value>A JSON reader/writer cannot be configured for the primitive collection '{structuralType}.{property}'. Configure a JSON reader/writer for its elements instead.</value>
+  </data>
+  <data name="JsonValueReaderWriterOnNonJsonProperty" xml:space="preserve">
+    <value>The JSON reader/writer '{readerWriter}' is configured on '{structuralType}.{property}', but this member is not mapped to JSON. Map the member to JSON or remove its JSON reader/writer configuration.</value>
+  </data>
+  <data name="JsonValueReaderWriterPropertyMismatch" xml:space="preserve">
+    <value>The JSON reader/writer '{readerWriter}' configured on '{structuralType}.{property}' reads and writes '{valueType}', but the member's store value type is '{storeType}'. Configure a reader/writer compatible with the store value type.</value>
+  </data>
   <data name="AbstractLeafEntityType" xml:space="preserve">
     <value>The entity type '{entityType}' cannot be instantiated because its corresponding CLR type is abstract and there is no derived entity type in the model that corresponds to a concrete CLR type. Add a concrete derived entity type to the model or change the entity type to use a concrete CLR type.</value>
   </data>
@@ -480,6 +489,9 @@
   <data name="ConvertersCannotBeComposed" xml:space="preserve">
     <value>Cannot compose converter from '{typeOneIn}' to '{typeOneOut}' with converter from '{typeTwoIn}' to '{typeTwoOut}' because the output type of the first converter doesn't match the input type of the second converter.</value>
   </data>
+  <data name="ConvertersCannotBeComposedForJsonCollection" xml:space="preserve">
+    <value>Cannot compose converter from '{typeOneIn}' to '{typeOneOut}' with converter from '{typeTwoIn}' to '{typeTwoOut}' because the second converter can't create '{typeOneOut}' when reading the collection from JSON. Change the output type of the first converter to '{typeTwoIn}' or '{supportedType}'.</value>
+  </data>
   <data name="DataBindingToLocalWithIListSource" xml:space="preserve">
     <value>Data binding directly to 'DbSet.Local' is not supported since it does not provide a stable ordering. For WPF, bind to 'DbSet.Local.ToObservableCollection'. For WinForms, bind to 'DbSet.Local.ToBindingList'. For ASP.NET WebForms, bind to 'DbSet.ToList' or use Model Binding.</value>
   </data>
@@ -624,6 +636,9 @@
   <data name="EntityEqualityOnKeylessEntityNotSupported" xml:space="preserve">
     <value>Cannot translate the '{comparisonOperator}' on an expression of entity type '{entityType}' because it is a keyless entity. Consider using entity properties instead. For more information on keyless entity types, see https://go.microsoft.com/fwlink/?linkid=2141943.</value>
   </data>
+  <data name="EntityReactivatedDuringCascade" xml:space="preserve">
+    <value>An entity scheduled for delete fixup was reactivated during a state-change callback. Changing relationships or reattaching entities in these callbacks is not supported.</value>
+  </data>
   <data name="EntityRequiresKey" xml:space="preserve">
     <value>The entity type '{entityType}' requires a primary key to be defined. If you intended to use a keyless entity type, call 'HasNoKey' in 'OnModelCreating'. For more information on keyless entity types, see https://go.microsoft.com/fwlink/?linkid=2141943.</value>
   </data>
@@ -659,6 +674,15 @@
   </data>
   <data name="ErrorMaterializingPropertyInvalidCast" xml:space="preserve">
     <value>An error occurred while reading a database value for property '{entityType}.{property}'. The expected type was '{expectedType}' but the actual value was of type '{actualType}'.</value>
+  </data>
+  <data name="ExecuteMergeDuplicateClause" xml:space="preserve">
+    <value>'{method}' can only be called once when configuring 'ExecuteMerge'.</value>
+  </data>
+  <data name="ExecuteMergeEmptyMatch" xml:space="preserve">
+    <value>The 'Match' call in 'ExecuteMerge' must select at least one property.</value>
+  </data>
+  <data name="ExecuteMergeQuerySource" xml:space="preserve">
+    <value>The source of 'ExecuteMerge' is an EF query, which isn't supported. Materialize it first, e.g. with 'ToList'.</value>
   </data>
   <data name="ExecuteQueriesNotSupported" xml:space="preserve">
     <value>The methods '{methodName}' and '{asyncMethodName}' are not supported by the current database provider. Please contact the publisher of the database provider for more information.</value>
@@ -871,6 +895,9 @@
   <data name="InvalidSetTypeOwned" xml:space="preserve">
     <value>Cannot create a DbSet for '{typeName}' because it is configured as an owned entity type and must be accessed through its owning entity type '{ownerType}'. See https://aka.ms/efcore-docs-owned for more information.</value>
   </data>
+  <data name="InvalidSetTypeWithName" xml:space="preserve">
+    <value>Cannot create a DbSet for '{typeName}' with entity type name '{entityTypeName}' because no entity type with this name is included in the model for the context.</value>
+  </data>
   <data name="InvalidStructuredJsonPathIndexCount" xml:space="preserve">
     <value>The number of indices provided ({indicesCount}) must match the number of array segments in the JSON path ({arraySegmentCount}).</value>
   </data>
@@ -882,6 +909,9 @@
   </data>
   <data name="InvalidTypeConversionWithInclude" xml:space="preserve">
     <value>Unable to include navigation chain '{includeExpression}' specified by 'Include' operation as the converted type '{type}' is not part of the model.</value>
+  </data>
+  <data name="InvalidValueConverterExpression" xml:space="preserve">
+    <value>Value converter expressions must have one parameter or two parameters with the second parameter of type 'DbContext'.</value>
   </data>
   <data name="InvalidUseService" xml:space="preserve">
     <value>A call was made to '{useService}', but Entity Framework is not building its own internal service provider. Either allow Entity Framework to build the service provider by removing the call to '{useInternalServiceProvider}', or build the '{service}' services to use into the service provider before passing it to '{useInternalServiceProvider}'.</value>
@@ -900,6 +930,12 @@
   </data>
   <data name="IQueryableProviderNotAsync" xml:space="preserve">
     <value>The provider for the source 'IQueryable' doesn't implement 'IAsyncQueryProvider'. Only providers that implement 'IAsyncQueryProvider' can be used for Entity Framework asynchronous operations.</value>
+  </data>
+  <data name="JsonCollectionExpectedArray" xml:space="preserve">
+    <value>The JSON for a collection of '{elementType}' contains a '{tokenType}' token when a JSON array was expected.</value>
+  </data>
+  <data name="JsonCollectionInvalidElement" xml:space="preserve">
+    <value>The JSON array for a collection of '{elementType}' contains a '{tokenType}' token, which is not a valid element.</value>
   </data>
   <data name="JsonReaderInvalidTokenType" xml:space="preserve">
     <value>Invalid token type: '{tokenType}'.</value>
@@ -950,6 +986,10 @@
   <data name="LogAccidentalEntityType" xml:space="preserve">
     <value>The type '{entityType}' has been mapped as an entity type. If you are mapping this type intentionally, then please suppress this warning and report the issue on GitHub.</value>
     <comment>Warning CoreEventId.AccidentalEntityType string</comment>
+  </data>
+  <data name="LogAccidentalScalarCollection" xml:space="preserve">
+    <value>The property '{entityType}.{property}' has collection type '{collectionType}' but is mapped as a scalar property. If this property should be mapped as a primitive collection, configure it using 'PrimitiveCollection()' instead of 'Property()'.</value>
+    <comment>Warning CoreEventId.AccidentalScalarCollection string string string</comment>
   </data>
   <data name="LogAmbiguousEndRequired" xml:space="preserve">
     <value>The foreign key {foreignKeyProperties} on entity type '{entityType}' cannot be configured as required since the dependent side cannot be determined. To identify the dependent side of the relationship, configure the foreign key property or the principal key before configuring the foreign key as required in 'OnModelCreating'. See https://go.microsoft.com/fwlink/?LinkId=724062 for more details.</value>
@@ -1150,6 +1190,10 @@
   <data name="LogOptimisticConcurrencyException" xml:space="preserve">
     <value>{error}</value>
     <comment>Debug CoreEventId.OptimisticConcurrencyException Exception</comment>
+  </data>
+  <data name="LogOwnedEntitiesWithoutOwner" xml:space="preserve">
+    <value>A tracking query is attempting to project an owned entity without a corresponding owner in its result, but owned entities cannot be tracked without their owner. Either include the owner entity in the result or make the query non-tracking using 'AsNoTracking'.</value>
+    <comment>Warning CoreEventId.OwnedEntitiesWithoutOwnerWarning</comment>
   </data>
   <data name="LogPossibleIncorrectRequiredNavigationWithQueryFilterInteraction" xml:space="preserve">
     <value>Entity '{principalEntityType}' has a global query filter defined and is the required end of a relationship with the entity '{declaringEntityType}'. This may lead to unexpected results when the required entity is filtered out. Either configure the navigation as optional, or define matching query filters for both entities in the navigation. See https://go.microsoft.com/fwlink/?linkid=2131316 for more information.</value>
@@ -1456,11 +1500,11 @@
   <data name="NonQueryTranslationFailed" xml:space="preserve">
     <value>The following 'ExecuteUpdate' or 'ExecuteDelete' expression could not be translated, see inner exception for more details: '{expression}'</value>
   </data>
+  <data name="NonOwnedCollectionNavigationIsRequired" xml:space="preserve">
+    <value>The collection navigation '{entityType}.{navigation}' is configured using 'IsRequired', but it is not owned. For a collection navigation, 'IsRequired' configures whether an owned collection can be null as distinct from empty. To configure whether the relationship is required, call 'IsRequired' on the relationship instead, for example 'HasMany(...).WithOne(...).IsRequired()'.</value>
+  </data>
   <data name="NonUniqueRequiredDependentForeignKey" xml:space="preserve">
     <value>The foreign key {foreignKeyProperties} on the entity type '{declaringEntityType}' cannot have a required dependent end since it is not unique.</value>
-  </data>
-  <data name="NonUniqueRequiredDependentNavigation" xml:space="preserve">
-    <value>'{principalEntityType}.{principalNavigation}' cannot be configured as required since it was configured as a collection.</value>
   </data>
   <data name="NoParameterlessConstructor" xml:space="preserve">
     <value>A parameterless constructor was not found on entity type '{entityType}'. In order to create an instance of '{entityType}', Entity Framework requires that a parameterless constructor be declared.</value>
@@ -1503,6 +1547,9 @@
   </data>
   <data name="NoValueGenerator" xml:space="preserve">
     <value>The property '{1_entityType}.{0_property}' does not have a value set and no value generator is available for properties of type '{propertyType}'. Either set a value for the property before adding the entity or configure a value generator for properties of type '{propertyType}' in 'OnModelCreating'.</value>
+  </data>
+  <data name="NullableCollectionNavigationNoSetter" xml:space="preserve">
+    <value>The collection navigation '{entityType}.{navigation}' is configured as optional, so that null and an empty collection are different values (for example, because it is annotated as nullable or with 'IsRequired(false)'), but it has no setter or backing field that can be used to set it to null. Add a setter or a backing field, or configure the navigation as required using 'IsRequired()'.</value>
   </data>
   <data name="NullableKey" xml:space="preserve">
     <value>A key on entity type '{entityType}' cannot contain the property '{property}' because it is nullable/optional. All properties on which a key is declared must be marked as non-nullable/required.</value>

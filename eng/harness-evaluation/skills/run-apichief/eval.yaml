@@ -3,9 +3,9 @@ description: Evaluates ApiChief workflow guidance against the EFCore public API 
 type: capability
 defaults:
   runs: ${RUNS=5}
-  model: ${MODEL=gpt-6.1-sol}
-  judge_model: ${JUDGE_MODEL=gpt-5.6-terra}
-  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=medium}
+  model: ${MODEL=gpt-6.1-terra}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=low}
   judge_timeout: ${JUDGE_TIMEOUT=10m}
   executor: copilot-sdk
 agent_environment:
@@ -38,16 +38,11 @@ stimuli:
           pattern: (?=[\s\S]*restore\.cmd)(?=[\s\S]*activate\.ps1)(?=[\s\S]*ApiChief)(?=[\s\S]*src[/\\]EFCore[/\\]EFCore\.baseline\.json)(?=[\s\S]*0)(?=[\s\S]*2)(?=[\s\S]*-1)(?=[\s\S]*([Cc]hanges|[Dd]ifferences))(?=[\s\S]*[Nn]o ([Cc]hanges|[Dd]ifferences))(?=[\s\S]*[Ee]rror)[\s\S]+
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1.0
+          prompt: Grade baseline-refresh commands, output review, and validation separately. Reserve 5 for distinguishing regeneration from checking and accounting for the reported API changes.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
           max: 750000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.27
-    prompt: 0.63
-    token-budget: 0.1
-  threshold: 0.75

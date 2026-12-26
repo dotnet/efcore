@@ -189,7 +189,7 @@ public class SqliteDataReader : DbDataReader
 
                 var timer = SharedStopwatch.StartNew();
 
-                while (IsBusy(rc = sqlite3_step(stmt)))
+                while (IsBusy(rc = sqlite3_step(stmt), connectionHandle))
                 {
                     if (_command.CommandTimeout != 0
                         && (_totalElapsedTime + timer.Elapsed).TotalMilliseconds >= _command.CommandTimeout * 1000L)
@@ -211,7 +211,7 @@ public class SqliteDataReader : DbDataReader
                 // It's a SELECT statement
                 if (sqlite3_column_count(stmt) != 0)
                 {
-                    _record = new SqliteDataRecord(stmt, rc != SQLITE_DONE, _command.Connection, AddChanges);
+                    _record = new SqliteDataRecord(stmt, rc != SQLITE_DONE, _command.Connection, AddChanges, totalChangesBefore);
 
                     return true;
                 }
@@ -308,9 +308,12 @@ public class SqliteDataReader : DbDataReader
 
         _closed = true;
 
+        var connection = _command.Connection;
+        _command.OnReaderClosed();
+
         if (_closeConnection)
         {
-            _command.Connection!.Close();
+            connection!.Close();
         }
     }
 
@@ -740,22 +743,32 @@ public class SqliteDataReader : DbDataReader
             {
                 using (var command = _command.Connection.CreateCommand())
                 {
+                    // The same table name may exist in several databases (main, TEMP or attached), so the lookups
+                    // below need to be qualified with the database the column actually comes from
                     command.CommandText = new StringBuilder()
                         .AppendLine("SELECT COUNT(*)")
-                        .AppendLine("FROM pragma_index_list($table) i, pragma_index_info(i.name) c")
+                        .AppendLine("FROM pragma_index_list($table, $schema) i, pragma_index_info(i.name, $schema) c")
                         .AppendLine("WHERE \"unique\" = 1 AND c.name = $column AND")
-                        .AppendLine("NOT EXISTS (SELECT * FROM pragma_index_info(i.name) c2 WHERE c2.name != c.name);").ToString();
+                        .AppendLine("NOT EXISTS (SELECT * FROM pragma_index_info(i.name, $schema) c2 WHERE c2.name != c.name);")
+                        .ToString();
                     command.Parameters.AddWithValue("$table", tableName);
+                    command.Parameters.AddWithValue("$schema", (object?)databaseName ?? DBNull.Value);
                     command.Parameters.AddWithValue("$column", columnName);
 
                     var cnt = (long)command.ExecuteScalar()!;
                     schemaRow[isUniqueColumn] = !isAliased && cnt != 0;
 
                     command.Parameters.Clear();
+                    var qualifiedTableName = "\"" + tableName.Replace("\"", "\"\"") + "\"";
+                    if (databaseName != null)
+                    {
+                        qualifiedTableName = "\"" + databaseName.Replace("\"", "\"\"") + "\"." + qualifiedTableName;
+                    }
+
                     var columnType = "typeof(\"" + columnName.Replace("\"", "\"\"") + "\")";
                     command.CommandText = new StringBuilder()
                         .AppendLine($"SELECT {columnType}")
-                        .AppendLine($"FROM \"{tableName.Replace("\"", "\"\"")}\"")
+                        .AppendLine($"FROM {qualifiedTableName}")
                         .AppendLine($"WHERE {columnType} != 'null'")
                         .AppendLine($"GROUP BY {columnType}")
                         .AppendLine("ORDER BY count() DESC")
@@ -768,7 +781,12 @@ public class SqliteDataReader : DbDataReader
                             : SqliteDataRecord.GetFieldTypeFromSqliteType(
                                 SqliteDataRecord.Sqlite3AffinityType(dataTypeName));
 
-                    command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = $name AND type IN ('table', 'view')";
+                    // The table may be in a TEMP or attached database, which have their own schema tables
+                    var schemaTableName = databaseName == null
+                        ? "sqlite_master"
+                        : "\"" + databaseName.Replace("\"", "\"\"") + "\".sqlite_master";
+                    command.CommandText =
+                        $"SELECT COUNT(*) FROM {schemaTableName} WHERE name = $name AND type IN ('table', 'view')";
                     command.Parameters.AddWithValue("$name", tableName);
 
                     eponymousVirtualTable = (long)command.ExecuteScalar()! == 0L;

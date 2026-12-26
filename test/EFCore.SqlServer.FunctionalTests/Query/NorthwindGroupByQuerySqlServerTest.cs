@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.TestModels.Northwind;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 public class NorthwindGroupByQuerySqlServerTest : NorthwindGroupByQueryRelationalTestBase<
@@ -749,6 +751,21 @@ GROUP BY [o0].[Key]
 SELECT ISNULL(SUM([o0].[OrderID]), 0) AS [Sum]
 FROM (
     SELECT [o].[OrderID], 2 AS [Key]
+    FROM [Orders] AS [o]
+) AS [o0]
+GROUP BY [o0].[Key]
+""");
+    }
+
+    public override async Task GroupBy_non_numeric_Constant_Select_Key_Count(bool async)
+    {
+        await base.GroupBy_non_numeric_Constant_Select_Key_Count(async);
+
+        AssertSql(
+            """
+SELECT [o0].[Key], COUNT(*) AS [Count]
+FROM (
+    SELECT CAST('0001-01-01T00:00:00.0000000' AS datetime2) AS [Key]
     FROM [Orders] AS [o]
 ) AS [o0]
 GROUP BY [o0].[Key]
@@ -2506,9 +2523,7 @@ GROUP BY [o].[CustomerID]
         AssertSql(
             """
 SELECT [o].[CustomerID] AS [Key], CASE
-    WHEN COUNT_BIG(CASE
-        WHEN [o].[EmployeeID] IS NOT NULL THEN 1
-    END) > CAST(0 AS bigint) THEN ISNULL(SUM([o].[EmployeeID]), 0)
+    WHEN COUNT_BIG([o].[EmployeeID]) > CAST(0 AS bigint) THEN ISNULL(SUM([o].[EmployeeID]), 0)
 END AS [Employees]
 FROM [Orders] AS [o]
 GROUP BY [o].[CustomerID]
@@ -2553,7 +2568,10 @@ GROUP BY [o].[CustomerID]
 
         AssertSql(
             """
-SELECT [o].[CustomerID] AS [Key], COUNT(DISTINCT ([o].[EmployeeID])) AS [Employees], CASE
+SELECT [o].[CustomerID] AS [Key], COUNT(DISTINCT ([o].[EmployeeID])) + COUNT(DISTINCT (CASE
+    WHEN [o].[EmployeeID] IS NULL THEN 1
+    ELSE CAST(NULL AS int)
+END)) AS [Employees], CASE
     WHEN EXISTS (
         SELECT 1
         FROM [Orders] AS [o0]
@@ -2812,6 +2830,431 @@ GROUP BY [o].[EmployeeID]
 """);
     }
 
+    public override async Task GroupBy_aggregate_through_navigation_with_distinct_count(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_distinct_count(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], MAX([c].[Region]) AS [Region], COUNT(CASE
+    WHEN [c].[City] = N'London' THEN 1
+END) AS [Londons], COUNT(DISTINCT ([o].[CustomerID])) + COUNT(DISTINCT (CASE
+    WHEN [o].[CustomerID] IS NULL THEN 1
+    ELSE CAST(NULL AS int)
+END)) AS [Customers]
+FROM [Orders] AS [o]
+LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_with_select_then_aggregate(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_select_then_aggregate(async);
+
+        AssertSql(
+            """
+SELECT [o].[OrderID] AS [Key], MAX([p].[UnitsInStock]) AS [MaxStock], ISNULL(SUM(CAST([p].[UnitsInStock] AS int)), 0) AS [Stock]
+FROM [Order Details] AS [o]
+INNER JOIN [Products] AS [p] ON [o].[ProductID] = [p].[ProductID]
+GROUP BY [o].[OrderID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_with_where_then_count(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_where_then_count(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], MAX([c].[Region]) AS [Region], COUNT(CASE
+    WHEN [c].[City] = N'London' THEN 1
+END) AS [Londons]
+FROM [Orders] AS [o]
+LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_with_predicate_after_select(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_predicate_after_select(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], (
+    SELECT MAX([c].[Region])
+    FROM [Orders] AS [o0]
+    LEFT JOIN [Customers] AS [c] ON [o0].[CustomerID] = [c].[CustomerID]
+    WHERE [o].[EmployeeID] = [o0].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o0].[EmployeeID] IS NULL)) AS [Region], (
+    SELECT COUNT(*)
+    FROM [Orders] AS [o1]
+    LEFT JOIN [Customers] AS [c0] ON [o1].[CustomerID] = [c0].[CustomerID]
+    WHERE ([o].[EmployeeID] = [o1].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o1].[EmployeeID] IS NULL)) AND [c0].[City] = N'London') AS [Londons]
+FROM [Orders] AS [o]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_with_distinct_count_over_navigation_value(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_distinct_count_over_navigation_value(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], (
+    SELECT MAX([c].[Region])
+    FROM [Orders] AS [o0]
+    LEFT JOIN [Customers] AS [c] ON [o0].[CustomerID] = [c].[CustomerID]
+    WHERE [o].[EmployeeID] = [o0].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o0].[EmployeeID] IS NULL)) AS [Region], (
+    SELECT COUNT(*)
+    FROM (
+        SELECT DISTINCT [c0].[Region]
+        FROM [Orders] AS [o1]
+        LEFT JOIN [Customers] AS [c0] ON [o1].[CustomerID] = [c0].[CustomerID]
+        WHERE [o].[EmployeeID] = [o1].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o1].[EmployeeID] IS NULL)
+    ) AS [s]) AS [Regions]
+FROM [Orders] AS [o]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_with_distinct_count_over_navigation_entity(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_distinct_count_over_navigation_entity(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], (
+    SELECT MAX([c].[Region])
+    FROM [Orders] AS [o0]
+    LEFT JOIN [Customers] AS [c] ON [o0].[CustomerID] = [c].[CustomerID]
+    WHERE [o].[EmployeeID] = [o0].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o0].[EmployeeID] IS NULL)) AS [Region], (
+    SELECT COUNT(*)
+    FROM (
+        SELECT DISTINCT [c0].[CustomerID], [c0].[Address], [c0].[City], [c0].[CompanyName], [c0].[ContactName], [c0].[ContactTitle], [c0].[Country], [c0].[Fax], [c0].[Phone], [c0].[PostalCode], [c0].[Region]
+        FROM [Orders] AS [o1]
+        LEFT JOIN [Customers] AS [c0] ON [o1].[CustomerID] = [c0].[CustomerID]
+        WHERE [o].[EmployeeID] = [o1].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o1].[EmployeeID] IS NULL)
+    ) AS [s]) AS [Customers], (
+    SELECT COUNT(*)
+    FROM (
+        SELECT DISTINCT [c1].[CustomerID], [c1].[Address], [c1].[City], [c1].[CompanyName], [c1].[ContactName], [c1].[ContactTitle], [c1].[Country], [c1].[Fax], [c1].[Phone], [c1].[PostalCode], [c1].[Region]
+        FROM [Orders] AS [o2]
+        LEFT JOIN [Customers] AS [c1] ON [o2].[CustomerID] = [c1].[CustomerID]
+        WHERE [o].[EmployeeID] = [o2].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o2].[EmployeeID] IS NULL)
+    ) AS [s0]) AS [CustomersByName]
+FROM [Orders] AS [o]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_with_where_over_key_then_count(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_where_over_key_then_count(async);
+
+        AssertSql(
+            """
+SELECT [o].[Quantity] AS [Key], MAX([p].[UnitsInStock]) AS [MaxStock], COUNT(CASE
+    WHEN [p].[UnitsInStock] >= [o].[Quantity] THEN 1
+END) AS [Covered], COUNT(CASE
+    WHEN [p].[UnitsInStock] < [o].[Quantity] THEN 1
+END) AS [Short]
+FROM [Order Details] AS [o]
+INNER JOIN [Products] AS [p] ON [o].[ProductID] = [p].[ProductID]
+GROUP BY [o].[Quantity]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_with_select_then_count(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_select_then_count(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], MAX([c].[Region]) AS [Region], COUNT(*) AS [Regions], COUNT_BIG(*) AS [LongRegions]
+FROM [Orders] AS [o]
+LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_with_nested_aggregate_in_where(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_nested_aggregate_in_where(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], (
+    SELECT MAX([c].[Region])
+    FROM [Orders] AS [o0]
+    LEFT JOIN [Customers] AS [c] ON [o0].[CustomerID] = [c].[CustomerID]
+    WHERE [o].[EmployeeID] = [o0].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o0].[EmployeeID] IS NULL)) AS [Region], (
+    SELECT MAX([c0].[City])
+    FROM [Orders] AS [o1]
+    LEFT JOIN [Customers] AS [c0] ON [o1].[CustomerID] = [c0].[CustomerID]
+    WHERE ([o].[EmployeeID] = [o1].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o1].[EmployeeID] IS NULL)) AND [o1].[OrderID] = MAX([o].[OrderID])) AS [LatestCity]
+FROM [Orders] AS [o]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_over_collection_navigation_before_aggregate_through_navigation(bool async)
+    {
+        await base.GroupBy_aggregate_over_collection_navigation_before_aggregate_through_navigation(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], COUNT([s].[value]) AS [WithLargeDetails], COUNT(CASE
+    WHEN [c].[City] = N'London' THEN 1
+END) AS [Londons]
+FROM [Orders] AS [o]
+LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+OUTER APPLY (
+    SELECT CASE
+        WHEN EXISTS (
+            SELECT 1
+            FROM [Order Details] AS [o0]
+            WHERE [o].[OrderID] = [o0].[OrderID] AND [o0].[Quantity] > CAST(50 AS smallint)) THEN 1
+    END AS [value]
+) AS [s]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_over_collection_through_navigation_before_aggregate_through_other_navigation(
+        bool async)
+    {
+        await base.GroupBy_aggregate_over_collection_through_navigation_before_aggregate_through_other_navigation(async);
+
+        AssertSql(
+            """
+SELECT [o].[ProductID] AS [Key], COUNT([s].[value]) AS [LargeOrders], MAX([p].[UnitsInStock]) AS [MaxStock]
+FROM [Order Details] AS [o]
+INNER JOIN [Orders] AS [o0] ON [o].[OrderID] = [o0].[OrderID]
+INNER JOIN [Products] AS [p] ON [o].[ProductID] = [p].[ProductID]
+OUTER APPLY (
+    SELECT CASE
+        WHEN (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o1]
+            WHERE [o0].[OrderID] = [o1].[OrderID]) > 3 THEN 1
+    END AS [value]
+) AS [s]
+GROUP BY [o].[ProductID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_with_filtered_include_in_subquery(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_filtered_include_in_subquery(async);
+
+        AssertSql(
+            """
+SELECT [s].[EmployeeID], [s].[c], [o3].[OrderID], [o3].[CustomerID], [o3].[EmployeeID], [o3].[OrderDate], [o4].[OrderID], [o4].[ProductID], [o4].[Discount], [o4].[Quantity], [o4].[UnitPrice]
+FROM (
+    SELECT [o].[EmployeeID], MAX([c].[Region]) AS [c]
+    FROM [Orders] AS [o]
+    LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+    GROUP BY [o].[EmployeeID]
+) AS [s]
+LEFT JOIN (
+    SELECT [o2].[OrderID], [o2].[CustomerID], [o2].[EmployeeID], [o2].[OrderDate]
+    FROM (
+        SELECT [o0].[OrderID], [o0].[CustomerID], [o0].[EmployeeID], [o0].[OrderDate], ROW_NUMBER() OVER(PARTITION BY [o0].[EmployeeID] ORDER BY [o0].[OrderID] DESC) AS [row]
+        FROM [Orders] AS [o0]
+    ) AS [o2]
+    WHERE [o2].[row] <= 1
+) AS [o3] ON [s].[EmployeeID] = [o3].[EmployeeID] OR ([s].[EmployeeID] IS NULL AND [o3].[EmployeeID] IS NULL)
+LEFT JOIN (
+    SELECT [o1].[OrderID], [o1].[ProductID], [o1].[Discount], [o1].[Quantity], [o1].[UnitPrice]
+    FROM [Order Details] AS [o1]
+    WHERE [o1].[Quantity] > CAST(10 AS smallint)
+) AS [o4] ON [o3].[OrderID] = [o4].[OrderID]
+ORDER BY [s].[EmployeeID], [o4].[OrderID], [o4].[ProductID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_with_nested_lifted_GroupBy_in_subquery(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_nested_lifted_GroupBy_in_subquery(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], MAX([c].[Region]) AS [Region], (
+    SELECT TOP(1) MAX([c0].[City])
+    FROM [Orders] AS [o0]
+    LEFT JOIN [Customers] AS [c0] ON [o0].[CustomerID] = [c0].[CustomerID]
+    WHERE [o0].[EmployeeID] = [o].[EmployeeID] OR ([o0].[EmployeeID] IS NULL AND [o].[EmployeeID] IS NULL)
+    GROUP BY [o0].[CustomerID]
+    ORDER BY MAX([c0].[City])) AS [FirstCity]
+FROM [Orders] AS [o]
+LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT COUNT(*)
+    FROM [Orders] AS [o0]
+    WHERE (
+        SELECT TOP(1) [c0].[CustomerID]
+        FROM [Customers] AS [c0]
+        WHERE ([c0].[City] = [c].[City] OR ([c0].[City] IS NULL AND [c].[City] IS NULL)) AND [c0].[CompanyName] = MAX([c].[CompanyName])
+        ORDER BY [c0].[CustomerID]) IS NOT NULL AND ((
+        SELECT TOP(1) [c1].[CustomerID]
+        FROM [Customers] AS [c1]
+        WHERE ([c1].[City] = [c].[City] OR ([c1].[City] IS NULL AND [c].[City] IS NULL)) AND [c1].[CompanyName] = MAX([c].[CompanyName])
+        ORDER BY [c1].[CustomerID]) = [o0].[CustomerID] OR ((
+        SELECT TOP(1) [c1].[CustomerID]
+        FROM [Customers] AS [c1]
+        WHERE ([c1].[City] = [c].[City] OR ([c1].[City] IS NULL AND [c].[City] IS NULL)) AND [c1].[CompanyName] = MAX([c].[CompanyName])
+        ORDER BY [c1].[CustomerID]) IS NULL AND [o0].[CustomerID] IS NULL)))
+FROM [Orders] AS [o]
+LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+GROUP BY [c].[City]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(async);
+
+        AssertSql(
+            """
+SELECT [s].[City], [s].[c], [c5].[c], [c5].[CustomerID]
+FROM (
+    SELECT [c].[City], (
+        SELECT MAX([c1].[CompanyName])
+        FROM [Orders] AS [o0]
+        LEFT JOIN [Customers] AS [c0] ON [o0].[CustomerID] = [c0].[CustomerID]
+        LEFT JOIN [Customers] AS [c1] ON [o0].[CustomerID] = [c1].[CustomerID]
+        WHERE [c].[City] = [c0].[City] OR ([c].[City] IS NULL AND [c0].[City] IS NULL)) AS [c]
+    FROM [Orders] AS [o]
+    LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+    GROUP BY [c].[City]
+) AS [s]
+OUTER APPLY (
+    SELECT (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o1]
+        LEFT JOIN [Customers] AS [c3] ON [o1].[CustomerID] = [c3].[CustomerID]
+        LEFT JOIN [Customers] AS [c4] ON [o1].[CustomerID] = [c4].[CustomerID]
+        WHERE ([s].[City] = [c3].[City] OR ([s].[City] IS NULL AND [c3].[City] IS NULL)) AND [c4].[CompanyName] = [c2].[CompanyName]) AS [c], [c2].[CustomerID]
+    FROM [Customers] AS [c2]
+    WHERE [c2].[City] = [s].[City] OR ([c2].[City] IS NULL AND [s].[City] IS NULL)
+) AS [c5]
+ORDER BY [s].[City], [c5].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_capturing_subquery_predicate_parameter(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_capturing_subquery_predicate_parameter(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], (
+    SELECT MAX([c].[Region])
+    FROM [Orders] AS [o0]
+    LEFT JOIN [Customers] AS [c] ON [o0].[CustomerID] = [c].[CustomerID]
+    WHERE [o].[EmployeeID] = [o0].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o0].[EmployeeID] IS NULL)) AS [Region], (
+    SELECT COUNT(*)
+    FROM [Customers] AS [c0]
+    WHERE EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o1]
+        LEFT JOIN [Customers] AS [c1] ON [o1].[CustomerID] = [c1].[CustomerID]
+        WHERE ([o].[EmployeeID] = [o1].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o1].[EmployeeID] IS NULL)) AND [c1].[CompanyName] = [c0].[CompanyName])) AS [Buyers]
+FROM [Orders] AS [o]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_with_captured_parameter_as_aggregate_selector(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_captured_parameter_as_aggregate_selector(async);
+
+        AssertSql(
+            """
+SELECT [c].[City] AS [Key], (
+    SELECT MAX([c1].[CompanyName])
+    FROM [Orders] AS [o0]
+    LEFT JOIN [Customers] AS [c0] ON [o0].[CustomerID] = [c0].[CustomerID]
+    LEFT JOIN [Customers] AS [c1] ON [o0].[CustomerID] = [c1].[CustomerID]
+    WHERE [c].[City] = [c0].[City] OR ([c].[City] IS NULL AND [c0].[City] IS NULL)) AS [LastCompany], (
+    SELECT COUNT(*)
+    FROM [Customers] AS [c2]
+    WHERE (
+        SELECT MAX([s].[City])
+        FROM (
+            SELECT [c2].[City]
+            FROM [Orders] AS [o1]
+            LEFT JOIN [Customers] AS [c3] ON [o1].[CustomerID] = [c3].[CustomerID]
+            WHERE [c].[City] = [c3].[City] OR ([c].[City] IS NULL AND [c3].[City] IS NULL)
+        ) AS [s]) = [c].[City] OR ((
+        SELECT MAX([s].[City])
+        FROM (
+            SELECT [c2].[City]
+            FROM [Orders] AS [o1]
+            LEFT JOIN [Customers] AS [c3] ON [o1].[CustomerID] = [c3].[CustomerID]
+            WHERE [c].[City] = [c3].[City] OR ([c].[City] IS NULL AND [c3].[City] IS NULL)
+        ) AS [s]) IS NULL AND [c].[City] IS NULL)) AS [Customers]
+FROM [Orders] AS [o]
+LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+GROUP BY [c].[City]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID]
+FROM (
+    SELECT MAX([c].[City]) AS [c]
+    FROM [Orders] AS [o]
+    LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+    GROUP BY [o].[CustomerID]
+) AS [s]
+LEFT JOIN [Orders] AS [o0] ON (
+    SELECT TOP(1) [o1].[OrderID]
+    FROM [Order Details] AS [o1]
+    INNER JOIN [Orders] AS [o2] ON [o1].[OrderID] = [o2].[OrderID]
+    LEFT JOIN [Customers] AS [c0] ON [o2].[CustomerID] = [c0].[CustomerID]
+    WHERE [o1].[Quantity] > CAST(100 AS smallint) AND ([c0].[City] = [s].[c] OR ([c0].[City] IS NULL AND [s].[c] IS NULL))
+    ORDER BY [o1].[OrderID], [o1].[ProductID]) = [o0].[OrderID]
+""");
+    }
+
+    public override async Task GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(bool async)
+    {
+        await base.GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID]
+FROM (
+    SELECT [o].[ProductID]
+    FROM [Order Details] AS [o]
+    GROUP BY [o].[ProductID]
+) AS [o2]
+LEFT JOIN [Orders] AS [o0] ON (
+    SELECT TOP(1) [o1].[OrderID]
+    FROM [Order Details] AS [o1]
+    WHERE [o2].[ProductID] = [o1].[ProductID] AND [o1].[Quantity] > CAST(100 AS smallint)
+    ORDER BY [o1].[OrderID]) = [o0].[OrderID]
+""");
+    }
+
     public override async Task GroupBy_with_aggregate_containing_complex_where(bool async)
     {
         await base.GroupBy_with_aggregate_containing_complex_where(async);
@@ -2939,7 +3382,7 @@ LEFT JOIN (
     SELECT [c0].[CustomerID], [c0].[Address], [c0].[City], [c0].[CompanyName], [c0].[ContactName], [c0].[ContactTitle], [c0].[Country], [c0].[Fax], [c0].[Phone], [c0].[PostalCode], [c0].[Region]
     FROM [Customers] AS [c0]
     WHERE [c0].[CustomerID] LIKE N'A%'
-) AS [c2] ON [c1].[City] = [c2].[City]
+) AS [c2] ON [c1].[City] = [c2].[City] OR ([c1].[City] IS NULL AND [c2].[City] IS NULL)
 ORDER BY [c1].[City]
 """);
     }
@@ -2956,7 +3399,7 @@ FROM (
     FROM [Customers] AS [c]
     GROUP BY [c].[City]
 ) AS [c1]
-LEFT JOIN [Customers] AS [c0] ON [c1].[City] = [c0].[City]
+LEFT JOIN [Customers] AS [c0] ON [c1].[City] = [c0].[City] OR ([c1].[City] IS NULL AND [c0].[City] IS NULL)
 ORDER BY [c1].[City], [c0].[CustomerID]
 """);
     }
@@ -3134,7 +3577,7 @@ LEFT JOIN (
         FROM [Orders] AS [o0]
     ) AS [o2]
     WHERE [o2].[row] <= 1
-) AS [o3] ON [o1].[CustomerID] = [o3].[CustomerID]
+) AS [o3] ON [o1].[CustomerID] = [o3].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o3].[CustomerID] IS NULL)
 """);
     }
 
@@ -3282,7 +3725,13 @@ FROM (
 
         AssertSql(
             """
-SELECT [o].[CustomerID] AS [Key], AVG(DISTINCT (CAST([o].[OrderID] AS float))) AS [Average], COUNT(DISTINCT ([o].[EmployeeID])) AS [Count], COUNT_BIG(DISTINCT ([o].[EmployeeID])) AS [LongCount], MAX([o].[OrderDate]) AS [Max], MIN([o].[OrderDate]) AS [Min], ISNULL(SUM(DISTINCT ([o].[OrderID])), 0) AS [Sum]
+SELECT [o].[CustomerID] AS [Key], AVG(DISTINCT (CAST([o].[OrderID] AS float))) AS [Average], COUNT(DISTINCT ([o].[EmployeeID])) + COUNT(DISTINCT (CASE
+    WHEN [o].[EmployeeID] IS NULL THEN 1
+    ELSE CAST(NULL AS int)
+END)) AS [Count], COUNT_BIG(DISTINCT ([o].[EmployeeID])) + COUNT_BIG(DISTINCT (CASE
+    WHEN [o].[EmployeeID] IS NULL THEN 1
+    ELSE CAST(NULL AS int)
+END)) AS [LongCount], MAX([o].[OrderDate]) AS [Max], MIN([o].[OrderDate]) AS [Min], ISNULL(SUM(DISTINCT ([o].[OrderID])), 0) AS [Sum]
 FROM [Orders] AS [o]
 GROUP BY [o].[CustomerID]
 """);
@@ -3738,13 +4187,200 @@ GROUP BY [o].[CustomerID]
 """);
     }
 
+    public override async Task GroupBy_Property_Select_Where_not_null_Count(bool async)
+    {
+        await base.GroupBy_Property_Select_Where_not_null_Count(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country] AS [Key], COUNT([c].[Region]) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Where_not_null_Any(bool async)
+    {
+        await base.GroupBy_Property_Select_Where_not_null_Any(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country] AS [Key], CASE
+    WHEN COUNT_BIG([c].[Region]) > CAST(0 AS bigint) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [Any]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Where_not_null_All(bool async)
+    {
+        await base.GroupBy_Property_Select_Where_not_null_All(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country] AS [Key], ~CAST(COUNT_BIG(CASE
+    WHEN [c].[Region] IS NOT NULL THEN CASE
+        WHEN [c].[CustomerID] <> N'ZZZZZ' THEN NULL
+        ELSE 1
+    END
+END) ^ CAST(0 AS bigint) AS bit) AS [All]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Count_with_not_null_predicate(bool async)
+    {
+        await base.GroupBy_Property_Select_Count_with_not_null_predicate(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country] AS [Key], COUNT([c].[Region]) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_LongCount_with_HasValue_predicate(bool async)
+    {
+        await base.GroupBy_Property_Select_LongCount_with_HasValue_predicate(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], COUNT_BIG([o].[OrderDate]) AS [Count]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Select_Count_with_not_null_predicate(bool async)
+    {
+        await base.GroupBy_Property_Select_Select_Count_with_not_null_predicate(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country] AS [Key], COUNT([c].[Fax]) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Select_Distinct_Count_with_not_null_predicate(bool async)
+    {
+        await base.GroupBy_Property_Select_Select_Distinct_Count_with_not_null_predicate(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country] AS [Key], COUNT(DISTINCT ([c].[Region])) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Distinct_Count_over_nullable_column(bool async)
+    {
+        await base.GroupBy_Property_Select_Distinct_Count_over_nullable_column(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country] AS [Key], COUNT(DISTINCT ([c].[Region])) + COUNT(DISTINCT (CASE
+    WHEN [c].[Region] IS NULL THEN 1
+    ELSE CAST(NULL AS int)
+END)) AS [Count], COUNT_BIG(DISTINCT ([c].[Region])) + COUNT_BIG(DISTINCT (CASE
+    WHEN [c].[Region] IS NULL THEN 1
+    ELSE CAST(NULL AS int)
+END)) AS [LongCount]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Distinct_Count_over_nullable_column_with_predicate(bool async)
+    {
+        await base.GroupBy_Property_Select_Distinct_Count_over_nullable_column_with_predicate(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country] AS [Key], COUNT(DISTINCT (NULLIF([c].[Region], N'WA'))) + COUNT(DISTINCT (CASE
+    WHEN ([c].[Region] <> N'WA' OR [c].[Region] IS NULL) AND [c].[Region] IS NULL THEN 1
+    ELSE CAST(NULL AS int)
+END)) AS [Count], COUNT_BIG(DISTINCT (CASE
+    WHEN [c].[City] <> N'London' OR [c].[City] IS NULL THEN [c].[Region]
+END)) + COUNT_BIG(DISTINCT (CASE
+    WHEN ([c].[City] <> N'London' OR [c].[City] IS NULL) AND [c].[Region] IS NULL THEN 1
+    ELSE CAST(NULL AS int)
+END)) AS [LongCount]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Distinct_Count_over_non_nullable_expression(bool async)
+    {
+        await base.GroupBy_Property_Select_Distinct_Count_over_non_nullable_expression(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country] AS [Key], COUNT(DISTINCT (ISNULL([c].[Region], N'unknown'))) AS [Coalesced], COUNT_BIG(DISTINCT (CASE
+    WHEN [c].[Region] IS NULL THEN N'none'
+    ELSE N'some'
+END)) AS [Conditional], COUNT(DISTINCT (CASE
+    WHEN [c].[City] <> N'London' OR [c].[City] IS NULL THEN [c].[Region]
+END)) + COUNT(DISTINCT (CAST(NULL AS int))) AS [NotNullFiltered]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Count_with_not_null_and_other_predicate(bool async)
+    {
+        await base.GroupBy_Property_Select_Count_with_not_null_and_other_predicate(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country] AS [Key], COUNT(CASE
+    WHEN [c].[Region] IS NOT NULL AND ([c].[City] <> N'London' OR [c].[City] IS NULL) THEN 1
+END) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Count_with_not_null_predicate_over_function(bool async)
+    {
+        await base.GroupBy_Property_Select_Count_with_not_null_predicate_over_function(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country] AS [Key], COUNT(CASE
+    WHEN [c].[Region] IS NOT NULL THEN 1
+END) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Where_not_null_Select_other_column_Count(bool async)
+    {
+        await base.GroupBy_Property_Select_Where_not_null_Select_other_column_Count(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country] AS [Key], COUNT([c].[Region]) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+""");
+    }
+
     public override async Task GroupBy_orderby_projection_with_coalesce_operation(bool async)
     {
         await base.GroupBy_orderby_projection_with_coalesce_operation(async);
 
         AssertSql(
             """
-SELECT COALESCE([c].[City], N'Unknown') AS [Locality], COUNT(*) AS [Count]
+SELECT ISNULL([c].[City], N'Unknown') AS [Locality], COUNT(*) AS [Count]
 FROM [Customers] AS [c]
 GROUP BY [c].[City]
 ORDER BY COUNT(*) DESC, [c].[City]
@@ -3754,6 +4390,212 @@ ORDER BY COUNT(*) DESC, [c].[City]
     public override async Task GroupBy_let_orderby_projection_with_coalesce_operation(bool async)
     {
         await base.GroupBy_let_orderby_projection_with_coalesce_operation(async);
+
+        AssertSql(
+            """
+SELECT ISNULL([c].[City], N'Unknown') AS [Locality], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY [c].[City]
+ORDER BY COUNT(*) DESC, [c].[City]
+""");
+    }
+
+    public override async Task GroupBy_let_aggregate_where_orderby(bool async)
+    {
+        await base.GroupBy_let_aggregate_where_orderby(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL(SUM([o].[OrderID]), 0) AS [Total]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+HAVING ISNULL(SUM([o].[OrderID]), 0) > 100000
+ORDER BY [o].[CustomerID] DESC
+""");
+    }
+
+    public override async Task GroupBy_multiple_lets(bool async)
+    {
+        await base.GroupBy_multiple_lets(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], COUNT(*) AS [Count], ISNULL(SUM([o].[OrderID]), 0) / COUNT(*) AS [Average], COUNT(CASE
+    WHEN [o].[OrderID] > 10800 THEN 1
+END) AS [RecentCount]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+HAVING COUNT(*) > 5
+ORDER BY ISNULL(SUM([o].[OrderID]), 0) / COUNT(*) DESC, [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_let_OrderByDescending_First(bool async)
+    {
+        await base.GroupBy_let_OrderByDescending_First(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], (
+    SELECT TOP(1) [o2].[OrderID]
+    FROM [Orders] AS [o2]
+    WHERE [o].[CustomerID] = [o2].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o2].[CustomerID] IS NULL)
+    ORDER BY [o2].[OrderID] DESC) AS [OrderID], (
+    SELECT TOP(1) [o3].[OrderDate]
+    FROM [Orders] AS [o3]
+    WHERE [o].[CustomerID] = [o3].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o3].[CustomerID] IS NULL)
+    ORDER BY [o3].[OrderID] DESC) AS [OrderDate]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+HAVING (
+    SELECT TOP(1) [o0].[OrderDate]
+    FROM [Orders] AS [o0]
+    WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
+    ORDER BY [o0].[OrderID] DESC) > '1998-04-01T00:00:00.000'
+ORDER BY (
+    SELECT TOP(1) [o1].[OrderID]
+    FROM [Orders] AS [o1]
+    WHERE [o].[CustomerID] = [o1].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o1].[CustomerID] IS NULL)
+    ORDER BY [o1].[OrderID] DESC)
+""");
+    }
+
+    public override async Task GroupBy_let_orderby_Skip_Take(bool async)
+    {
+        await base.GroupBy_let_orderby_Skip_Take(async);
+
+        AssertSql(
+            """
+@p='2'
+@p1='5'
+
+SELECT [o].[CustomerID] AS [Key], COUNT(*) AS [Count]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+ORDER BY COUNT(*) DESC, [o].[CustomerID]
+OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+""");
+    }
+
+    public override async Task GroupBy_let_Count_and_LongCount(bool async)
+    {
+        await base.GroupBy_let_Count_and_LongCount(async);
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM (
+    SELECT 1 AS empty
+    FROM [Orders] AS [o]
+    GROUP BY [o].[CustomerID]
+    HAVING COUNT(*) > 10
+) AS [o0]
+""",
+            //
+            """
+SELECT COUNT(*)
+FROM (
+    SELECT 1 AS empty
+    FROM [Orders] AS [o]
+    GROUP BY [o].[CustomerID]
+    HAVING COUNT(*) > 10
+) AS [o0]
+""",
+            //
+            """
+SELECT COUNT_BIG(*)
+FROM (
+    SELECT 1 AS empty
+    FROM [Orders] AS [o]
+    GROUP BY [o].[CustomerID]
+    HAVING COUNT(*) > 10
+) AS [o0]
+""",
+            //
+            """
+SELECT COUNT_BIG(*)
+FROM (
+    SELECT 1 AS empty
+    FROM [Orders] AS [o]
+    GROUP BY [o].[CustomerID]
+    HAVING COUNT(*) > 10
+) AS [o0]
+""");
+    }
+
+    public override async Task GroupBy_let_Any_and_All(bool async)
+    {
+        await base.GroupBy_let_Any_and_All(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o]
+        GROUP BY [o].[CustomerID]
+        HAVING COUNT(*) > 30) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+""",
+            //
+            """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o]
+        GROUP BY [o].[CustomerID]
+        HAVING COUNT(*) > 100) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+""",
+            //
+            """
+SELECT CASE
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o]
+        GROUP BY [o].[CustomerID]
+        HAVING COUNT(*) <= 0 OR [o].[CustomerID] IS NULL) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+""",
+            //
+            """
+SELECT CASE
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o]
+        GROUP BY [o].[CustomerID]
+        HAVING COUNT(*) <= 10) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+""");
+    }
+
+    public override async Task GroupBy_let_orderby_implicitly_widened_key(bool async)
+    {
+        await base.GroupBy_let_orderby_implicitly_widened_key(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+ORDER BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_let_Distinct_is_not_translated(bool async)
+    {
+        await base.GroupBy_let_Distinct_is_not_translated(async);
+
+        AssertSql();
+    }
+
+    public override async Task GroupBy_let_grouping_projected_is_not_translated(bool async)
+    {
+        await base.GroupBy_let_grouping_projected_is_not_translated(async);
 
         AssertSql();
     }
@@ -4186,7 +5028,7 @@ FROM (
     GROUP BY [o].[CustomerID]
     ORDER BY [o].[CustomerID]
 ) AS [o1]
-LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID]
+LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
 ORDER BY [o1].[CustomerID]
 """);
     }
@@ -4207,7 +5049,7 @@ FROM (
     ORDER BY [o].[CustomerID]
     OFFSET @p ROWS
 ) AS [o1]
-LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID]
+LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
 ORDER BY [o1].[CustomerID]
 """);
     }
@@ -4225,7 +5067,7 @@ FROM (
     GROUP BY [o].[CustomerID]
     HAVING COUNT(*) > 10
 ) AS [o1]
-LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID]
+LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
 ORDER BY [o1].[CustomerID]
 """);
     }
@@ -4247,7 +5089,7 @@ LEFT JOIN (
     SELECT [o0].[OrderID], [o0].[CustomerID]
     FROM [Orders] AS [o0]
     WHERE [o0].[CustomerID] LIKE N'A%'
-) AS [o2] ON [o1].[CustomerID] = [o2].[CustomerID]
+) AS [o2] ON [o1].[CustomerID] = [o2].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o2].[CustomerID] IS NULL)
 ORDER BY [o1].[c], [o1].[CustomerID]
 """);
     }
@@ -4264,8 +5106,54 @@ FROM (
     FROM [Orders] AS [o]
     GROUP BY [o].[CustomerID]
 ) AS [o1]
-LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID]
+LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
 ORDER BY [o1].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_nullable_key_selecting_grouping_element_list_with_aggregate(bool async)
+    {
+        await base.GroupBy_nullable_key_selecting_grouping_element_list_with_aggregate(async);
+
+        AssertSql(
+            """
+SELECT [c1].[Region], [c1].[c], [c0].[CustomerID]
+FROM (
+    SELECT [c].[Region], COUNT(*) AS [c]
+    FROM [Customers] AS [c]
+    GROUP BY [c].[Region]
+) AS [c1]
+LEFT JOIN [Customers] AS [c0] ON [c1].[Region] = [c0].[Region] OR ([c1].[Region] IS NULL AND [c0].[Region] IS NULL)
+ORDER BY [c1].[Region]
+""");
+    }
+
+    public override async Task GroupBy_selecting_grouping_element_list_with_converted_key(bool async)
+    {
+        await base.GroupBy_selecting_grouping_element_list_with_converted_key(async);
+
+        AssertSql(
+            """
+SELECT [o1].[c], [o1].[Quantity], [o0].[OrderID], [o0].[ProductID]
+FROM (
+    SELECT CAST([o].[Quantity] AS int) AS [c], [o].[Quantity]
+    FROM [Order Details] AS [o]
+    GROUP BY [o].[Quantity]
+) AS [o1]
+LEFT JOIN [Order Details] AS [o0] ON [o1].[Quantity] = [o0].[Quantity]
+ORDER BY [o1].[Quantity], [o0].[OrderID]
+""");
+    }
+
+    public override async Task GroupBy_selecting_grouping_element_list_with_nullable_converted_key(bool async)
+    {
+        await base.GroupBy_selecting_grouping_element_list_with_nullable_converted_key(async);
+
+        AssertSql(
+            """
+SELECT [e].[EmployeeID], DENSE_RANK() OVER(ORDER BY [e].[EmployeeID])
+FROM [Employees] AS [e]
+ORDER BY [e].[EmployeeID]
 """);
     }
 
@@ -4317,7 +5205,7 @@ FROM (
     FROM [Orders] AS [o]
     GROUP BY [o].[CustomerID]
 ) AS [o1]
-LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID]
+LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
 ORDER BY [o1].[CustomerID]
 """);
     }
@@ -4338,7 +5226,7 @@ LEFT JOIN (
     SELECT [o0].[OrderID], [o0].[CustomerID]
     FROM [Orders] AS [o0]
     WHERE [o0].[OrderID] > 10500
-) AS [o2] ON [o1].[CustomerID] = [o2].[CustomerID]
+) AS [o2] ON [o1].[CustomerID] = [o2].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o2].[CustomerID] IS NULL)
 ORDER BY [o1].[CustomerID]
 """);
     }
@@ -4358,7 +5246,7 @@ FROM (
     GROUP BY [o].[CustomerID]
     ORDER BY [o].[CustomerID]
 ) AS [o1]
-LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID]
+LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
 ORDER BY [o1].[CustomerID]
 """);
     }
@@ -4583,7 +5471,7 @@ OUTER APPLY (
             WHERE [o0].[CustomerID] = [c].[CustomerID]
         ) AS [o2]
         WHERE [o2].[row] <= 1
-    ) AS [o3] ON [o1].[CustomerID] = [o3].[CustomerID]
+    ) AS [o3] ON [o1].[CustomerID] = [o3].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o3].[CustomerID] IS NULL)
 ) AS [s]
 WHERE [c].[CustomerID] LIKE N'F%'
 ORDER BY [c].[CustomerID]
@@ -4596,22 +5484,22 @@ ORDER BY [c].[CustomerID]
 
         AssertSql(
             """
-SELECT [t].[CustomerID], [t0].[Key], [t0].[C], [t0].[c0]
+SELECT [o1].[CustomerID], [e0].[Key], [e0].[C], [e0].[c0]
 FROM (
     SELECT [o].[CustomerID]
     FROM [Orders] AS [o]
     GROUP BY [o].[CustomerID]
-) AS [t]
+) AS [o1]
 OUTER APPLY (
     SELECT TOP(1) [e].[City] AS [Key], COUNT(*) + (
         SELECT COUNT(*)
         FROM [Orders] AS [o0]
-        WHERE [t].[CustomerID] = [o0].[CustomerID] OR ([t].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AS [C], 1 AS [c0]
+        WHERE [o1].[CustomerID] = [o0].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AS [C], 1 AS [c0]
     FROM [Employees] AS [e]
     WHERE [e].[City] = N'Seattle'
     GROUP BY [e].[City]
     ORDER BY (SELECT 1)
-) AS [t0]
+) AS [e0]
 """);
     }
 
@@ -4638,7 +5526,7 @@ GROUP BY [o].[CustomerID]
 
         AssertSql(
             """
-SELECT [o].[CustomerID] AS [Key], COALESCE((
+SELECT [o].[CustomerID] AS [Key], ISNULL((
     SELECT TOP(1) COUNT(*) + (
         SELECT COUNT(*)
         FROM [Orders] AS [o0]
@@ -4652,6 +5540,924 @@ SELECT [o].[CustomerID] AS [Key], COALESCE((
         WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL))), 0) AS [A]
 FROM [Orders] AS [o]
 GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_in_same_predicate(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_in_same_predicate(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], (
+    SELECT TOP(1) [e].[City]
+    FROM [Employees] AS [e]
+    GROUP BY [e].[City]
+    HAVING COUNT(*) + (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o0]
+        WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) > 5
+    ORDER BY [e].[City]) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_with_predicate_on_inner_key(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_with_predicate_on_inner_key(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o0]
+        WHERE ([o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AND CAST(LEN([e].[City]) AS int) > 3)
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = N'Seattle'
+    GROUP BY [e].[City]
+    ORDER BY (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o0]
+        WHERE ([o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AND CAST(LEN([e].[City]) AS int) > 3)), 0) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_with_predicate_on_both_keys(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_with_predicate_on_both_keys(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o0]
+        WHERE ([o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AND [o0].[OrderID] > CAST(LEN([e].[City]) AS int))
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = N'Seattle'
+    GROUP BY [e].[City]
+    ORDER BY (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o0]
+        WHERE ([o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AND [o0].[OrderID] > CAST(LEN([e].[City]) AS int))), 0) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_Select_subquery_Distinct_aggregates(bool async)
+    {
+        await base.GroupBy_Select_subquery_Distinct_aggregates(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], COUNT(DISTINCT ([s].[value])) + COUNT(DISTINCT ([s0].[value])) AS [Count], COUNT_BIG(DISTINCT ([s1].[value])) + COUNT_BIG(DISTINCT ([s2].[value])) AS [LongCount], ISNULL(SUM(DISTINCT ([s3].[value])), 0) AS [Sum], AVG(DISTINCT ([s4].[value])) AS [Average]
+FROM [Orders] AS [o]
+OUTER APPLY (
+    SELECT COUNT(*) AS [value]
+    FROM [Order Details] AS [o0]
+    WHERE [o].[OrderID] = [o0].[OrderID]
+) AS [s]
+OUTER APPLY (
+    SELECT CASE
+        WHEN (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o0]
+            WHERE [o].[OrderID] = [o0].[OrderID]) IS NULL THEN 1
+        ELSE CAST(NULL AS int)
+    END AS [value]
+) AS [s0]
+OUTER APPLY (
+    SELECT COUNT(*) AS [value]
+    FROM [Order Details] AS [o1]
+    WHERE [o].[OrderID] = [o1].[OrderID]
+) AS [s1]
+OUTER APPLY (
+    SELECT CASE
+        WHEN (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o1]
+            WHERE [o].[OrderID] = [o1].[OrderID]) IS NULL THEN 1
+        ELSE CAST(NULL AS int)
+    END AS [value]
+) AS [s2]
+OUTER APPLY (
+    SELECT COUNT(*) AS [value]
+    FROM [Order Details] AS [o2]
+    WHERE [o].[OrderID] = [o2].[OrderID]
+) AS [s3]
+OUTER APPLY (
+    SELECT CAST((
+        SELECT COUNT(*)
+        FROM [Order Details] AS [o3]
+        WHERE [o].[OrderID] = [o3].[OrderID]) AS float) AS [value]
+) AS [s4]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_Select_nullable_subquery_Distinct_Count(bool async)
+    {
+        await base.GroupBy_Select_nullable_subquery_Distinct_Count(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], COUNT(DISTINCT ([s].[value])) + COUNT(DISTINCT ([s0].[value])) AS [Count], COUNT_BIG(DISTINCT ([s1].[value])) + COUNT_BIG(DISTINCT ([s2].[value])) AS [LongCount]
+FROM [Orders] AS [o]
+OUTER APPLY (
+    SELECT MAX([o0].[ProductID]) AS [value]
+    FROM [Order Details] AS [o0]
+    WHERE [o].[OrderID] = [o0].[OrderID] AND [o0].[Quantity] > CAST(50 AS smallint)
+) AS [s]
+OUTER APPLY (
+    SELECT CASE
+        WHEN (
+            SELECT MAX([o0].[ProductID])
+            FROM [Order Details] AS [o0]
+            WHERE [o].[OrderID] = [o0].[OrderID] AND [o0].[Quantity] > CAST(50 AS smallint)) IS NULL THEN 1
+        ELSE CAST(NULL AS int)
+    END AS [value]
+) AS [s0]
+OUTER APPLY (
+    SELECT MAX([o1].[ProductID]) AS [value]
+    FROM [Order Details] AS [o1]
+    WHERE [o].[OrderID] = [o1].[OrderID] AND [o1].[Quantity] > CAST(50 AS smallint)
+) AS [s1]
+OUTER APPLY (
+    SELECT CASE
+        WHEN (
+            SELECT MAX([o1].[ProductID])
+            FROM [Order Details] AS [o1]
+            WHERE [o].[OrderID] = [o1].[OrderID] AND [o1].[Quantity] > CAST(50 AS smallint)) IS NULL THEN 1
+        ELSE CAST(NULL AS int)
+    END AS [value]
+) AS [s2]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_Select_subquery_Distinct_Count_with_predicate(bool async)
+    {
+        await base.GroupBy_Select_subquery_Distinct_Count_with_predicate(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], COUNT(DISTINCT ([s].[value])) + COUNT(DISTINCT ([s0].[value])) AS [Count], COUNT_BIG(DISTINCT ([s1].[value])) + COUNT_BIG(DISTINCT ([s2].[value])) AS [LongCount]
+FROM [Orders] AS [o]
+OUTER APPLY (
+    SELECT CASE
+        WHEN (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o0]
+            WHERE [o].[OrderID] = [o0].[OrderID]) > 1 THEN (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o1]
+            WHERE [o].[OrderID] = [o1].[OrderID])
+    END AS [value]
+) AS [s]
+OUTER APPLY (
+    SELECT CASE
+        WHEN (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o0]
+            WHERE [o].[OrderID] = [o0].[OrderID]) > 1 AND (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o1]
+            WHERE [o].[OrderID] = [o1].[OrderID]) IS NULL THEN 1
+        ELSE CAST(NULL AS int)
+    END AS [value]
+) AS [s0]
+OUTER APPLY (
+    SELECT CASE
+        WHEN (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o2]
+            WHERE [o].[OrderID] = [o2].[OrderID]) < 4 THEN (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o3]
+            WHERE [o].[OrderID] = [o3].[OrderID])
+    END AS [value]
+) AS [s1]
+OUTER APPLY (
+    SELECT CASE
+        WHEN (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o2]
+            WHERE [o].[OrderID] = [o2].[OrderID]) < 4 AND (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o3]
+            WHERE [o].[OrderID] = [o3].[OrderID]) IS NULL THEN 1
+        ELSE CAST(NULL AS int)
+    END AS [value]
+) AS [s2]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_Select_uncorrelated_empty_subquery_Distinct_Count(bool async)
+    {
+        await base.GroupBy_Select_uncorrelated_empty_subquery_Distinct_Count(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], COUNT(*) AS [Total], COUNT(DISTINCT ([s].[value])) + COUNT(DISTINCT ([s0].[value])) AS [Count]
+FROM [Orders] AS [o]
+CROSS JOIN (
+    SELECT (
+        SELECT TOP(1) [e].[EmployeeID]
+        FROM [Employees] AS [e]
+        WHERE [e].[City] = N'Nowhere'
+        ORDER BY [e].[EmployeeID]) AS [value]
+) AS [s]
+CROSS JOIN (
+    SELECT CASE
+        WHEN (
+            SELECT TOP(1) [e].[EmployeeID]
+            FROM [Employees] AS [e]
+            WHERE [e].[City] = N'Nowhere'
+            ORDER BY [e].[EmployeeID]) IS NULL THEN 1
+        ELSE CAST(NULL AS int)
+    END AS [value]
+) AS [s0]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_Max_over_uncorrelated_empty_subquery(bool async)
+    {
+        await base.GroupBy_Max_over_uncorrelated_empty_subquery(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], COUNT(*) AS [Total], MAX([s].[value]) AS [Max]
+FROM [Orders] AS [o]
+CROSS JOIN (
+    SELECT (
+        SELECT TOP(1) [e].[EmployeeID]
+        FROM [Employees] AS [e]
+        WHERE [e].[City] = N'Nowhere'
+        ORDER BY [e].[EmployeeID]) AS [value]
+) AS [s]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_LongCount_with_subquery_predicate(bool async)
+    {
+        await base.GroupBy_LongCount_with_subquery_predicate(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], COUNT_BIG([s].[value]) AS [LongCount]
+FROM [Orders] AS [o]
+OUTER APPLY (
+    SELECT CASE
+        WHEN (
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o0]
+            WHERE [o].[OrderID] = [o0].[OrderID]) > 2 THEN 1
+    END AS [value]
+) AS [s]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_Select_expression_with_outer_reference_Distinct_aggregates(bool async)
+    {
+        await base.GroupBy_Select_expression_with_outer_reference_Distinct_aggregates(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], (
+    SELECT MAX([o0].[c])
+    FROM (
+        SELECT COUNT(DISTINCT ([s].[value])) + COUNT(DISTINCT ([s0].[value])) AS [c]
+        FROM [Orders] AS [o]
+        OUTER APPLY (
+            SELECT [o].[OrderID] % 3 + CAST(LEN([c].[CustomerID]) AS int) AS [value]
+        ) AS [s]
+        OUTER APPLY (
+            SELECT CAST(NULL AS int) AS [value]
+        ) AS [s0]
+        GROUP BY [o].[EmployeeID]
+    ) AS [o0]) AS [Count], (
+    SELECT MAX([o2].[c])
+    FROM (
+        SELECT COUNT_BIG(DISTINCT ([s1].[value])) + COUNT_BIG(DISTINCT ([s2].[value])) AS [c]
+        FROM [Orders] AS [o1]
+        OUTER APPLY (
+            SELECT [o1].[OrderID] % 3 + CAST(LEN([c].[CustomerID]) AS int) AS [value]
+        ) AS [s1]
+        OUTER APPLY (
+            SELECT CAST(NULL AS int) AS [value]
+        ) AS [s2]
+        GROUP BY [o1].[EmployeeID]
+    ) AS [o2]) AS [LongCount], (
+    SELECT MAX([o4].[c])
+    FROM (
+        SELECT ISNULL(SUM(DISTINCT ([s3].[value])), 0) AS [c]
+        FROM [Orders] AS [o3]
+        OUTER APPLY (
+            SELECT [o3].[OrderID] % 3 + CAST(LEN([c].[CustomerID]) AS int) AS [value]
+        ) AS [s3]
+        GROUP BY [o3].[EmployeeID]
+    ) AS [o4]) AS [Sum]
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] LIKE N'A%'
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_with_inner_aggregate_over_outer_key(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_with_inner_aggregate_over_outer_key(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) (
+        SELECT ISNULL(SUM([e1].[c]), 0)
+        FROM (
+            SELECT CAST(LEN([o].[CustomerID]) AS int) AS [c]
+            FROM [Employees] AS [e0]
+            WHERE [e0].[City] = N'Seattle' AND ([e].[City] = [e0].[City] OR ([e].[City] IS NULL AND [e0].[City] IS NULL))
+        ) AS [e1])
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = N'Seattle'
+    GROUP BY [e].[City]
+    ORDER BY (
+        SELECT ISNULL(SUM([e1].[c]), 0)
+        FROM (
+            SELECT CAST(LEN([o].[CustomerID]) AS int) AS [c]
+            FROM [Employees] AS [e0]
+            WHERE [e0].[City] = N'Seattle' AND ([e].[City] = [e0].[City] OR ([e].[City] IS NULL AND [e0].[City] IS NULL))
+        ) AS [e1])), 0) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_with_subquery_selector_over_outer_element(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_with_subquery_selector_over_outer_element(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) (
+        SELECT ISNULL(SUM([s].[value]), 0)
+        FROM [Orders] AS [o0]
+        OUTER APPLY (
+            SELECT COUNT(*) AS [value]
+            FROM [Orders] AS [o1]
+            WHERE [o1].[CustomerID] = [o0].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
+        ) AS [s]
+        WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL))
+    FROM [Employees] AS [e]
+    GROUP BY [e].[City]
+    ORDER BY [e].[City]), 0) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_LongCount_with_predicate_on_both_keys(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_LongCount_with_predicate_on_both_keys(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) (
+        SELECT COUNT_BIG(*)
+        FROM [Orders] AS [o0]
+        WHERE ([o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AND [o0].[OrderID] > 10500 + CAST(LEN([e].[City]) AS int))
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = N'Seattle'
+    GROUP BY [e].[City]
+    ORDER BY (
+        SELECT COUNT_BIG(*)
+        FROM [Orders] AS [o0]
+        WHERE ([o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AND [o0].[OrderID] > 10500 + CAST(LEN([e].[City]) AS int))), CAST(0 AS bigint)) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_Average_over_both_keys(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_Average_over_both_keys(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) (
+        SELECT AVG([s].[value])
+        FROM [Orders] AS [o0]
+        OUTER APPLY (
+            SELECT CAST([o0].[OrderID] + CAST(LEN([e].[City]) AS int) AS decimal(18,2)) AS [value]
+        ) AS [s]
+        WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL))
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = N'Seattle'
+    GROUP BY [e].[City]
+    ORDER BY (
+        SELECT AVG([s0].[value])
+        FROM [Orders] AS [o0]
+        OUTER APPLY (
+            SELECT CAST([o0].[OrderID] + CAST(LEN([e].[City]) AS int) AS decimal(18,2)) AS [value]
+        ) AS [s0]
+        WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL))), 0.0) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_All_with_predicate_on_both_keys(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_All_with_predicate_on_both_keys(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) CASE
+        WHEN NOT EXISTS (
+            SELECT 1
+            FROM [Orders] AS [o0]
+            WHERE ([o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AND CASE
+                WHEN [o0].[OrderID] > 10500 + CAST(LEN([e].[City]) AS int) THEN CAST(0 AS bit)
+                ELSE CAST(1 AS bit)
+            END = CAST(1 AS bit)) THEN CAST(1 AS bit)
+        ELSE CAST(0 AS bit)
+    END
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = N'Seattle'
+    GROUP BY [e].[City]
+    ORDER BY CASE
+        WHEN NOT EXISTS (
+            SELECT 1
+            FROM [Orders] AS [o0]
+            WHERE ([o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AND CASE
+                WHEN [o0].[OrderID] > 10500 + CAST(LEN([e].[City]) AS int) THEN CAST(0 AS bit)
+                ELSE CAST(1 AS bit)
+            END = CAST(1 AS bit)) THEN CAST(1 AS bit)
+        ELSE CAST(0 AS bit)
+    END), CAST(0 AS bit)) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_over_filtered_distinct_element(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_over_filtered_distinct_element(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) (
+        SELECT COUNT(*)
+        FROM (
+            SELECT DISTINCT [o0].[EmployeeID]
+            FROM [Orders] AS [o0]
+            WHERE ([o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AND [o0].[OrderID] > 10500 + CAST(LEN([e].[City]) AS int)
+        ) AS [o1])
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = N'Seattle'
+    GROUP BY [e].[City]
+    ORDER BY (
+        SELECT COUNT(*)
+        FROM (
+            SELECT DISTINCT [o0].[EmployeeID]
+            FROM [Orders] AS [o0]
+            WHERE ([o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AND [o0].[OrderID] > 10500 + CAST(LEN([e].[City]) AS int)
+        ) AS [o1])), 0) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_over_grouping_in_aggregate_predicate(bool async)
+    {
+        await base.GroupBy_aggregate_over_grouping_in_aggregate_predicate(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], COUNT([s].[value]) AS [A]
+FROM [Orders] AS [o]
+OUTER APPLY (
+    SELECT CASE
+        WHEN [o].[OrderID] = (
+            SELECT MAX([o0].[OrderID])
+            FROM [Orders] AS [o0]
+            WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) THEN 1
+    END AS [value]
+) AS [s]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_over_grouping_in_aggregate_selector(bool async)
+    {
+        await base.GroupBy_aggregate_over_grouping_in_aggregate_selector(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL(SUM([s].[value]), 0) AS [A]
+FROM [Orders] AS [o]
+OUTER APPLY (
+    SELECT ([o].[OrderID] % 7) * (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o0]
+        WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AS [value]
+) AS [s]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_over_grouping_in_filter_of_grouping_element(bool async)
+    {
+        await base.GroupBy_aggregate_over_grouping_in_filter_of_grouping_element(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], COUNT([s].[value]) AS [A]
+FROM [Orders] AS [o]
+OUTER APPLY (
+    SELECT CASE
+        WHEN [o].[OrderID] > (
+            SELECT MIN([o0].[OrderID])
+            FROM [Orders] AS [o0]
+            WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) THEN 1
+    END AS [value]
+) AS [s]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_with_subquery_selector(bool async)
+    {
+        await base.GroupBy_aggregate_with_subquery_selector(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL(SUM([s].[value]), 0) AS [A]
+FROM [Orders] AS [o]
+OUTER APPLY (
+    SELECT COUNT(*) AS [value]
+    FROM [Order Details] AS [o0]
+    WHERE [o0].[OrderID] = [o].[OrderID]
+) AS [s]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_three_levels(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_three_levels(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) ISNULL((
+        SELECT TOP(1) COUNT(*) + (
+            SELECT COUNT(*)
+            FROM [Employees] AS [e0]
+            WHERE [e0].[City] = N'Seattle' AND ([e].[City] = [e0].[City] OR ([e].[City] IS NULL AND [e0].[City] IS NULL)))
+        FROM [Products] AS [p]
+        WHERE [p].[ProductID] < 3
+        GROUP BY [p].[Discontinued]
+        ORDER BY COUNT(*) + (
+            SELECT COUNT(*)
+            FROM [Employees] AS [e0]
+            WHERE [e0].[City] = N'Seattle' AND ([e].[City] = [e0].[City] OR ([e].[City] IS NULL AND [e0].[City] IS NULL)))), 0)
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = N'Seattle'
+    GROUP BY [e].[City]
+    ORDER BY ISNULL((
+        SELECT TOP(1) COUNT(*) + (
+            SELECT COUNT(*)
+            FROM [Employees] AS [e0]
+            WHERE [e0].[City] = N'Seattle' AND ([e].[City] = [e0].[City] OR ([e].[City] IS NULL AND [e0].[City] IS NULL)))
+        FROM [Products] AS [p]
+        WHERE [p].[ProductID] < 3
+        GROUP BY [p].[Discontinued]
+        ORDER BY COUNT(*) + (
+            SELECT COUNT(*)
+            FROM [Employees] AS [e0]
+            WHERE [e0].[City] = N'Seattle' AND ([e].[City] = [e0].[City] OR ([e].[City] IS NULL AND [e0].[City] IS NULL)))), 0)), 0) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_three_levels_with_middle_aggregate_over_outer_key(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_three_levels_with_middle_aggregate_over_outer_key(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) ISNULL((
+        SELECT TOP(1) COUNT(*) + (
+            SELECT ISNULL(SUM([e1].[c]), 0)
+            FROM (
+                SELECT CAST(LEN([o].[CustomerID]) AS int) AS [c]
+                FROM [Employees] AS [e0]
+                WHERE [e0].[City] = N'Seattle' AND ([e].[City] = [e0].[City] OR ([e].[City] IS NULL AND [e0].[City] IS NULL))
+            ) AS [e1])
+        FROM [Products] AS [p]
+        WHERE [p].[ProductID] < 3
+        GROUP BY [p].[Discontinued]
+        ORDER BY COUNT(*) + (
+            SELECT ISNULL(SUM([e1].[c]), 0)
+            FROM (
+                SELECT CAST(LEN([o].[CustomerID]) AS int) AS [c]
+                FROM [Employees] AS [e0]
+                WHERE [e0].[City] = N'Seattle' AND ([e].[City] = [e0].[City] OR ([e].[City] IS NULL AND [e0].[City] IS NULL))
+            ) AS [e1])), 0)
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = N'Seattle'
+    GROUP BY [e].[City]
+    ORDER BY ISNULL((
+        SELECT TOP(1) COUNT(*) + (
+            SELECT ISNULL(SUM([e1].[c]), 0)
+            FROM (
+                SELECT CAST(LEN([o].[CustomerID]) AS int) AS [c]
+                FROM [Employees] AS [e0]
+                WHERE [e0].[City] = N'Seattle' AND ([e].[City] = [e0].[City] OR ([e].[City] IS NULL AND [e0].[City] IS NULL))
+            ) AS [e1])
+        FROM [Products] AS [p]
+        WHERE [p].[ProductID] < 3
+        GROUP BY [p].[Discontinued]
+        ORDER BY COUNT(*) + (
+            SELECT ISNULL(SUM([e1].[c]), 0)
+            FROM (
+                SELECT CAST(LEN([o].[CustomerID]) AS int) AS [c]
+                FROM [Employees] AS [e0]
+                WHERE [e0].[City] = N'Seattle' AND ([e].[City] = [e0].[City] OR ([e].[City] IS NULL AND [e0].[City] IS NULL))
+            ) AS [e1])), 0)), 0) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_in_ungrouped_subquery(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_in_ungrouped_subquery(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o1]
+        WHERE [o].[CustomerID] = [o1].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o1].[CustomerID] IS NULL))
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = N'Seattle'
+    ORDER BY (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o0]
+        WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL))), 0) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_counting_rows_where_inner_key_not_null(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_counting_rows_where_inner_key_not_null(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o0]
+        WHERE ([o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AND [e].[City] IS NOT NULL)
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = N'Seattle'
+    GROUP BY [e].[City]
+    ORDER BY (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o0]
+        WHERE ([o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AND [e].[City] IS NOT NULL)), 0) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_in_aggregate_selector(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_in_aggregate_selector(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], (
+    SELECT ISNULL(SUM([e0].[c]), 0)
+    FROM (
+        SELECT (
+            SELECT COUNT(*)
+            FROM [Orders] AS [o0]
+            WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AS [c]
+        FROM [Employees] AS [e]
+        WHERE [e].[City] = N'Seattle'
+    ) AS [e0]) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_in_grouping_key(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_in_grouping_key(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) [e0].[Key]
+    FROM (
+        SELECT (
+            SELECT COUNT(*)
+            FROM [Orders] AS [o0]
+            WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) AS [Key]
+        FROM [Employees] AS [e]
+        WHERE [e].[City] = N'Seattle'
+    ) AS [e0]
+    GROUP BY [e0].[Key]
+    ORDER BY [e0].[Key]), 0) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_from_multiple_query_in_join_key(bool async)
+    {
+        await base.GroupBy_aggregate_from_multiple_query_in_join_key(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], (
+    SELECT COUNT(*)
+    FROM [Employees] AS [e]
+    INNER JOIN [Employees] AS [e0] ON (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o0]
+        WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) = [e0].[EmployeeID]
+    WHERE [e].[City] = N'Seattle') AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_as_element_of_inline_collection_Contains(bool async)
+    {
+        await base.GroupBy_aggregate_as_element_of_inline_collection_Contains(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], CASE
+    WHEN 2 IN (COUNT(*), 0) OR (2 = MAX([o].[OrderID]) AND MAX([o].[OrderID]) IS NOT NULL) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [HasTwo]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_as_item_of_inline_collection_Contains(bool async)
+    {
+        await base.GroupBy_aggregate_as_item_of_inline_collection_Contains(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], CASE
+    WHEN COUNT(*) IN (1, 2, 3) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [CountIsSmall]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_quantifier_as_element_of_inline_collection_Contains(bool async)
+    {
+        await base.GroupBy_quantifier_as_element_of_inline_collection_Contains(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], CASE
+    WHEN CAST(1 AS bit) IN (CASE
+        WHEN COUNT_BIG(CASE
+            WHEN [o].[OrderID] > 11000 THEN 1
+        END) > CAST(0 AS bigint) THEN CAST(1 AS bit)
+        ELSE CAST(0 AS bit)
+    END, CAST(0 AS bit)) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [HasLate]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_as_element_of_inline_collection_Contains_in_predicate(bool async)
+    {
+        await base.GroupBy_aggregate_as_element_of_inline_collection_Contains_in_predicate(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+HAVING COUNT(*) IN (1, 2, 3)
+""");
+    }
+
+    public override async Task GroupBy_aggregate_as_element_of_inline_collection_composed_over(bool async)
+    {
+        await base.GroupBy_aggregate_as_element_of_inline_collection_composed_over(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], (
+    SELECT COUNT(*)
+    FROM (VALUES ((
+        SELECT COUNT(*)
+        FROM [Orders] AS [o0]
+        WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL))), (0), (5)) AS [v]([Value])
+    WHERE [v].[Value] > 4) AS [Large]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_as_element_of_inline_collection_Contains_from_inner_query(bool async)
+    {
+        await base.GroupBy_aggregate_as_element_of_inline_collection_Contains_from_inner_query(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL((
+    SELECT TOP(1) CASE
+        WHEN 2 IN (COUNT(*)) OR CASE
+            WHEN 2 = (
+                SELECT COUNT(*)
+                FROM [Orders] AS [o0]
+                WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)) THEN CAST(1 AS bit)
+            ELSE CAST(0 AS bit)
+        END = CAST(1 AS bit) THEN CAST(1 AS bit)
+        ELSE CAST(0 AS bit)
+    END
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = N'Seattle'
+    GROUP BY [e].[City]), CAST(0 AS bit)) AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_Max_with_aggregate_over_grouping_in_inline_collection(bool async)
+    {
+        await base.GroupBy_Max_with_aggregate_over_grouping_in_inline_collection(async);
+
+        AssertSql(
+            """
+SELECT [o].[OrderID] AS [Key], MAX([s].[value]) AS [M]
+FROM [Order Details] AS [o]
+OUTER APPLY (
+    SELECT CASE
+        WHEN 2 IN ((
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o0]
+            WHERE [o].[OrderID] = [o0].[OrderID]), 0) THEN CAST([o].[Quantity] AS int)
+        ELSE 0
+    END AS [value]
+) AS [s]
+GROUP BY [o].[OrderID]
+""");
+    }
+
+    public override async Task GroupBy_decimal_Sum_with_aggregate_over_grouping_in_inline_collection(bool async)
+    {
+        await base.GroupBy_decimal_Sum_with_aggregate_over_grouping_in_inline_collection(async);
+
+        AssertSql(
+            """
+SELECT [o].[OrderID] AS [Key], COALESCE(SUM([s].[value]), 0.0) AS [S]
+FROM [Order Details] AS [o]
+OUTER APPLY (
+    SELECT CASE
+        WHEN 2 IN ((
+            SELECT COUNT(*)
+            FROM [Order Details] AS [o0]
+            WHERE [o].[OrderID] = [o0].[OrderID]), 0) THEN [o].[UnitPrice]
+        ELSE 0.0
+    END AS [value]
+) AS [s]
+GROUP BY [o].[OrderID]
 """);
     }
 
@@ -4729,7 +6535,7 @@ FROM (
     GROUP BY [o].[CustomerID]
     HAVING [o].[CustomerID] LIKE N'F%'
 ) AS [o1]
-LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID]
+LEFT JOIN [Orders] AS [o0] ON [o1].[CustomerID] = [o0].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
 ORDER BY [o1].[CustomerID]
 """);
     }
@@ -4775,7 +6581,7 @@ OUTER APPLY (
         WHEN COALESCE([s].[City], N'') + COALESCE([s].[CustomerID], N'') LIKE N'Lon%' THEN 1
     END) AS [Count], [s].[Key]
     FROM (
-        SELECT [o].[OrderID], [o].[CustomerID], [c0].[City], COALESCE([c0].[City], N'') + COALESCE([o].[CustomerID], N'') AS [Key]
+        SELECT [o].[OrderID], [o].[CustomerID], [c0].[City], ISNULL([c0].[City], N'') + COALESCE([o].[CustomerID], N'') AS [Key]
         FROM [Orders] AS [o]
         LEFT JOIN [Customers] AS [c0] ON [o].[CustomerID] = [c0].[CustomerID]
         WHERE [c].[CustomerID] = [o].[CustomerID]
@@ -5138,7 +6944,7 @@ LEFT JOIN (
         ) AS [s0]
     ) AS [s2]
     WHERE 1 < [s2].[row] AND [s2].[row] <= 3
-) AS [s3] ON [s1].[Key] = [s3].[Key]
+) AS [s3] ON [s1].[Key] = [s3].[Key] OR ([s1].[Key] IS NULL AND [s3].[Key] IS NULL)
 ORDER BY [s1].[Key]
 """);
     }
@@ -5184,6 +6990,1352 @@ FROM (
 ) AS [c0]
 INNER JOIN [Orders] AS [o0] ON [c0].[CustomerID] = [o0].[CustomerID]
 ORDER BY [c0].[Key], [c0].[CustomerID]
+""");
+    }
+
+    public override async Task CountBy_property(bool async)
+    {
+        await base.CountBy_property(async);
+
+        AssertSql(
+            """
+SELECT [o].[ProductID] AS [Key], COUNT(*) AS [Value]
+FROM [Order Details] AS [o]
+GROUP BY [o].[ProductID]
+""");
+    }
+
+    public override async Task CountBy_after_Where(bool async)
+    {
+        await base.CountBy_after_Where(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], COUNT(*) AS [Value]
+FROM [Orders] AS [o]
+WHERE [o].[CustomerID] LIKE N'A%'
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task CountBy_anonymous_type_key(bool async)
+    {
+        await base.CountBy_anonymous_type_key(async);
+
+        AssertSql(
+            """
+SELECT [p].[SupplierID], [p].[Discontinued], COUNT(*) AS [Value]
+FROM [Products] AS [p]
+GROUP BY [p].[SupplierID], [p].[Discontinued]
+""");
+    }
+
+    public override async Task CountBy_Where_on_count(bool async)
+    {
+        await base.CountBy_Where_on_count(async);
+
+        AssertSql(
+            """
+SELECT [o].[ProductID] AS [Key], COUNT(*) AS [Value]
+FROM [Order Details] AS [o]
+GROUP BY [o].[ProductID]
+HAVING COUNT(*) > 40
+""");
+    }
+
+    public override async Task CountBy_OrderByDescending_count_Take(bool async)
+    {
+        await base.CountBy_OrderByDescending_count_Take(async);
+
+        AssertSql(
+            """
+@p='5'
+
+SELECT TOP(@p) [o].[ProductID] AS [Key], COUNT(*) AS [Value]
+FROM [Order Details] AS [o]
+GROUP BY [o].[ProductID]
+ORDER BY COUNT(*) DESC, [o].[ProductID]
+""");
+    }
+
+    public override async Task CountBy_Select_key(bool async)
+    {
+        await base.CountBy_Select_key(async);
+
+        AssertSql(
+            """
+SELECT [o].[ProductID]
+FROM [Order Details] AS [o]
+GROUP BY [o].[ProductID]
+""");
+    }
+
+    public override async Task CountBy_over_navigation_in_projection(bool async)
+    {
+        await base.CountBy_over_navigation_in_projection(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [o0].[Key], [o0].[Value]
+FROM [Customers] AS [c]
+OUTER APPLY (
+    SELECT [o].[EmployeeID] AS [Key], COUNT(*) AS [Value]
+    FROM [Orders] AS [o]
+    WHERE [c].[CustomerID] = [o].[CustomerID]
+    GROUP BY [o].[EmployeeID]
+) AS [o0]
+WHERE [c].[CustomerID] LIKE N'A%'
+ORDER BY [c].[CustomerID]
+""");
+    }
+
+    public override async Task CountBy_with_comparer(bool async)
+    {
+        await base.CountBy_with_comparer(async);
+
+        AssertSql();
+    }
+
+    public override async Task GroupBy_string_aggregate_as_element_of_inline_collection_Contains(bool async)
+    {
+        await base.GroupBy_string_aggregate_as_element_of_inline_collection_Contains(async);
+
+        AssertSql(
+            """
+SELECT [c].[City] AS [Key], CASE
+    WHEN N'ALFKI' IN (COALESCE(STRING_AGG([c].[CustomerID], N'|'), N''), N'') THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsAlfki]
+FROM [Customers] AS [c]
+GROUP BY [c].[City]
+""");
+    }
+
+    public override async Task GroupBy_string_aggregate_as_element_of_inline_collection_Contains_in_predicate(bool async)
+    {
+        await base.GroupBy_string_aggregate_as_element_of_inline_collection_Contains_in_predicate(async);
+
+        AssertSql(
+            """
+SELECT [c].[City]
+FROM [Customers] AS [c]
+GROUP BY [c].[City]
+HAVING N'ALFKI' IN (COALESCE(STRING_AGG([c].[CustomerID], N'|'), N''), N'')
+""");
+    }
+
+    public override async Task GroupBy_wrapped_string_aggregate_as_element_of_inline_collection_Contains(bool async)
+    {
+        await base.GroupBy_wrapped_string_aggregate_as_element_of_inline_collection_Contains(async);
+
+        AssertSql(
+            """
+SELECT [c].[City] AS [Key], CASE
+    WHEN N'alfki' IN (LOWER(COALESCE(STRING_AGG([c].[CustomerID], N'|'), N'')), N'') THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsAlfki]
+FROM [Customers] AS [c]
+GROUP BY [c].[City]
+""");
+    }
+
+    public override async Task GroupBy_trimmed_string_aggregate_as_element_of_inline_collection_Contains(bool async)
+    {
+        await base.GroupBy_trimmed_string_aggregate_as_element_of_inline_collection_Contains(async);
+
+        AssertSql(
+            """
+SELECT [c].[City] AS [Key], CASE
+    WHEN N'ALFKI' IN (LTRIM(RTRIM(COALESCE(STRING_AGG([c].[CustomerID], N'|'), N''))), N'') THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsAlfki]
+FROM [Customers] AS [c]
+GROUP BY [c].[City]
+""");
+    }
+
+    public override async Task GroupBy_string_aggregate_StartsWith_constant_as_element_of_inline_collection_Contains(bool async)
+    {
+        await base.GroupBy_string_aggregate_StartsWith_constant_as_element_of_inline_collection_Contains(async);
+
+        AssertSql(
+            """
+SELECT [c].[City] AS [Key], CASE
+    WHEN N'y' IN (CASE
+        WHEN COALESCE(STRING_AGG([c].[CustomerID], N'|'), N'') LIKE N'ALF%' THEN N'y'
+        ELSE N'n'
+    END, N'') THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [A]
+FROM [Customers] AS [c]
+GROUP BY [c].[City]
+""");
+    }
+
+    public override async Task GroupBy_string_aggregate_StartsWith_column_as_element_of_inline_collection_Contains(bool async)
+    {
+        await base.GroupBy_string_aggregate_StartsWith_column_as_element_of_inline_collection_Contains(async);
+
+        AssertSql(
+            """
+SELECT [c0].[Key], CASE
+    WHEN N'y' IN (CASE
+        WHEN [c0].[Key] IS NOT NULL AND LEFT(COALESCE(STRING_AGG([c0].[CustomerID], N'|'), N''), LEN([c0].[Key])) = [c0].[Key] THEN N'y'
+        ELSE N'n'
+    END, N'') THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [A]
+FROM (
+    SELECT [c].[CustomerID], SUBSTRING([c].[CustomerID], 0 + 1, 1) AS [Key]
+    FROM [Customers] AS [c]
+) AS [c0]
+GROUP BY [c0].[Key]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_under_date_part_as_element_of_inline_collection_Contains(bool async)
+    {
+        await base.GroupBy_aggregate_under_date_part_as_element_of_inline_collection_Contains(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], CASE
+    WHEN 1998 IN (0) OR (1998 = DATEPART(year, MAX([o].[OrderDate])) AND MAX([o].[OrderDate]) IS NOT NULL) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_under_date_add_as_element_of_inline_collection_Contains(bool async)
+    {
+        await base.GroupBy_aggregate_under_date_add_as_element_of_inline_collection_Contains(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], CASE
+    WHEN '1998-05-07T00:00:00.000' IN ('0001-01-01T00:00:00.000') OR ('1998-05-07T00:00:00.000' = DATEADD(day, CAST(1.0E0 AS int), MAX([o].[OrderDate])) AND MAX([o].[OrderDate]) IS NOT NULL) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [A]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_string_aggregate_as_element_of_inline_collection_Contains_from_inner_query(bool async)
+    {
+        await base.GroupBy_string_aggregate_as_element_of_inline_collection_Contains_from_inner_query(async);
+
+        AssertSql();
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_statistical_aggregate_as_element_of_inline_collection_Contains_in_predicate(bool async)
+    {
+        await using var context = CreateContext();
+
+        // The population standard deviation is zero exactly when every quantity in the order is the same.
+        var expected = context.Set<OrderDetail>().AsEnumerable().GroupBy(od => od.OrderID)
+            .Where(g => g.Select(od => od.Quantity).Distinct().Count() == 1)
+            .Select(g => g.Key)
+            .Order()
+            .ToList();
+        ClearLog();
+
+        var query = context.Set<OrderDetail>().GroupBy(od => od.OrderID)
+            .Where(g => new[] { EF.Functions.StandardDeviationPopulation(g.Select(od => (double)od.Quantity)), -1 }.Contains(0))
+            .Select(g => g.Key);
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, results.Order());
+
+        AssertSql(
+            """
+SELECT [o].[OrderID]
+FROM [Order Details] AS [o]
+GROUP BY [o].[OrderID]
+HAVING 0.0E0 IN (STDEVP(CAST([o].[Quantity] AS float)), -1.0E0)
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_rounded_statistical_aggregate_as_element_of_inline_collection_Contains_in_predicate(bool async)
+    {
+        await using var context = CreateContext();
+
+        // The population standard deviation is zero exactly when every quantity in the order is the same.
+        var expected = context.Set<OrderDetail>().AsEnumerable().GroupBy(od => od.OrderID)
+            .Where(g => g.Select(od => od.Quantity).Distinct().Count() == 1)
+            .Select(g => g.Key)
+            .Order()
+            .ToList();
+        ClearLog();
+
+        var query = context.Set<OrderDetail>().GroupBy(od => od.OrderID)
+            .Where(g => new[]
+            {
+                Math.Round(EF.Functions.StandardDeviationPopulation(g.Select(od => (double)od.Quantity))!.Value, 2), -1
+            }.Contains(0))
+            .Select(g => g.Key);
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, results.Order());
+
+        AssertSql(
+            """
+SELECT [o].[OrderID]
+FROM [Order Details] AS [o]
+GROUP BY [o].[OrderID]
+HAVING 0.0E0 IN (ROUND(STDEVP(CAST([o].[Quantity] AS float)), 2), -1.0E0)
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_Log10_statistical_aggregate_as_element_of_inline_collection_Contains_in_predicate(bool async)
+    {
+        await using var context = CreateContext();
+
+        // The population standard deviation is zero exactly when every quantity in the order is the same, and log10(0 + 1) is zero.
+        var expected = context.Set<OrderDetail>().AsEnumerable().GroupBy(od => od.OrderID)
+            .Where(g => g.Select(od => od.Quantity).Distinct().Count() == 1)
+            .Select(g => g.Key)
+            .Order()
+            .ToList();
+        ClearLog();
+
+        var query = context.Set<OrderDetail>().GroupBy(od => od.OrderID)
+            .Where(g => new[]
+            {
+                Math.Log10(EF.Functions.StandardDeviationPopulation(g.Select(od => (double)od.Quantity))!.Value + 1), -1
+            }.Contains(0))
+            .Select(g => g.Key);
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, results.Order());
+
+        AssertSql(
+            """
+SELECT [o].[OrderID]
+FROM [Order Details] AS [o]
+GROUP BY [o].[OrderID]
+HAVING 0.0E0 IN (LOG10(STDEVP(CAST([o].[Quantity] AS float)) + 1.0E0), -1.0E0)
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_statistical_aggregate_as_element_of_inline_collection_Contains_from_inner_query(bool async)
+    {
+        await using var context = CreateContext();
+
+        var query = context.Set<Order>().GroupBy(o => o.CustomerID)
+            .Select(g => new
+            {
+                g.Key,
+                A = context.Set<Employee>().Where(e => e.City == "Seattle").GroupBy(e => e.City)
+                    .Select(g2 => new[]
+                    {
+                        EF.Functions.StandardDeviationPopulation(g.Select(o => (double)(o.OrderID + g2.Key!.Length))), -1
+                    }.Contains(0))
+                    .FirstOrDefault()
+            });
+
+        if (async)
+        {
+            await AssertTranslationFailed(() => query.ToListAsync());
+        }
+        else
+        {
+            AssertTranslationFailed(() => query.ToList());
+        }
+
+        AssertSql();
+    }
+
+    // Written in the inner query, the aggregate reaches the outer grouping only through its outer reference, which SQL Server
+    // doesn't keep for an argument containing a subquery. STDEVP has no subquery to fall back to, so it fails to translate.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_statistical_aggregate_with_subquery_selector_from_inner_query(bool async)
+    {
+        await using var context = CreateContext();
+
+        var query = context.Set<Order>().GroupBy(o => o.CustomerID)
+            .Select(g => new
+            {
+                g.Key,
+                A = context.Set<Employee>().GroupBy(e => e.City)
+                    .OrderBy(g2 => g2.Key)
+                    .Select(g2 => EF.Functions.StandardDeviationPopulation(
+                        g.Select(o => (double)context.Set<Order>().Count(o2 => o2.CustomerID == o.CustomerID))))
+                    .FirstOrDefault()
+            });
+
+        if (async)
+        {
+            await AssertTranslationFailed(() => query.ToListAsync());
+        }
+        else
+        {
+            AssertTranslationFailed(() => query.ToList());
+        }
+
+        AssertSql();
+    }
+
+    // string.Join over an array becomes CONCAT_WS, a function the folding knows nothing about; the string aggregate under it, which
+    // has no subquery to fall back to, must still be folded in.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_string_aggregate_under_CONCAT_WS_as_element_of_inline_collection_Contains(bool async)
+    {
+        if (!SqlServerTestEnvironment.IsFunctions2017Supported)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("Requires IsFunctions2017Supported");
+        }
+
+        await AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.City)
+                .Select(g => new
+                {
+                    g.Key,
+                    A = new[] { string.Join("|", new[] { g.Key, string.Join(",", g.Select(c => c.CustomerID)) }), "" }
+                        .Contains("Berlin|ALFKI")
+                }),
+            elementSorter: e => e.Key);
+
+        AssertSql(
+            """
+SELECT [c].[City] AS [Key], CASE
+    WHEN N'Berlin|ALFKI' IN (CONCAT_WS(N'|', ISNULL([c].[City], N''), COALESCE(STRING_AGG([c].[CustomerID], N','), N'')), N'') THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [A]
+FROM [Customers] AS [c]
+GROUP BY [c].[City]
+""");
+    }
+
+    public override async Task Concat_of_groupings_Select_aggregate(bool async)
+    {
+        await base.Concat_of_groupings_Select_aggregate(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID], [o].[OrderDate], COUNT(*) AS [Count]
+FROM [Orders] AS [o]
+GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]))
+""");
+    }
+
+    public override async Task Concat_of_groupings_with_total_Select_multiple_aggregates(bool async)
+    {
+        await base.Concat_of_groupings_with_total_Select_multiple_aggregates(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID], [o].[OrderDate], ISNULL(SUM([o].[OrderID]), 0) AS [Sum], COUNT(DISTINCT ([o].[CustomerID])) + COUNT(DISTINCT (CASE
+    WHEN [o].[CustomerID] IS NULL THEN 1
+    ELSE CAST(NULL AS int)
+END)) AS [Customers]
+FROM [Orders] AS [o]
+WHERE [o].[OrderID] < 10300
+GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]), ())
+""");
+    }
+
+    public override async Task Concat_of_groupings_over_empty_source(bool async)
+    {
+        await base.Concat_of_groupings_over_empty_source(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID], NULL AS [OrderDate], COUNT(*) AS [Count]
+FROM [Orders] AS [o]
+WHERE [o].[OrderID] < 0
+GROUP BY GROUPING SETS (([o].[CustomerID]), ())
+""");
+    }
+
+    public override async Task Concat_of_groupings_Where_aggregate_Select(bool async)
+    {
+        await base.Concat_of_groupings_Where_aggregate_Select(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID], [o].[OrderDate], COUNT(*) AS [Count]
+FROM [Orders] AS [o]
+GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]))
+HAVING COUNT(*) > 20
+""");
+    }
+
+    public override async Task Concat_of_groupings_Select_composed(bool async)
+    {
+        await base.Concat_of_groupings_Select_composed(async);
+
+        AssertSql(
+            """
+@p='1'
+@p1='5'
+
+SELECT [o].[CustomerID], [o].[OrderDate], COUNT(*) AS [Count]
+FROM [Orders] AS [o]
+GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]))
+HAVING [o].[CustomerID] IS NULL
+ORDER BY COUNT(*), [o].[OrderDate]
+OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+""");
+    }
+
+    public override async Task Concat_of_groupings_by_scalar_key(bool async)
+    {
+        await base.Concat_of_groupings_by_scalar_key(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], MAX([o].[OrderID]) AS [Max]
+FROM [Orders] AS [o]
+GROUP BY GROUPING SETS (([o].[CustomerID]), ())
+""");
+    }
+
+    public override async Task Concat_of_groupings_with_null_key_values(bool async)
+    {
+        await base.Concat_of_groupings_with_null_key_values(async);
+
+        AssertSql(
+            """
+SELECT [c].[Region], [c].[Country], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Region]), ([c].[Country]))
+""");
+    }
+
+    public override async Task Concat_of_groupings_query_syntax(bool async)
+    {
+        await base.Concat_of_groupings_query_syntax(async);
+
+        AssertSql(
+            """
+SELECT [c].[Region], [c].[Country], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Region]), ([c].[Country]))
+HAVING COUNT(*) > 2
+""");
+    }
+
+    public override async Task Concat_of_groupings_with_element_selector(bool async)
+    {
+        await base.Concat_of_groupings_with_element_selector(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID], [o].[OrderDate], ISNULL(SUM([o].[OrderID]), 0) AS [Sum]
+FROM [Orders] AS [o]
+GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]))
+""");
+    }
+
+    public override async Task Concat_of_groupings_right_nested(bool async)
+    {
+        await base.Concat_of_groupings_right_nested(async);
+
+        AssertSql(
+            """
+SELECT [c].[Region], [c].[Country], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Region]), ([c].[Country]), ())
+""");
+    }
+
+    public override async Task Concat_of_groupings_with_parameter(bool async)
+    {
+        await base.Concat_of_groupings_with_parameter(async);
+
+        AssertSql(
+            """
+@p='10299'
+@orderId='10300'
+
+SELECT [o].[CustomerID], [o].[OrderDate], COUNT(CASE
+    WHEN [o].[OrderID] <> @p THEN 1
+END) AS [Count]
+FROM [Orders] AS [o]
+WHERE [o].[OrderID] < @orderId
+GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]))
+""");
+    }
+
+    public override async Task Concat_of_groupings_OrderBy_is_not_translated(bool async)
+    {
+        await base.Concat_of_groupings_OrderBy_is_not_translated(async);
+
+        AssertSql();
+    }
+
+    public override async Task Union_of_groupings_is_not_translated(bool async)
+    {
+        await base.Union_of_groupings_is_not_translated(async);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_groupings_by_non_nullable_columns(bool async)
+    {
+        await base.Concat_of_groupings_by_non_nullable_columns(async);
+
+        AssertSql(
+            """
+SELECT [o].[ProductID], [o].[Quantity], COUNT(*) AS [Count]
+FROM [Order Details] AS [o]
+GROUP BY GROUPING SETS (([o].[ProductID]), ([o].[Quantity]))
+HAVING [o].[ProductID] IS NULL AND [o].[Quantity] IS NOT NULL
+""");
+    }
+
+    public override async Task Concat_of_groupings_with_shared_and_repeated_keys(bool async)
+    {
+        await base.Concat_of_groupings_with_shared_and_repeated_keys(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[City]), ([c].[Country]), ([c].[Country]), ())
+""");
+    }
+
+    public override async Task Concat_of_groupings_by_expression(bool async)
+    {
+        await base.Concat_of_groupings_by_expression(async);
+
+        AssertSql(
+            """
+SELECT [o0].[Item1] AS [Year], [o0].[Item2] AS [Month], COUNT(*) AS [Count]
+FROM (
+    SELECT DATEPART(year, [o].[OrderDate]) AS [Item1], DATEPART(month, [o].[OrderDate]) AS [Item2]
+    FROM [Orders] AS [o]
+) AS [o0]
+GROUP BY GROUPING SETS (([o0].[Item1]), ([o0].[Item2]))
+""");
+    }
+
+    public override async Task Concat_of_groupings_over_different_sources(bool async)
+    {
+        await base.Concat_of_groupings_over_different_sources(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID], [o0].[OrderDate0] AS [OrderDate], COUNT(*) AS [Count]
+FROM (
+    SELECT [o].[CustomerID], NULL AS [OrderDate0]
+    FROM [Orders] AS [o]
+    WHERE [o].[OrderID] < 10300
+) AS [o0]
+GROUP BY [o0].[CustomerID], [o0].[OrderDate0]
+UNION ALL
+SELECT [o2].[CustomerID0] AS [CustomerID], [o2].[OrderDate], COUNT(*) AS [Count]
+FROM (
+    SELECT [o1].[OrderDate], NULL AS [CustomerID0]
+    FROM [Orders] AS [o1]
+    WHERE [o1].[OrderID] > 11000
+) AS [o2]
+GROUP BY [o2].[CustomerID0], [o2].[OrderDate]
+""");
+    }
+
+    public override async Task Concat_of_groupings_Select_Count(bool async)
+    {
+        await base.Concat_of_groupings_Select_Count(async);
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM (
+    SELECT 1 AS empty
+    FROM [Orders] AS [o]
+    GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]))
+    HAVING COUNT(*) > 10
+) AS [o0]
+""");
+    }
+
+    public override async Task Concat_of_groupings_in_subquery(bool async)
+    {
+        await base.Concat_of_groupings_in_subquery(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region]
+FROM [Customers] AS [c]
+WHERE EXISTS (
+    SELECT 1
+    FROM [Orders] AS [o]
+    GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]))
+    HAVING [o].[CustomerID] = [c].[CustomerID] AND COUNT(*) > 20)
+""");
+    }
+
+    public override async Task Concat_of_groupings_with_total_over_empty_source(bool async)
+    {
+        await base.Concat_of_groupings_with_total_over_empty_source(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID], [o].[OrderDate], COUNT(*) AS [Count]
+FROM [Orders] AS [o]
+WHERE [o].[OrderID] < 0
+GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]), ())
+""");
+    }
+
+    public override async Task Concat_of_groupings_by_same_column_in_different_members(bool async)
+    {
+        await base.Concat_of_groupings_by_same_column_in_different_members(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID] AS [A], [o0].[B], COUNT(*) AS [Count]
+FROM (
+    SELECT [o].[CustomerID], NULL AS [B]
+    FROM [Orders] AS [o]
+) AS [o0]
+GROUP BY [o0].[CustomerID], [o0].[B]
+UNION ALL
+SELECT [o2].[A], [o2].[CustomerID] AS [B], COUNT(*) AS [Count]
+FROM (
+    SELECT [o1].[CustomerID], NULL AS [A]
+    FROM [Orders] AS [o1]
+) AS [o2]
+GROUP BY [o2].[A], [o2].[CustomerID]
+""");
+    }
+
+    public override async Task Concat_of_groupings_Select_element_subquery(bool async)
+    {
+        await base.Concat_of_groupings_Select_element_subquery(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID], [o0].[OrderDate0] AS [OrderDate], ISNULL((
+    SELECT TOP(1) [o1].[OrderID]
+    FROM (
+        SELECT [o2].[OrderID], [o2].[CustomerID], NULL AS [OrderDate0]
+        FROM [Orders] AS [o2]
+    ) AS [o1]
+    WHERE ([o0].[CustomerID] = [o1].[CustomerID] OR ([o0].[CustomerID] IS NULL AND [o1].[CustomerID] IS NULL)) AND ([o0].[OrderDate0] = [o1].[OrderDate0] OR ([o0].[OrderDate0] IS NULL AND [o1].[OrderDate0] IS NULL))
+    ORDER BY [o1].[OrderID]), 0) AS [First]
+FROM (
+    SELECT [o].[CustomerID], NULL AS [OrderDate0]
+    FROM [Orders] AS [o]
+) AS [o0]
+GROUP BY [o0].[CustomerID], [o0].[OrderDate0]
+UNION ALL
+SELECT [o4].[CustomerID0] AS [CustomerID], [o4].[OrderDate], ISNULL((
+    SELECT TOP(1) [o5].[OrderID]
+    FROM (
+        SELECT [o6].[OrderID], [o6].[OrderDate], NULL AS [CustomerID0]
+        FROM [Orders] AS [o6]
+    ) AS [o5]
+    WHERE ([o4].[CustomerID0] = [o5].[CustomerID0] OR ([o4].[CustomerID0] IS NULL AND [o5].[CustomerID0] IS NULL)) AND ([o4].[OrderDate] = [o5].[OrderDate] OR ([o4].[OrderDate] IS NULL AND [o5].[OrderDate] IS NULL))
+    ORDER BY [o5].[OrderID]), 0) AS [First]
+FROM (
+    SELECT [o3].[OrderDate], NULL AS [CustomerID0]
+    FROM [Orders] AS [o3]
+) AS [o4]
+GROUP BY [o4].[CustomerID0], [o4].[OrderDate]
+""");
+    }
+
+    public override async Task Concat_of_groupings_Select_subquery_correlated_to_key(bool async)
+    {
+        await base.Concat_of_groupings_Select_subquery_correlated_to_key(async);
+
+        AssertSql(
+            """
+SELECT [o0].[ProductID], [o0].[Quantity0] AS [Quantity], (
+    SELECT COUNT(*)
+    FROM [Products] AS [p]
+    WHERE [p].[ProductID] <> [o0].[ProductID]) AS [Others]
+FROM (
+    SELECT [o].[ProductID], NULL AS [Quantity0]
+    FROM [Order Details] AS [o]
+) AS [o0]
+GROUP BY [o0].[ProductID], [o0].[Quantity0]
+UNION ALL
+SELECT [o2].[ProductID0] AS [ProductID], [o2].[Quantity], (
+    SELECT COUNT(*)
+    FROM [Products] AS [p0]
+    WHERE [p0].[ProductID] <> [o2].[ProductID0] OR [o2].[ProductID0] IS NULL) AS [Others]
+FROM (
+    SELECT [o1].[Quantity], NULL AS [ProductID0]
+    FROM [Order Details] AS [o1]
+) AS [o2]
+GROUP BY [o2].[ProductID0], [o2].[Quantity]
+""");
+    }
+
+    public override async Task Concat_of_groupings_coalesce_on_non_nullable_key_column(bool async)
+    {
+        await base.Concat_of_groupings_coalesce_on_non_nullable_key_column(async);
+
+        AssertSql(
+            """
+SELECT ISNULL([o].[ProductID], -1) AS [ProductID], ISNULL([o].[Quantity], CAST(-1 AS smallint)) AS [Quantity], COUNT(*) AS [Count]
+FROM [Order Details] AS [o]
+GROUP BY GROUPING SETS (([o].[ProductID]), ([o].[Quantity]))
+HAVING ISNULL([o].[ProductID], -1) = -1
+""");
+    }
+
+    public override async Task Concat_of_groupings_Select_aggregate_referencing_key(bool async)
+    {
+        await base.Concat_of_groupings_Select_aggregate_referencing_key(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID], [o0].[OrderDate0] AS [OrderDate], COUNT(CASE
+    WHEN [o0].[CustomerID] = [o0].[CustomerID] OR [o0].[CustomerID] IS NULL THEN 1
+END) AS [Count]
+FROM (
+    SELECT [o].[CustomerID], NULL AS [OrderDate0]
+    FROM [Orders] AS [o]
+) AS [o0]
+GROUP BY [o0].[CustomerID], [o0].[OrderDate0]
+UNION ALL
+SELECT [o2].[CustomerID0] AS [CustomerID], [o2].[OrderDate], COUNT(CASE
+    WHEN [o2].[CustomerID] = [o2].[CustomerID0] OR ([o2].[CustomerID] IS NULL AND [o2].[CustomerID0] IS NULL) THEN 1
+END) AS [Count]
+FROM (
+    SELECT [o1].[CustomerID], [o1].[OrderDate], NULL AS [CustomerID0]
+    FROM [Orders] AS [o1]
+) AS [o2]
+GROUP BY [o2].[CustomerID0], [o2].[OrderDate]
+""");
+    }
+
+    public override async Task Concat_of_groupings_Select_first_element(bool async)
+    {
+        await base.Concat_of_groupings_Select_first_element(async);
+
+        AssertSql(
+            """
+SELECT [o1].[OrderID], [o1].[CustomerID], [o1].[EmployeeID], [o1].[OrderDate]
+FROM (
+    SELECT [o0].[OrderID], [o0].[CustomerID], [o0].[EmployeeID], [o0].[OrderDate], ROW_NUMBER() OVER(PARTITION BY [o0].[CustomerID], [o0].[OrderDate0] ORDER BY [o0].[OrderID]) AS [row]
+    FROM (
+        SELECT [o].[OrderID], [o].[CustomerID], [o].[EmployeeID], [o].[OrderDate], NULL AS [OrderDate0]
+        FROM [Orders] AS [o]
+    ) AS [o0]
+) AS [o1]
+WHERE [o1].[row] <= 1
+UNION ALL
+SELECT [o4].[OrderID], [o4].[CustomerID], [o4].[EmployeeID], [o4].[OrderDate]
+FROM (
+    SELECT [o3].[OrderID], [o3].[CustomerID], [o3].[EmployeeID], [o3].[OrderDate], ROW_NUMBER() OVER(PARTITION BY [o3].[CustomerID0], [o3].[OrderDate] ORDER BY [o3].[OrderID]) AS [row]
+    FROM (
+        SELECT [o2].[OrderID], [o2].[CustomerID], [o2].[EmployeeID], [o2].[OrderDate], NULL AS [CustomerID0]
+        FROM [Orders] AS [o2]
+    ) AS [o3]
+) AS [o4]
+WHERE [o4].[row] <= 1
+""");
+    }
+
+    // Without grouping sets the client method would end up under the set operation, which isn't supported.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Concat_of_groupings_Select_client_method(bool async)
+    {
+        await AssertQuery(
+            async,
+            ss => ss.Set<OrderDetail>().GroupBy(od => new { ProductID = (int?)od.ProductID, Quantity = (short?)null })
+                .Concat(ss.Set<OrderDetail>().GroupBy(od => new { ProductID = (int?)null, Quantity = (short?)od.Quantity }))
+                .Select(g => new
+                {
+                    ProductID = ClientIdentity(g.Key.ProductID),
+                    g.Key.Quantity,
+                    Count = g.Count()
+                }),
+            elementSorter: e => (e.ProductID, e.Quantity));
+
+        AssertSql(
+            """
+SELECT [o].[ProductID], [o].[Quantity], COUNT(*)
+FROM [Order Details] AS [o]
+GROUP BY GROUPING SETS (([o].[ProductID]), ([o].[Quantity]))
+""");
+    }
+
+    public override async Task Concat_of_groupings_Select_untranslatable_aggregate(bool async)
+    {
+        await base.Concat_of_groupings_Select_untranslatable_aggregate(async);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_projected_groupings_with_different_keys(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_different_keys(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID], [o].[OrderDate], COUNT(*) AS [Count]
+FROM [Orders] AS [o]
+GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]), ())
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_with_composite_and_scalar_keys(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_composite_and_scalar_keys(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[City]), ([c].[Country]))
+HAVING COUNT(*) > 1
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_by_non_nullable_columns(bool async)
+    {
+        await base.Concat_of_projected_groupings_by_non_nullable_columns(async);
+
+        AssertSql(
+            """
+SELECT [o].[ProductID], [o].[Quantity], COALESCE(SUM([o].[UnitPrice]), 0.0) AS [Sum]
+FROM [Order Details] AS [o]
+GROUP BY GROUPING SETS (([o].[ProductID]), ([o].[Quantity]))
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_with_different_aggregates(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_different_aggregates(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID], NULL AS [OrderDate], COUNT(*) AS [Value]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+UNION ALL
+SELECT NULL AS [CustomerID], [o0].[OrderDate], MAX([o0].[OrderID]) AS [Value]
+FROM [Orders] AS [o0]
+GROUP BY [o0].[OrderDate]
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_not_projecting_key(bool async)
+    {
+        await base.Concat_of_projected_groupings_not_projecting_key(async);
+
+        AssertSql(
+            """
+SELECT NULL AS [CustomerID], [o].[OrderDate], COUNT(*) AS [Count]
+FROM [Orders] AS [o]
+GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]))
+""");
+    }
+
+    public override async Task Union_of_projected_groupings(bool async)
+    {
+        await base.Union_of_projected_groupings(async);
+
+        AssertSql(
+            """
+SELECT [c0].[Region], [c0].[Count]
+FROM (
+    SELECT DISTINCT [c].[Region], COUNT(*) AS [Count]
+    FROM [Customers] AS [c]
+    GROUP BY GROUPING SETS (([c].[Region]), ())
+) AS [c0]
+""");
+    }
+
+    public override async Task Union_of_projected_groupings_not_projecting_key(bool async)
+    {
+        await base.Union_of_projected_groupings_not_projecting_key(async);
+
+        AssertSql(
+            """
+SELECT [c0].[c]
+FROM (
+    SELECT DISTINCT COUNT(*) AS [c]
+    FROM [Customers] AS [c]
+    GROUP BY GROUPING SETS (([c].[Country]), ([c].[City]))
+) AS [c0]
+""");
+    }
+
+    public override async Task Union_of_projected_groupings_with_collection(bool async)
+    {
+        await base.Union_of_projected_groupings_with_collection(async);
+
+        AssertSql(
+            """
+SELECT [c0].[City], [c0].[Country], [c1].[CustomerID]
+FROM (
+    SELECT DISTINCT [c].[City], [c].[Country]
+    FROM [Customers] AS [c]
+    GROUP BY GROUPING SETS (([c].[City]), ([c].[Country]))
+) AS [c0]
+LEFT JOIN [Customers] AS [c1] ON [c0].[City] = [c1].[City]
+ORDER BY [c0].[City], [c0].[Country]
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_with_different_predicates(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_different_predicates(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country]), ([c].[City]))
+HAVING COUNT(*) > CASE
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN 5
+    ELSE 2
+END
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_over_empty_source(bool async)
+    {
+        await base.Concat_of_projected_groupings_over_empty_source(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID], COUNT(*) AS [Count]
+FROM [Orders] AS [o]
+WHERE [o].[OrderID] < 0
+GROUP BY GROUPING SETS (([o].[CustomerID]), ())
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_with_labels(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_labels(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 0 THEN 2
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN 1
+    ELSE 0
+END AS [Level], [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[City]), ([c].[Country]), ())
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_with_non_null_padding(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_non_null_padding(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([c].[Region]) = 0 THEN [c].[Region]
+    ELSE N'All'
+END AS [Region], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Region]), ())
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_with_labels_for_the_same_key(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_labels_for_the_same_key(async);
+
+        AssertSql(
+            """
+SELECT N'First' AS [Label], [c].[Country], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+UNION ALL
+SELECT N'Second' AS [Label], [c0].[Country], COUNT(*) AS [Count]
+FROM [Customers] AS [c0]
+GROUP BY [c0].[Country]
+""");
+    }
+
+    public override async Task Concat_of_groupings_with_constant_key_member(bool async)
+    {
+        await base.Concat_of_groupings_with_constant_key_member(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 0 THEN 2
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN 1
+    ELSE 0
+END AS [Depth], CASE
+    WHEN CASE
+        WHEN GROUPING_ID([c].[Country], [c].[City]) = 0 THEN 2
+        WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN 1
+        ELSE 0
+    END < 1 THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsCountryTotal], [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[City]), ([c].[Country]), ())
+HAVING CASE
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 0 THEN 2
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN 1
+    ELSE 0
+END < 2 OR COUNT(*) > 1
+""");
+    }
+
+    public override async Task Rollup_over_inline_levels(bool async)
+    {
+        await base.Rollup_over_inline_levels(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[City], COUNT(DISTINCT ([c].[CustomerID])) AS [Customers]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS ((), ([c].[Country]), ([c].[Country], [c].[City]))
+""");
+    }
+
+    public override async Task Rollup_over_inline_levels_projecting_level(bool async)
+    {
+        await base.Rollup_over_inline_levels_projecting_level(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([o].[CustomerID], [o].[OrderDate]) = 3 THEN 0
+    WHEN GROUPING_ID([o].[CustomerID], [o].[OrderDate]) = 1 THEN 1
+    ELSE 2
+END AS [Depth], [o].[CustomerID], [o].[OrderDate], COUNT(*) AS [Count], MAX([o].[OrderID]) AS [LastOrder]
+FROM [Orders] AS [o]
+GROUP BY GROUPING SETS ((), ([o].[CustomerID]), ([o].[CustomerID], [o].[OrderDate]))
+HAVING CASE
+    WHEN GROUPING_ID([o].[CustomerID], [o].[OrderDate]) = 3 THEN 0
+    WHEN GROUPING_ID([o].[CustomerID], [o].[OrderDate]) = 1 THEN 1
+    ELSE 2
+END < 2 OR COUNT(*) > 1
+""");
+    }
+
+    public override async Task Grouping_sets_over_inline_masks(bool async)
+    {
+        await base.Grouping_sets_over_inline_masks(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([c].[Country], [c].[Region]) = 0 THEN 3
+    WHEN GROUPING_ID([c].[Country], [c].[Region]) = 2 THEN 2
+    ELSE 0
+END AS [Mask], [c].[Country], [c].[Region], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[Region]), ([c].[Region]), ())
+""");
+    }
+
+    public override async Task Rollup_over_inline_levels_reading_level_of_elements(bool async)
+    {
+        await base.Rollup_over_inline_levels_reading_level_of_elements(async);
+
+        AssertSql(
+            """
+SELECT [c0].[Country0] AS [Country], COUNT(*) AS [Count], ISNULL(SUM(0), 0) AS [Depths]
+FROM (
+    SELECT 0 AS [Depth], NULL AS [Country0]
+    FROM [Customers] AS [c]
+) AS [c0]
+GROUP BY [c0].[Depth], [c0].[Country0]
+UNION ALL
+SELECT [c2].[Country], COUNT(*) AS [Count], ISNULL(SUM(1), 0) AS [Depths]
+FROM (
+    SELECT [c1].[Country], 1 AS [Depth]
+    FROM [Customers] AS [c1]
+) AS [c2]
+GROUP BY [c2].[Depth], [c2].[Country]
+""");
+    }
+
+    public override async Task Cube_over_nested_groupings(bool async)
+    {
+        await base.Cube_over_nested_groupings(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[City]), ([c].[Country]), ([c].[City]), ())
+""");
+    }
+
+    public override async Task Cube_over_nested_groupings_with_three_dimensions(bool async)
+    {
+        await base.Cube_over_nested_groupings_with_three_dimensions(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[Region], [c].[ContactTitle], COUNT(DISTINCT ([c].[CustomerID])) AS [Customers]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[Region], [c].[ContactTitle]), ([c].[Country], [c].[Region]), ([c].[Country], [c].[ContactTitle]), ([c].[Country]), ([c].[Region], [c].[ContactTitle]), ([c].[Region]), ([c].[ContactTitle]), ())
+""");
+    }
+
+    public override async Task Cube_over_nested_groupings_with_nested_projection(bool async)
+    {
+        await base.Cube_over_nested_groupings_with_nested_projection(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[Region], [c].[ContactTitle], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[Region], [c].[ContactTitle]), ([c].[Country], [c].[Region]), ([c].[Country], [c].[ContactTitle]), ([c].[Country]), ([c].[Region], [c].[ContactTitle]), ([c].[Region]), ([c].[ContactTitle]), ())
+HAVING COUNT(*) > 1
+""");
+    }
+
+    public override async Task Cube_over_nested_groupings_with_two_from_clauses(bool async)
+    {
+        await base.Cube_over_nested_groupings_with_two_from_clauses(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[City]), ([c].[Country]), ([c].[City]), ())
+""");
+    }
+
+    public override async Task Nested_groupings_with_result_selector(bool async)
+    {
+        await base.Nested_groupings_with_result_selector(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country], [c].[City]
+HAVING COUNT(*) > 1
+""");
+    }
+
+    public override async Task Union_of_projected_groupings_with_labels(bool async)
+    {
+        await base.Union_of_projected_groupings_with_labels(async);
+
+        AssertSql(
+            """
+SELECT [c0].[Level], [c0].[Count]
+FROM (
+    SELECT DISTINCT CASE
+        WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN 1
+        ELSE 2
+    END AS [Level], COUNT(*) AS [Count]
+    FROM [Customers] AS [c]
+    GROUP BY GROUPING SETS (([c].[Country]), ([c].[City]))
+) AS [c0]
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_with_string_aggregate(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_string_aggregate(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], NULL AS [City], COALESCE(STRING_AGG([c].[CustomerID], N','), N'') AS [Ids]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+UNION ALL
+SELECT NULL AS [Country], [c0].[City], COALESCE(STRING_AGG([c0].[CustomerID], N','), N'') AS [Ids]
+FROM [Customers] AS [c0]
+GROUP BY [c0].[City]
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_with_different_aggregate_arguments(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_different_aggregate_arguments(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], NULL AS [City], COALESCE(STRING_AGG([c].[CustomerID], N','), N'') AS [Ids]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+UNION ALL
+SELECT NULL AS [Country], [c0].[City], COALESCE(STRING_AGG([c0].[CustomerID], N';'), N'') AS [Ids]
+FROM [Customers] AS [c0]
+GROUP BY [c0].[City]
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_over_volatile_source(bool async)
+    {
+        await base.Concat_of_projected_groupings_over_volatile_source(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID], NULL AS [OrderDate], COUNT(*) AS [Count]
+FROM [Orders] AS [o]
+WHERE RAND() >= 0.0E0
+GROUP BY [o].[CustomerID]
+UNION ALL
+SELECT NULL AS [CustomerID], [o0].[OrderDate], COUNT(*) AS [Count]
+FROM [Orders] AS [o0]
+WHERE RAND() >= 0.0E0
+GROUP BY [o0].[OrderDate]
+""");
+    }
+
+    public override async Task Rollup_over_inline_levels_over_volatile_source_is_not_translated(bool async)
+    {
+        await base.Rollup_over_inline_levels_over_volatile_source_is_not_translated(async);
+
+        AssertSql();
+    }
+
+    public override async Task Cube_over_nested_groupings_over_volatile_source_is_not_translated(bool async)
+    {
+        await base.Cube_over_nested_groupings_over_volatile_source_is_not_translated(async);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_CountBy_with_different_keys(bool async)
+    {
+        await base.Concat_of_CountBy_with_different_keys(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN [c].[Country]
+    ELSE [c].[City]
+END AS [Key], COUNT(*) AS [Value]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country]), ([c].[City]))
+""");
+    }
+
+    public override async Task CountBy_over_inline_levels(bool async)
+    {
+        await base.CountBy_over_inline_levels(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([c].[Country]) = 1 THEN 0
+    ELSE 1
+END AS [Depth], [c].[Country], COUNT(*) AS [Value]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS ((), ([c].[Country]))
 """);
     }
 

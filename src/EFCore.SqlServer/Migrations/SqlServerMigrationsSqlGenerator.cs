@@ -191,6 +191,25 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
     }
 
     /// <summary>
+    ///     Generates a SQL fragment for a foreign key constraint of an <see cref="AddForeignKeyOperation" />.
+    /// </summary>
+    /// <param name="operation">The operation.</param>
+    /// <param name="model">The target model which may be <see langword="null" /> if the operations exist without a model.</param>
+    /// <param name="builder">The command builder to use to add the SQL fragment.</param>
+    protected override void ForeignKeyConstraint(
+        AddForeignKeyOperation operation,
+        IModel? model,
+        MigrationCommandListBuilder builder)
+    {
+        if (operation.Deferrability != ConstraintDeferrability.NotDeferrable)
+        {
+            throw new NotSupportedException(SqlServerStrings.DeferrableConstraintsNotSupported(operation.Name, operation.Table));
+        }
+
+        base.ForeignKeyConstraint(operation, model, builder);
+    }
+
+    /// <summary>
     ///     Builds commands for the given <see cref="AddPrimaryKeyOperation" /> by making calls on the given
     ///     <see cref="MigrationCommandListBuilder" />.
     /// </summary>
@@ -321,9 +340,36 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
                 || operation is { IsNullable: false, OldColumn.IsNullable: true };
         }
 
+        var hasIndexFilterReference = column?.Table.Indexes
+            .Any(index => index.Filter?.Contains(Dependencies.SqlGenerationHelper.DelimitIdentifier(column.Name)) == true)
+            == true;
         var sparseChanged = ((bool?)operation[SqlServerAnnotationNames.Sparse] ?? false)
             != ((bool?)operation.OldColumn[SqlServerAnnotationNames.Sparse] ?? false);
-        if (narrowed || sparseChanged)
+
+        var newAnnotations = operation.GetAnnotations().Where(a => a.Name != SqlServerAnnotationNames.Identity);
+        var oldAnnotations = operation.OldColumn.GetAnnotations().Where(a => a.Name != SqlServerAnnotationNames.Identity);
+
+        var alterStatementNeeded = narrowed
+            || !oldColumnSupported
+            || operation.ClrType != operation.OldColumn.ClrType
+            || columnType != operation.OldColumn.ColumnType
+            || operation.IsUnicode != operation.OldColumn.IsUnicode
+            || operation.IsFixedLength != operation.OldColumn.IsFixedLength
+            || operation.MaxLength != operation.OldColumn.MaxLength
+            || operation.Precision != operation.OldColumn.Precision
+            || operation.Scale != operation.OldColumn.Scale
+            || operation.IsRowVersion != operation.OldColumn.IsRowVersion
+            || operation.IsNullable != operation.OldColumn.IsNullable
+            || operation.Collation != operation.OldColumn.Collation
+            || HasDifferences(newAnnotations, oldAnnotations);
+
+        if (computedColumnIsNoOp)
+        {
+            alterStatementNeeded = false;
+        }
+
+        var rebuildIndexes = narrowed || sparseChanged || (hasIndexFilterReference && alterStatementNeeded);
+        if (rebuildIndexes)
         {
             indexesToRebuild = GetIndexesToRebuild(column, operation).ToList();
             DropIndexes(indexesToRebuild, builder);
@@ -348,28 +394,6 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
                     .Append($"DBCC CHECKIDENT({table}, RESEED, {newSeed.ToString(CultureInfo.InvariantCulture)})")
                     .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
             }
-        }
-
-        var newAnnotations = operation.GetAnnotations().Where(a => a.Name != SqlServerAnnotationNames.Identity);
-        var oldAnnotations = operation.OldColumn.GetAnnotations().Where(a => a.Name != SqlServerAnnotationNames.Identity);
-
-        var alterStatementNeeded = narrowed
-            || !oldColumnSupported
-            || operation.ClrType != operation.OldColumn.ClrType
-            || columnType != operation.OldColumn.ColumnType
-            || operation.IsUnicode != operation.OldColumn.IsUnicode
-            || operation.IsFixedLength != operation.OldColumn.IsFixedLength
-            || operation.MaxLength != operation.OldColumn.MaxLength
-            || operation.Precision != operation.OldColumn.Precision
-            || operation.Scale != operation.OldColumn.Scale
-            || operation.IsRowVersion != operation.OldColumn.IsRowVersion
-            || operation.IsNullable != operation.OldColumn.IsNullable
-            || operation.Collation != operation.OldColumn.Collation
-            || HasDifferences(newAnnotations, oldAnnotations);
-
-        if (computedColumnIsNoOp)
-        {
-            alterStatementNeeded = false;
         }
 
         var (oldDefaultValue, oldDefaultValueSql) = (operation.OldColumn.DefaultValue, operation.OldColumn.DefaultValueSql);
@@ -484,7 +508,7 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
             }
         }
 
-        if (narrowed || sparseChanged)
+        if (rebuildIndexes)
         {
             CreateIndexes(indexesToRebuild!, builder);
         }
@@ -778,7 +802,7 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
                     .Append("EXEC(N'")
                     .Append(execBody);
 
-                historyTable = Dependencies.SqlGenerationHelper.DelimitIdentifier(historyTableName!);
+                historyTable = Dependencies.SqlGenerationHelper.DelimitIdentifier(historyTableName!).Replace("'", "''");
                 tableCreationOptions.Add($"SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + {schemaVariable} + N'.{historyTable})");
             }
             else
@@ -1495,8 +1519,12 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
         AlterDatabaseOperation operation,
         MigrationCommandListBuilder builder)
     {
-        var oldCatalogs = SqlServerFullTextCatalog.GetFullTextCatalogs(operation.OldDatabase).ToDictionary(c => c.Name, c => c);
-        var newCatalogs = SqlServerFullTextCatalog.GetFullTextCatalogs(operation).ToDictionary(c => c.Name, c => c);
+        var oldCatalogs = (((string Name, bool IsDefault, bool IsAccentSensitive)[]?)
+                operation.OldDatabase[SqlServerAnnotationNames.FullTextCatalogs] ?? [])
+            .ToDictionary(c => c.Name);
+        var newCatalogs = (((string Name, bool IsDefault, bool IsAccentSensitive)[]?)
+                operation[SqlServerAnnotationNames.FullTextCatalogs] ?? [])
+            .ToDictionary(c => c.Name);
 
         // Drop removed catalogs
         foreach (var (name, _) in oldCatalogs)
@@ -1904,7 +1932,7 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
         builder
             .Append("IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE")
             .Append(" [name] IN (")
-            .Append(string.Join(", ", operation.Columns.Select(stringTypeMapping.GenerateSqlLiteral)))
+            .Append(string.Join(", ", operation.Columns.Select(column => stringTypeMapping.GenerateSqlLiteral(column))))
             .Append(") AND [object_id] = OBJECT_ID(")
             .Append(
                 stringTypeMapping.GenerateSqlLiteral(
@@ -1947,9 +1975,8 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
         if (constraintName != null && (defaultValue != null || defaultValueSql != null))
         {
             builder
-                .Append(" CONSTRAINT [")
-                .Append(constraintName)
-                .Append("]");
+                .Append(" CONSTRAINT ")
+                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(constraintName));
         }
 
         base.DefaultValue(defaultValue, defaultValueSql, columnType, builder);
@@ -2382,9 +2409,8 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
             builder
                 .Append("ALTER TABLE ")
                 .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(tableName, schema))
-                .Append(" DROP CONSTRAINT [")
-                .Append(defaultConstraintName)
-                .Append("]")
+                .Append(" DROP CONSTRAINT ")
+                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(defaultConstraintName))
                 .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
 
             return;
@@ -2455,6 +2481,10 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
             }
             else if (index[SqlServerAnnotationNames.Include] is IReadOnlyList<string> includeColumns
                      && includeColumns.Contains(column.Name))
+            {
+                yield return index;
+            }
+            else if (index.Filter?.Contains(Dependencies.SqlGenerationHelper.DelimitIdentifier(column.Name)) == true)
             {
                 yield return index;
             }
@@ -3844,13 +3874,21 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
                 stringBuilder.Append("EXEC(N'");
             }
 
+            var tableIdentifier = Dependencies.SqlGenerationHelper.DelimitIdentifier(table, schema);
             var historyTable = historyTableSchema != null
                 ? Dependencies.SqlGenerationHelper.DelimitIdentifier(historyTableName, historyTableSchema)
                 : Dependencies.SqlGenerationHelper.DelimitIdentifier(historyTableName);
 
+            if (historyTableSchema == null)
+            {
+                // The identifiers are embedded in the string literal passed to EXEC
+                tableIdentifier = tableIdentifier.Replace("'", "''");
+                historyTable = historyTable.Replace("'", "''");
+            }
+
             stringBuilder
                 .Append("ALTER TABLE ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(table, schema));
+                .Append(tableIdentifier);
 
             if (historyTableSchema != null)
             {
@@ -3859,7 +3897,7 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
             else
             {
                 stringBuilder.AppendLine(
-                    $" SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + {schemaVariable} + '.{historyTable}))')");
+                    $" SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + {schemaVariable} + N'.{historyTable}))')");
             }
 
             operations.Add(
@@ -3960,11 +3998,11 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
                 .Append("IF EXISTS (")
                 .Append("SELECT 1 FROM [sys].[tables] [t] ")
                 .Append("INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] ")
-                .Append($"WHERE [t].[name] = '{tableName}' ");
+                .Append($"WHERE [t].[name] = {stringTypeMapping.GenerateSqlLiteral(tableName)} ");
 
             if (schema != null)
             {
-                decompressTableCommand.Append($"AND [t].[schema_id] = schema_id('{schema}') ");
+                decompressTableCommand.Append($"AND [t].[schema_id] = schema_id({stringTypeMapping.GenerateSqlLiteral(schema)}) ");
             }
 
             decompressTableCommand.AppendLine("AND data_compression <> 0)")

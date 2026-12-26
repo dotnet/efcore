@@ -56,9 +56,19 @@ public interface IForeignKeyConstraint : IAnnotatable
     ReferentialAction OnDeleteAction { get; }
 
     /// <summary>
+    ///     Gets the action to be performed when a value of the referenced key is updated.
+    /// </summary>
+    ReferentialAction OnUpdateAction { get; }
+
+    /// <summary>
     ///     Gets a value indicating whether the foreign key constraint is excluded from migrations.
     /// </summary>
     bool IsExcludedFromMigrations { get; }
+
+    /// <summary>
+    ///     Gets a value indicating whether checking of the foreign key constraint can be deferred until the end of the transaction.
+    /// </summary>
+    ConstraintDeferrability Deferrability { get; }
 
     /// <summary>
     ///     <para>

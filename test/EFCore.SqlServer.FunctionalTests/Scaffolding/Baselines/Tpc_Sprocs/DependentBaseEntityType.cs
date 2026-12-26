@@ -67,6 +67,7 @@ public partial class DependentBaseEntityType
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<byte?>(id));
         id.SetComparer(new NullableValueComparer<byte>(id.TypeMapping.Comparer));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<byte?>.Id", "TestNamespace") });
 
         var principalId = runtimeEntityType.AddProperty(
             "PrincipalId",
@@ -142,6 +143,7 @@ public partial class DependentBaseEntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        principal.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<byte?>.Principal", "TestNamespace") });
         var dependent = principalEntityType.AddNavigation("Dependent",
             runtimeForeignKey,
             onDependent: false,
@@ -175,6 +177,7 @@ public partial class DependentBaseEntityType
             shadowIndex: -1,
             relationshipIndex: 4,
             storeGenerationIndex: -1);
+        dependent.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent", "TestNamespace") });
         return runtimeForeignKey;
     }
 

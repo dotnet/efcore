@@ -5,6 +5,7 @@ using System.Collections.ObjectModel;
 using System.Dynamic;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.TestModels.BasicTypesModel;
 
 // ReSharper disable InconsistentNaming
@@ -14,6 +15,40 @@ public abstract partial class ModelBuilderTest
 {
     public abstract class ComplexTypeTestBase(ModelBuilderFixtureBase fixture) : ModelBuilderTestBase(fixture)
     {
+        [Fact]
+        public virtual void Can_configure_property_json_reader_writer()
+        {
+            var modelBuilder = CreateModelBuilder();
+            var property = modelBuilder
+                .Ignore<Product>()
+                .Ignore<IndexedClass>()
+                .Entity<ComplexProperties>()
+                .Ignore(e => e.Customers)
+                .ComplexProperty(e => e.Customer)
+                .Ignore(c => c.Details)
+                .Ignore(c => c.Orders)
+                .Property(c => c.Id);
+
+            Assert.Same(property.Metadata, property.HasJsonValueReaderWriter<JsonInt32ReaderWriter>().Metadata);
+            Assert.Same(JsonInt32ReaderWriter.Instance, property.Metadata.GetJsonValueReaderWriter());
+            Assert.Equal(
+                ConfigurationSource.Explicit,
+                ((IConventionProperty)property.Metadata).GetJsonValueReaderWriterTypeConfigurationSource());
+            Assert.Same(property.Metadata, property.HasJsonValueReaderWriter(typeof(JsonStringReaderWriter)).Metadata);
+            Assert.Same(JsonStringReaderWriter.Instance, property.Metadata.GetJsonValueReaderWriter());
+            Assert.Equal(
+                CoreStrings.BadJsonValueReaderWriterType("object"),
+                Assert.Throws<InvalidOperationException>(() => property.HasJsonValueReaderWriter(typeof(object))).Message);
+            Assert.Same(JsonStringReaderWriter.Instance, property.Metadata.GetJsonValueReaderWriter());
+            Assert.Same(property.Metadata, property.HasJsonValueReaderWriter(null).Metadata);
+            Assert.Null(property.Metadata.GetJsonValueReaderWriter());
+
+            var model = modelBuilder.FinalizeModel();
+            Assert.Null(
+                model.FindEntityType(typeof(ComplexProperties))!.FindComplexProperty(nameof(ComplexProperties.Customer))!
+                    .ComplexType.FindProperty(nameof(Customer.Id))![CoreAnnotationNames.JsonValueReaderWriterType]);
+        }
+
         [Fact]
         public virtual void Can_set_complex_property_annotation()
         {
@@ -1355,7 +1390,7 @@ public abstract partial class ModelBuilderTest
 
         private class CustomValueGeneratorFactory : ValueGeneratorFactory
         {
-            public override ValueGenerator Create(IProperty property, ITypeBase entityType)
+            public override ValueGenerator Create(IProperty property, ITypeBase typeBase)
                 => new CustomValueGenerator();
         }
 
@@ -1401,6 +1436,92 @@ public abstract partial class ModelBuilderTest
                 CoreStrings.CannotCreateValueGenerator(nameof(BadCustomValueGenerator2), "HasValueGenerator"),
                 Assert.Throws<InvalidOperationException>(() => complexType.FindProperty("Down")!.GetValueGeneratorFactory()!(null!, null!))
                     .Message);
+        }
+
+        [Fact]
+        public virtual void Can_configure_complex_property_on_owned_type()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<OwnerOfOwnedWithComplex>(b =>
+            {
+                b.Ignore(e => e.OwnedCollection);
+                b.OwnsOne(
+                    e => e.Owned, ob =>
+                    {
+                        ob.Ignore(o => o.ComplexCollection);
+                        ob.ComplexProperty(
+                            o => o.Complex, cb =>
+                            {
+                                cb.HasTypeAnnotation("foo", "bar");
+                                cb.Property(c => c.Value).HasMaxLength(20);
+                            });
+                    });
+            });
+
+            var model = modelBuilder.FinalizeModel();
+
+            var owned = model.FindEntityType(typeof(OwnerOfOwnedWithComplex))!
+                .FindNavigation(nameof(OwnerOfOwnedWithComplex.Owned))!.TargetEntityType;
+            var complexProperty = owned.GetComplexProperties().Single();
+            Assert.Equal(nameof(OwnedWithComplex.Complex), complexProperty.Name);
+            Assert.False(complexProperty.IsCollection);
+            Assert.Equal("bar", complexProperty.ComplexType["foo"]);
+            Assert.Equal(20, complexProperty.ComplexType.FindProperty(nameof(ComplexInOwned.Value))!.GetMaxLength());
+            Assert.NotNull(complexProperty.ComplexType.FindProperty(nameof(ComplexInOwned.Number)));
+        }
+
+        [Fact]
+        public virtual void Can_configure_complex_property_on_owned_type_by_name()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<OwnerOfOwnedWithComplex>(b =>
+            {
+                b.Ignore(e => e.OwnedCollection);
+                b.OwnsOne(
+                    e => e.Owned, ob =>
+                    {
+                        ob.Ignore(o => o.ComplexCollection);
+                        ob.ComplexProperty<ComplexInOwned>(
+                            nameof(OwnedWithComplex.Complex), cb => cb.Property(c => c.Value).HasMaxLength(20));
+                    });
+            });
+
+            var model = modelBuilder.FinalizeModel();
+
+            var owned = model.FindEntityType(typeof(OwnerOfOwnedWithComplex))!
+                .FindNavigation(nameof(OwnerOfOwnedWithComplex.Owned))!.TargetEntityType;
+            var complexProperty = owned.GetComplexProperties().Single();
+            Assert.Equal(nameof(OwnedWithComplex.Complex), complexProperty.Name);
+            Assert.Equal(20, complexProperty.ComplexType.FindProperty(nameof(ComplexInOwned.Value))!.GetMaxLength());
+        }
+
+        [Fact]
+        public virtual void Can_configure_complex_property_on_owned_type_collection_by_name()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<OwnerOfOwnedWithComplex>(b =>
+            {
+                b.Ignore(e => e.Owned);
+                b.OwnsMany(
+                    e => e.OwnedCollection, ob =>
+                    {
+                        ob.Ignore(o => o.ComplexCollection);
+                        ob.ComplexProperty<ComplexInOwned>(nameof(OwnedWithComplex.Complex));
+                    });
+            });
+
+            var model = modelBuilder.FinalizeModel();
+
+            var owned = model.FindEntityType(typeof(OwnerOfOwnedWithComplex))!
+                .FindNavigation(nameof(OwnerOfOwnedWithComplex.OwnedCollection))!.TargetEntityType;
+            var complexProperty = owned.GetComplexProperties().Single();
+            Assert.Equal(nameof(OwnedWithComplex.Complex), complexProperty.Name);
+            Assert.Equal(
+                [nameof(ComplexInOwned.Number), nameof(ComplexInOwned.Value)],
+                complexProperty.ComplexType.GetProperties().Select(p => p.Name));
         }
 
 #pragma warning disable CS9113 // Parameter 'foo' is unread
@@ -2232,6 +2353,28 @@ public abstract partial class ModelBuilderTest
             Assert.False(discriminator.IsNullable);
             Assert.Equal(PropertySaveBehavior.Throw, discriminator.GetAfterSaveBehavior());
             Assert.NotNull(discriminator.GetValueGeneratorFactory());
+        }
+
+        [Fact]
+        public virtual void Setting_discriminator_with_type_incompatible_with_CLR_property_throws()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder
+                .Ignore<Order>()
+                .Ignore<IndexedClass>()
+                .Entity<ComplexProperties>()
+                .ComplexProperty(
+                    e => e.Quarks,
+                    b =>
+                    {
+                        Assert.Equal(
+                            CoreStrings.PropertyWrongClrType(
+                                nameof(Quarks.Up), b.Metadata.ComplexType.DisplayName(), "int", "string"),
+                            Assert.Throws<InvalidOperationException>(() => b.HasDiscriminator<string>(nameof(Quarks.Up))).Message);
+
+                        Assert.Equal(typeof(int), b.Metadata.ComplexType.FindProperty(nameof(Quarks.Up))!.ClrType);
+                    });
         }
 
         [Fact(Skip = "Issue #35613")]

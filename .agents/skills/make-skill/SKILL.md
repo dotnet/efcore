@@ -26,11 +26,15 @@ Produce concise, stable task guidance that adds knowledge an agent cannot reliab
 
 ## Paired Evaluation
 
+- Repair the skill and eval together: verify behavior and gating conditions against callers, and keep prompts solution-neutral.
 - The eval root `agent_environment.skills` contains only the target skill. Stimulus inputs belong under each stimulus's `agent_environment.files`.
 - The runner removes the root skill for control and separately verifies treatment activation. Do not add a `skill-invocation` grader and do not tell the agent to invoke the skill in the shared prompt.
+- Keep harness-only setup and eval-specific deliverable requirements in shared stimulus prompts, not in the skill's normal workflow.
 - Prompts may identify fixtures, proposed code, fixed IDs, and output paths, but must not reveal the expected diagnosis, owning mechanism, or regression-test design.
 - Stage self-contained source snapshots rather than diffs or commit references; fixture context must not require fetching a repository revision.
-- Use deterministic graders for observable artifacts, a narrow semantic rubric for behavior, and a `token-budget` grader. Define bounded turns, tokens, and duration plus a committed scoring threshold.
+- Use deterministic graders for observable artifacts, a narrow semantic rubric for behavior, and a `token-budget` grader. Define bounded turns, tokens, and duration.
+- Check graders against counterexamples: an incorrect answer can contain every expected keyword, while a correct answer can use different terminology. Keep these grader probes separate from agent inputs and do not replace behavioral criteria with literal helper names.
+- Calibrate correctness separately from completeness. A short probe of one behavioral claim must not fail because it omits unrelated requirements from the full task. State which criteria each probe exercises and distinguish partial coverage from an incorrect conclusion.
 - The task must exercise guidance distinctive to the skill. A control that consistently matches treatment means the skill or eval is not useful enough.
 
 ## Validation

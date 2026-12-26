@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
+using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -511,6 +512,10 @@ public class ChangeTracker : IResettableService
     /// </summary>
     /// <remarks>
     ///     <para>
+    ///         Event handlers must not remove or reattach entities, modify relationships, or change <see cref="CascadeDeleteTiming" />
+    ///         while a state change or cascade operation is in progress. The notification order for different entities is not guaranteed.
+    ///     </para>
+    ///     <para>
     ///         Note that this event does not fire for entities when they are first tracked by the context.
     ///         Use the <see cref="Tracked" /> event to get notified when the context begins tracking an entity.
     ///     </para>
@@ -674,7 +679,16 @@ public class ChangeTracker : IResettableService
     ///     </para>
     /// </remarks>
     public virtual void Clear()
-        => StateManager.Clear(resetting: false);
+    {
+        StateManager.Clear(resetting: false);
+
+        // The context stays in use, so local views keep their subscribers (e.g. data bound ObservableCollections) and are
+        // told that they are now empty. The sets are copied first, since a subscriber could create a set that wasn't used yet.
+        foreach (var set in ((IDbSetCache)Context).GetSets().ToList())
+        {
+            (set as ILocalViewOwner)?.OnStateManagerCleared();
+        }
+    }
 
     /// <summary>
     ///     <para>

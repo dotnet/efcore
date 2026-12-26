@@ -484,6 +484,346 @@ SELECT AddGeometryColumn('Geometries', 'Geometry', 4326, 'GEOMETRYZM', -1, 0);
         Assert.Equal(SqliteStrings.InvalidMigrationOperation(nameof(AddForeignKeyOperation)), ex.Message);
     }
 
+    public override void CreateTableOperation_with_foreign_key_on_update()
+    {
+        base.CreateTableOperation_with_foreign_key_on_update();
+
+        AssertSql(
+            """
+CREATE TABLE "People" (
+    "Id" int NOT NULL CONSTRAINT "PK_People" PRIMARY KEY,
+    "SpouseId" int NULL,
+    CONSTRAINT "FK_People_People_SpouseId" FOREIGN KEY ("SpouseId") REFERENCES "People" ("Id") ON UPDATE RESTRICT ON DELETE SET NULL
+);
+""");
+    }
+
+    public override void CreateTableOperation_with_deferrable_initially_deferred_foreign_key()
+    {
+        base.CreateTableOperation_with_deferrable_initially_deferred_foreign_key();
+
+        AssertSql(
+            """
+CREATE TABLE "People" (
+    "Id" int NOT NULL CONSTRAINT "PK_People" PRIMARY KEY,
+    "SpouseId" int NULL,
+    CONSTRAINT "FK_People_People_SpouseId" FOREIGN KEY ("SpouseId") REFERENCES "People" ("Id") ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED
+);
+""");
+    }
+
+    public override void CreateTableOperation_with_deferrable_initially_immediate_foreign_key()
+    {
+        base.CreateTableOperation_with_deferrable_initially_immediate_foreign_key();
+
+        AssertSql(
+            """
+CREATE TABLE "People" (
+    "Id" int NOT NULL CONSTRAINT "PK_People" PRIMARY KEY,
+    "SpouseId" int NULL,
+    CONSTRAINT "FK_People_People_SpouseId" FOREIGN KEY ("SpouseId") REFERENCES "People" ("Id") DEFERRABLE INITIALLY IMMEDIATE
+);
+""");
+    }
+
+    [Fact]
+    public virtual void Alter_foreign_key_deferrability_rebuilds_table()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity(
+                "Person",
+                x =>
+                {
+                    x.ToTable("People");
+                    x.Property<int>("Id");
+                    x.Property<int?>("SpouseId");
+                    x.HasOne("Person").WithMany().HasForeignKey("SpouseId")
+                        .HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
+                }),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropForeignKey(
+                    name: "FK_People_People_SpouseId",
+                    table: "People");
+                migrationBuilder.AddForeignKey(
+                    name: "FK_People_People_SpouseId",
+                    table: "People",
+                    column: "SpouseId",
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    deferrability: ConstraintDeferrability.InitiallyDeferred);
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_People" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_People" PRIMARY KEY AUTOINCREMENT,
+    "SpouseId" INTEGER NULL,
+    CONSTRAINT "FK_People_People_SpouseId" FOREIGN KEY ("SpouseId") REFERENCES "People" ("Id") DEFERRABLE INITIALLY DEFERRED
+);
+GO
+
+INSERT INTO "ef_temp_People" ("Id", "SpouseId")
+SELECT "Id", "SpouseId"
+FROM "People";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "People";
+GO
+
+ALTER TABLE "ef_temp_People" RENAME TO "People";
+GO
+
+PRAGMA foreign_keys = 1;
+GO
+
+CREATE INDEX "IX_People_SpouseId" ON "People" ("SpouseId");
+""");
+    }
+
+    [Fact]
+    public virtual void DropTable_after_rebuild_that_removes_foreign_key_to_dropped_table()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity(
+                "Post",
+                x =>
+                {
+                    x.ToTable("Posts");
+                    x.Property<int>("Id");
+                }),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropForeignKey(
+                    name: "FK_Posts_Authors_AuthorId",
+                    table: "Posts");
+                migrationBuilder.DropTable(name: "Authors");
+                migrationBuilder.DropIndex(name: "IX_Posts_AuthorId", table: "Posts");
+                migrationBuilder.DropColumn(name: "AuthorId", table: "Posts");
+            });
+
+        AssertSql(
+            """
+DROP INDEX "IX_Posts_AuthorId";
+GO
+
+CREATE TABLE "ef_temp_Posts" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Posts" PRIMARY KEY AUTOINCREMENT
+);
+GO
+
+INSERT INTO "ef_temp_Posts" ("Id")
+SELECT "Id"
+FROM "Posts";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Posts";
+GO
+
+ALTER TABLE "ef_temp_Posts" RENAME TO "Posts";
+GO
+
+DROP TABLE "Authors";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
+    public virtual void DropTable_not_deferred_when_rebuild_does_not_remove_foreign_key()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity(
+                "Post",
+                x =>
+                {
+                    x.ToTable("Posts");
+                    x.Property<int>("Id");
+                }),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropTable(name: "Authors");
+                migrationBuilder.DropColumn(name: "Title", table: "Posts");
+            });
+
+        AssertSql(
+            """
+DROP TABLE "Authors";
+GO
+
+CREATE TABLE "ef_temp_Posts" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Posts" PRIMARY KEY AUTOINCREMENT
+);
+GO
+
+INSERT INTO "ef_temp_Posts" ("Id")
+SELECT "Id"
+FROM "Posts";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Posts";
+GO
+
+ALTER TABLE "ef_temp_Posts" RENAME TO "Posts";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
+    public virtual void DropTable_after_rebuild_that_removes_foreign_key_when_table_is_recreated()
+    {
+        Generate(
+            modelBuilder =>
+            {
+                modelBuilder.Entity(
+                    "Post",
+                    x =>
+                    {
+                        x.ToTable("Posts");
+                        x.Property<int>("Id");
+                    });
+                modelBuilder.Entity(
+                    "Author",
+                    x =>
+                    {
+                        x.ToTable("Authors");
+                        x.Property<int>("Id");
+                        x.Property<string>("Name");
+                    });
+            },
+            migrationBuilder =>
+            {
+                migrationBuilder.DropForeignKey(
+                    name: "FK_Posts_Authors_AuthorId",
+                    table: "Posts");
+                migrationBuilder.DropTable(name: "Authors");
+                migrationBuilder.DropIndex(name: "IX_Posts_AuthorId", table: "Posts");
+                migrationBuilder.DropColumn(name: "AuthorId", table: "Posts");
+                migrationBuilder.CreateTable(
+                    name: "Authors",
+                    columns: table => new
+                    {
+                        Id = table.Column<int>(nullable: false)
+                            .Annotation("Sqlite:Autoincrement", true),
+                        Name = table.Column<string>(nullable: true)
+                    },
+                    constraints: table => table.PrimaryKey("PK_Authors", x => x.Id));
+                migrationBuilder.CreateIndex(
+                    name: "IX_Authors_Name",
+                    table: "Authors",
+                    column: "Name");
+            });
+
+        AssertSql(
+            """
+DROP INDEX "IX_Posts_AuthorId";
+GO
+
+CREATE TABLE "ef_temp_Posts" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Posts" PRIMARY KEY AUTOINCREMENT
+);
+GO
+
+INSERT INTO "ef_temp_Posts" ("Id")
+SELECT "Id"
+FROM "Posts";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Posts";
+GO
+
+ALTER TABLE "ef_temp_Posts" RENAME TO "Posts";
+GO
+
+DROP TABLE "Authors";
+GO
+
+PRAGMA foreign_keys = 1;
+GO
+
+CREATE TABLE "Authors" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Authors" PRIMARY KEY AUTOINCREMENT,
+    "Name" TEXT NULL
+);
+GO
+
+CREATE INDEX "IX_Authors_Name" ON "Authors" ("Name");
+""");
+    }
+
+    [Fact]
+    public virtual void DropTable_after_rebuild_that_removes_foreign_key_when_table_is_renamed_to()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity(
+                "Post",
+                x =>
+                {
+                    x.ToTable("Posts");
+                    x.Property<int>("Id");
+                }),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropForeignKey(
+                    name: "FK_Posts_Authors_AuthorId",
+                    table: "Posts");
+                migrationBuilder.DropTable(name: "Authors");
+                migrationBuilder.DropIndex(name: "IX_Posts_AuthorId", table: "Posts");
+                migrationBuilder.DropColumn(name: "AuthorId", table: "Posts");
+                migrationBuilder.RenameTable(
+                    name: "Writers",
+                    newName: "Authors");
+            });
+
+        AssertSql(
+            """
+DROP INDEX "IX_Posts_AuthorId";
+GO
+
+CREATE TABLE "ef_temp_Posts" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Posts" PRIMARY KEY AUTOINCREMENT
+);
+GO
+
+INSERT INTO "ef_temp_Posts" ("Id")
+SELECT "Id"
+FROM "Posts";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Posts";
+GO
+
+ALTER TABLE "ef_temp_Posts" RENAME TO "Posts";
+GO
+
+DROP TABLE "Authors";
+GO
+
+PRAGMA foreign_keys = 1;
+GO
+
+ALTER TABLE "Writers" RENAME TO "Authors";
+""");
+    }
+
     public override void AlterColumnOperation_without_column_type()
     {
         var ex = Assert.Throws<NotSupportedException>(base.AlterColumnOperation_without_column_type);
@@ -934,6 +1274,248 @@ SELECT changes();
             new DropForeignKeyOperation { Table = "Posts", Name = "FK_Posts_BlogId" }));
 
         Assert.Equal(SqliteStrings.InvalidMigrationOperation("DropForeignKeyOperation"), ex.Message);
+    }
+
+    [Fact]
+    public virtual void DropForeignKey_ignored_when_table_is_dropped()
+    {
+        Generate(
+            new DropForeignKeyOperation { Table = "Owners", Name = "FK_Owners_Revisions_CurrentRevisionId" },
+            new DropTableOperation { Name = "Revisions" },
+            new DropTableOperation { Name = "Owners" });
+
+        AssertSql(
+            """
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Revisions";
+GO
+
+DROP TABLE "Owners";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
+    public virtual void DropForeignKey_ignored_when_single_table_is_dropped()
+    {
+        Generate(
+            new DropForeignKeyOperation { Table = "Categories", Name = "FK_Categories_Categories_ParentId" },
+            new DropTableOperation { Name = "Categories" });
+
+        AssertSql(
+            """
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Categories";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
+    public virtual void DropForeignKey_ignored_when_table_is_renamed_then_dropped()
+    {
+        Generate(
+            new DropForeignKeyOperation { Table = "Owners", Name = "FK_Owners_Revisions_CurrentRevisionId" },
+            new RenameTableOperation { Name = "Owners", NewName = "RetiredOwners" },
+            new DropTableOperation { Name = "Revisions" },
+            new DropTableOperation { Name = "RetiredOwners" });
+
+        AssertSql(
+            """
+ALTER TABLE "Owners" RENAME TO "RetiredOwners";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Revisions";
+GO
+
+DROP TABLE "RetiredOwners";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
+    public virtual void DropForeignKey_ignored_when_table_is_dropped_before_index_reuse()
+    {
+        Generate(
+            new DropForeignKeyOperation { Table = "Owners", Name = "FK_Owners_Revisions_CurrentRevisionId" },
+            new DropTableOperation { Name = "Revisions" },
+            new DropTableOperation { Name = "Owners" },
+            new CreateIndexOperation { Table = "Other", Name = "IX_Lookup", Columns = ["Value"] });
+
+        AssertSql(
+            """
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Revisions";
+GO
+
+DROP TABLE "Owners";
+GO
+
+PRAGMA foreign_keys = 1;
+GO
+
+CREATE INDEX "IX_Lookup" ON "Other" ("Value");
+""");
+    }
+
+    [Fact]
+    public virtual void DropForeignKey_ignored_when_table_is_dropped_before_index_and_rename()
+    {
+        Generate(
+            new DropForeignKeyOperation { Table = "Owners", Name = "FK_Owners_Revisions_CurrentRevisionId" },
+            new DropTableOperation { Name = "Revisions" },
+            new DropTableOperation { Name = "Owners" },
+            new CreateIndexOperation { Table = "Other", Name = "IX_Lookup", Columns = ["Value"] },
+            new RenameTableOperation { Name = "Other", NewName = "RenamedOther" },
+            new AddColumnOperation
+            {
+                Table = "RenamedOther",
+                Name = "Extra",
+                ClrType = typeof(string),
+                IsNullable = true
+            });
+
+        AssertSql(
+            """
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Revisions";
+GO
+
+DROP TABLE "Owners";
+GO
+
+PRAGMA foreign_keys = 1;
+GO
+
+CREATE INDEX "IX_Lookup" ON "Other" ("Value");
+GO
+
+ALTER TABLE "Other" RENAME TO "RenamedOther";
+GO
+
+ALTER TABLE "RenamedOther" ADD "Extra" TEXT NULL;
+""");
+    }
+
+    [Fact]
+    public virtual void DropForeignKey_and_drop_table_with_rebuilt_table_create_index_does_not_duplicate_index()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity(
+                "Posts",
+                x =>
+                {
+                    x.ToTable("Posts");
+                    x.Property<int>("Id");
+                    x.Property<string>("Title");
+                    x.HasKey("Id");
+                    x.HasIndex("Title").HasDatabaseName("IX_Posts_Title");
+                }),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropForeignKey(name: "FK_Posts_Authors_AuthorId", table: "Posts");
+                migrationBuilder.DropTable(name: "Authors");
+                migrationBuilder.CreateIndex(name: "IX_Posts_Title", table: "Posts", column: "Title");
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Posts" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Posts" PRIMARY KEY AUTOINCREMENT,
+    "Title" TEXT NULL
+);
+GO
+
+INSERT INTO "ef_temp_Posts" ("Id", "Title")
+SELECT "Id", "Title"
+FROM "Posts";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Posts";
+GO
+
+ALTER TABLE "ef_temp_Posts" RENAME TO "Posts";
+GO
+
+DROP TABLE "Authors";
+GO
+
+PRAGMA foreign_keys = 1;
+GO
+
+CREATE INDEX "IX_Posts_Title" ON "Posts" ("Title");
+""");
+    }
+
+    [Fact]
+    public virtual void DropForeignKey_ignored_when_table_is_dropped_with_ef_temp_index()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity(
+                "Blog",
+                x =>
+                {
+                    x.ToTable("Blog");
+                    x.Property<string>("Name");
+                    x.HasIndex("Name").IsUnique();
+                }),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropForeignKey(name: "FK_Posts_Blog_BlogId", table: "Posts");
+                migrationBuilder.DropTable(name: "Posts");
+                migrationBuilder.DropColumn(name: "Name", table: "Blog");
+                migrationBuilder.RenameColumn(name: "Title", table: "Blog", newName: "Name");
+                migrationBuilder.CreateIndex(name: "IX_Blog_Name", table: "Blog", column: "Name", unique: true);
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Blog" (
+    "Name" TEXT NULL
+);
+GO
+
+CREATE UNIQUE INDEX "IX_Blog_Name" ON "ef_temp_Blog" ("Name");
+GO
+
+INSERT INTO "ef_temp_Blog" ("Name")
+SELECT "Title"
+FROM "Blog";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Blog";
+GO
+
+ALTER TABLE "ef_temp_Blog" RENAME TO "Blog";
+GO
+
+DROP TABLE "Posts";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
     }
 
     [Fact]

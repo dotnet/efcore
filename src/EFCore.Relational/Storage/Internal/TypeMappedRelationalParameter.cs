@@ -49,11 +49,13 @@ public class TypeMappedRelationalParameter : RelationalParameterBase
     /// </summary>
     public virtual ParameterDirection Direction { get; }
 
-    // internal for testing
-    internal RelationalTypeMapping RelationalTypeMapping { get; }
-
-    // internal for testing
-    internal bool? IsNullable { get; }
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public virtual RelationalTypeMapping RelationalTypeMapping { get; }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -61,7 +63,15 @@ public class TypeMappedRelationalParameter : RelationalParameterBase
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void AddDbParameter(DbCommand command, object? value)
+    public virtual bool? IsNullable { get; }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public override void AddDbParameter(DbCommand command, object? value, DbContext? context = null)
         => command.Parameters.Add(
-            RelationalTypeMapping.CreateParameter(command, Name, value, IsNullable, Direction));
+            RelationalTypeMapping.CreateParameter(command, Name, value, IsNullable, Direction, context));
 }

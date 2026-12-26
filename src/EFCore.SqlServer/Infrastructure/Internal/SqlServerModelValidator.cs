@@ -57,6 +57,32 @@ public class SqlServerModelValidator(
         ValidateDecimalColumn(property, logger);
     }
 
+    /// <inheritdoc />
+    protected override void ValidateForeignKey(
+        IForeignKey foreignKey,
+        IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
+    {
+        base.ValidateForeignKey(foreignKey, logger);
+
+        ValidateForeignKeyDeferrability(foreignKey);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected virtual void ValidateForeignKeyDeferrability(IForeignKey foreignKey)
+    {
+        if (foreignKey.GetDeferrability() != ConstraintDeferrability.NotDeferrable)
+        {
+            throw new InvalidOperationException(
+                SqlServerStrings.DeferrableForeignKeysNotSupported(
+                    foreignKey.Properties.Format(), foreignKey.DeclaringEntityType.DisplayName()));
+        }
+    }
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -354,7 +380,11 @@ public class SqlServerModelValidator(
         {
             var property = propertyBase as IProperty;
             var typeMapping = (RelationalTypeMapping?)property?.FindTypeMapping();
-            if (typeMapping?.StoreTypeNameBase is not ("varchar" or "nvarchar" or "varbinary" or "binary"))
+            var storeType = typeMapping?.StoreTypeNameBase;
+            if (!string.Equals(storeType, "varchar", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(storeType, "nvarchar", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(storeType, "varbinary", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(storeType, "binary", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
                     SqlServerStrings.FullTextIndexOnInvalidColumn(
@@ -914,21 +944,21 @@ public class SqlServerModelValidator(
     /// <inheritdoc />
     protected override void ThrowPropertyNotMappedException(
         string propertyType,
-        ITypeBase typeBase,
+        ITypeBase structuralType,
         IProperty unmappedProperty)
     {
         if (unmappedProperty.ClrType.FullName is "Microsoft.EntityFrameworkCore.HierarchyId"
                 or "Microsoft.SqlServer.Types.SqlHierarchyId"
-            || typeBase.ClrType.FullName is "Microsoft.EntityFrameworkCore.HierarchyId"
+            || structuralType.ClrType.FullName is "Microsoft.EntityFrameworkCore.HierarchyId"
                 or "Microsoft.SqlServer.Types.SqlHierarchyId")
         {
             throw new InvalidOperationException(
                 SqlServerStrings.PropertyNotMappedHierarchyId(
                     propertyType,
-                    typeBase.DisplayName(),
+                    structuralType.DisplayName(),
                     unmappedProperty.Name));
         }
 
-        base.ThrowPropertyNotMappedException(propertyType, typeBase, unmappedProperty);
+        base.ThrowPropertyNotMappedException(propertyType, structuralType, unmappedProperty);
     }
 }

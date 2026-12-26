@@ -508,6 +508,135 @@ public abstract class NullSemanticsQueryTestBase<TFixture>(TFixture fixture) : Q
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Compare_simple_expression(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .Where(e => e.NullableIntA + e.IntB != e.IntC)
+                .Select(e => e.Id));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Compare_complex_expression_null_checks_propagated(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .Where(e => e.NullableIntA + e.NullableIntB != e.IntC)
+                .Select(e => e.Id));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Compare_nullable_subquery_not_equal(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .Where(e => ss.Set<NullSemanticsEntity2>()
+                    .Where(i => i.Id == e.Id && i.NullableIntB != null).Select(i => i.NullableIntA).FirstOrDefault() != e.IntB)
+                .Select(e => e.Id));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Compare_nullable_subquery_not_equal_reversed(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .Where(e => e.IntB != ss.Set<NullSemanticsEntity2>().Where(i => i.Id == e.Id)
+                    .Select(i => i.NullableIntA).FirstOrDefault())
+                .Select(e => e.Id));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Project_nullable_subquery_not_equal(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .OrderBy(e => e.Id)
+                .Select(e => ss.Set<NullSemanticsEntity2>().Where(i => i.Id == e.Id)
+                    .Select(i => i.NullableIntA).FirstOrDefault() != e.IntB),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Project_nullable_subquery_equal(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .OrderBy(e => e.Id)
+                .Select(e => ss.Set<NullSemanticsEntity2>().Where(i => i.Id == e.Id)
+                    .Select(i => i.NullableIntA).FirstOrDefault() == e.IntB),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Project_nullable_subquery_equal_constant(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .OrderBy(e => e.Id)
+                .Select(e => ss.Set<NullSemanticsEntity2>().Where(i => i.Id == e.Id).Select(i => i.NullableIntA).FirstOrDefault() == 1),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Project_nullable_subquery_equal_parameter(bool async)
+    {
+        var value = 1;
+        return AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .OrderBy(e => e.Id)
+                .Select(e => ss.Set<NullSemanticsEntity2>().Where(i => i.Id == e.Id).Select(i => i.NullableIntA).FirstOrDefault() == value),
+            assertOrder: true);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Project_negated_nullable_bool_subquery_equal(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .OrderBy(e => e.Id)
+                .Select(e => !ss.Set<NullSemanticsEntity2>().Where(i => i.Id == e.Id)
+                    .Select(i => i.NullableBoolA).FirstOrDefault() == e.BoolB),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Project_negated_nullable_bool_subquery_not_equal_parameter(bool async)
+    {
+        var value = true;
+        return AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .OrderBy(e => e.Id)
+                .Select(e => !ss.Set<NullSemanticsEntity2>().Where(i => i.Id == e.Id && i.NullableBoolB != null)
+                    .Select(i => i.NullableBoolA).FirstOrDefault() != value),
+            assertOrder: true);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Compare_negated_nullable_bool_subquery_not_equal_column(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .Where(e => !ss.Set<NullSemanticsEntity2>().Where(i => i.Id == e.Id && i.NullableBoolB != null)
+                    .Select(i => i.NullableBoolA).FirstOrDefault() != e.BoolB)
+                .Select(e => e.Id));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Compare_two_nullable_expressions_not_equal(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .Where(e => ss.Set<NullSemanticsEntity2>().Where(i => i.Id == e.Id).Select(i => i.NullableIntA).FirstOrDefault()
+                    != e.NullableIntB)
+                .Select(e => e.Id));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Compare_nullable_subquery_with_relational_nulls(bool async)
+    {
+        using var context = CreateContext(useRelationalNulls: true);
+        var query = context.Entities1
+            .Where(e => context.Entities2.Where(i => i.Id == e.Id).Select(i => i.NullableIntA).FirstOrDefault() != e.IntB)
+            .OrderBy(e => e.Id)
+            .Select(e => e.Id);
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+        Assert.Equal([4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 17, 18], results);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Compare_nullable_with_null_parameter_equal(bool async)
     {
         string? prm = null;
@@ -854,6 +983,58 @@ public abstract class NullSemanticsQueryTestBase<TFixture>(TFixture fixture) : Q
                 e1 => e1.NullableStringA != "Foo",
                 e2 => e2.NullableBoolB != true,
                 (o, i) => new { o, i }));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Correlated_collection_uses_csharp_semantics(bool async)
+        // Unlike a join, the correlation is a Where: null equals null, whether the subquery stays one or gets turned into a join.
+        => AssertQuery(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>().Select(e1 => new
+            {
+                e1.Id,
+                Ids = ss.Set<NullSemanticsEntity2>().Where(e2 => e2.NullableIntB == e1.NullableIntA).Select(e2 => e2.Id).ToList()
+            }),
+            elementSorter: e => e.Id,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Id, a.Id);
+                AssertCollection(e.Ids, a.Ids);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Correlated_collection_uses_csharp_semantics_with_composite_correlation(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>().Select(e1 => new
+            {
+                e1.Id,
+                Ids = ss.Set<NullSemanticsEntity2>()
+                    .Where(e2 => e2.NullableIntB == e1.NullableIntA && e2.NullableStringB == e1.NullableStringA)
+                    .Select(e2 => e2.Id)
+                    .ToList()
+            }),
+            elementSorter: e => e.Id,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Id, a.Id);
+                AssertCollection(e.Ids, a.Ids);
+            });
+
+    [Fact]
+    public virtual void Correlated_collection_using_relational_null_semantics()
+    {
+        using var context = CreateContext(useRelationalNulls: true);
+        var results = context.Entities1
+            .Select(e1 => new
+            {
+                e1.NullableIntA,
+                Ids = context.Entities2.Where(e2 => e2.NullableIntB == e1.NullableIntA).Select(e2 => e2.Id).ToList()
+            })
+            .ToList();
+
+        Assert.All(results.Where(r => r.NullableIntA is null), r => Assert.Empty(r.Ids));
+        Assert.Contains(results, r => r.NullableIntA is not null && r.Ids.Count > 0);
+    }
 
     [Fact]
     public virtual void Where_equal_using_relational_null_semantics()
@@ -1764,6 +1945,31 @@ public abstract class NullSemanticsQueryTestBase<TFixture>(TFixture fixture) : Q
             ss => ss.Set<NullSemanticsEntity1>().Select(e => e.NullableStringA != null ? e.NullableStringA != e.StringA : e.BoolA));
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Nullable_column_info_propagates_to_else_of_conditional(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>().Select(e => e.NullableStringA == null ? e.BoolA : e.NullableStringA != e.StringA));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Nullable_column_info_propagates_to_else_of_conditional_in_predicate(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>()
+                .Where(e => e.NullableIntA == null ? e.IntB == e.NullableIntB : e.NullableIntC == e.NullableIntA));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Nullable_column_info_propagates_to_later_clauses_of_conditional(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>().Select(e => e.NullableIntA == null
+                ? 0
+                : e.NullableIntB == null
+                    ? 1
+                    : e.NullableIntA == e.NullableIntB
+                        ? 2
+                        : 3));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Nullable_column_info_doesnt_propagate_between_projections(bool async)
         => AssertQuery(
             async,
@@ -2202,6 +2408,18 @@ public abstract class NullSemanticsQueryTestBase<TFixture>(TFixture fixture) : Q
         var result = async ? await query.ToListAsync() : query.ToList();
         Assert.Equal(expected.Count, result.Count);
     }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Is_null_on_binary_with_is_not_null_operand(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>().Where(e => ((e.NullableStringA != null) ^ e.NullableBoolB) == null));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Is_not_null_on_binary_with_is_null_operand(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>().Where(e => ((e.NullableStringA == null) ^ e.NullableBoolB) != null));
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Is_null_on_column_followed_by_OrElse_optimizes_nullability_simple(bool async)

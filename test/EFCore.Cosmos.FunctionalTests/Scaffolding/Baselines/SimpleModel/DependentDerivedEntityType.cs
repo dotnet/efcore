@@ -66,6 +66,7 @@ public partial class DependentDerivedEntityType
             storeGenerationIndex: -1);
         id.TypeMapping = CosmosTypeMapping<int>.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<int>.Id", "TestNamespace") });
 
         var data = runtimeEntityType.AddProperty(
             "Data",
@@ -100,6 +101,7 @@ public partial class DependentDerivedEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         data.TypeMapping = CosmosTypeMapping<string>.Default;
+        data.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentDerivedUnsafeAccessors<int>.Data", "TestNamespace") });
 
         var discriminator = runtimeEntityType.AddProperty(
             "Discriminator",

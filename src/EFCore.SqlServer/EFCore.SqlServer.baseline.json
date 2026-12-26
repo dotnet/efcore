@@ -414,6 +414,9 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.SqlServerDbContextOptionsBuilder EnableRetryOnFailure(int maxRetryCount, System.TimeSpan maxRetryDelay, System.Collections.Generic.IEnumerable<int>? errorNumbersToAdd);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.SqlServerDbContextOptionsBuilder EnableRetryOnFailure(int maxRetryCount, System.TimeSpan maxRetryDelay, System.Collections.Generic.IEnumerable<int>? errorNumbersToAdd, System.TimeSpan minThrottlingDelay);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.SqlServerDbContextOptionsBuilder UseCompatibilityLevel(int compatibilityLevel);"
         }
       ]
@@ -1278,6 +1281,14 @@
         },
         {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId VectorSearchWithoutApproximateIndexWarning"
+        }
+      ]
+    },
+    {
+      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.SqlServerForeignKeyIndexConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.RelationalForeignKeyIndexConvention",
+      "Methods": [
+        {
+          "Member": "SqlServerForeignKeyIndexConvention(Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.ProviderConventionSetBuilderDependencies dependencies, Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.RelationalConventionSetBuilderDependencies relationalDependencies, Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper sqlGenerationHelper);"
         }
       ]
     },
@@ -2576,7 +2587,13 @@
           "Member": "SqlServerRetryingExecutionStrategy(Microsoft.EntityFrameworkCore.DbContext context, int maxRetryCount, System.TimeSpan maxRetryDelay, System.Collections.Generic.IEnumerable<int>? errorNumbersToAdd);"
         },
         {
+          "Member": "SqlServerRetryingExecutionStrategy(Microsoft.EntityFrameworkCore.DbContext context, int maxRetryCount, System.TimeSpan maxRetryDelay, System.Collections.Generic.IEnumerable<int>? errorNumbersToAdd, System.TimeSpan minThrottlingDelay);"
+        },
+        {
           "Member": "SqlServerRetryingExecutionStrategy(Microsoft.EntityFrameworkCore.Storage.ExecutionStrategyDependencies dependencies, int maxRetryCount, System.TimeSpan maxRetryDelay, System.Collections.Generic.IEnumerable<int>? errorNumbersToAdd);"
+        },
+        {
+          "Member": "SqlServerRetryingExecutionStrategy(Microsoft.EntityFrameworkCore.Storage.ExecutionStrategyDependencies dependencies, int maxRetryCount, System.TimeSpan maxRetryDelay, System.Collections.Generic.IEnumerable<int>? errorNumbersToAdd, System.TimeSpan minThrottlingDelay);"
         }
       ],
       "Fields": [

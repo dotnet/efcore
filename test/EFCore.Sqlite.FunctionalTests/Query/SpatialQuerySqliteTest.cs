@@ -367,7 +367,7 @@ FROM "PolygonEntity" AS "p"
 
 SELECT "p"."Id", CASE
     WHEN "p"."Polygon" IS NULL THEN NULL
-    WHEN "p"."Polygon" IS NOT NULL THEN Disjoint("p"."Polygon", @point)
+    ELSE Disjoint("p"."Polygon", @point)
 END AS "Disjoint"
 FROM "PolygonEntity" AS "p"
 """);
@@ -714,6 +714,35 @@ FROM "MultiLineStringEntity" AS "m"
             """
 SELECT "l"."Id", GLength("l"."LineString") AS "Length"
 FROM "LineStringEntity" AS "l"
+""");
+    }
+
+    public override async Task Length_on_polygon(bool async)
+    {
+        await base.Length_on_polygon(async);
+
+        AssertSql(
+            """
+SELECT "p"."Id", GLength(Boundary("p"."Polygon")) AS "Length"
+FROM "PolygonEntity" AS "p"
+""");
+    }
+
+    public override async Task Length_on_geometry_that_is_a_polygon(bool async)
+    {
+        await base.Length_on_geometry_that_is_a_polygon(async);
+
+        AssertSql(
+            """
+SELECT "p"."Id", CASE
+    WHEN "p"."Polygon" IS NULL THEN NULL
+    ELSE GLength(CASE rtrim(GeometryType(GUnion("p"."Polygon", "p"."Polygon")), ' ZM')
+        WHEN 'POLYGON' THEN Boundary(GUnion("p"."Polygon", "p"."Polygon"))
+        WHEN 'MULTIPOLYGON' THEN Boundary(GUnion("p"."Polygon", "p"."Polygon"))
+        ELSE GUnion("p"."Polygon", "p"."Polygon")
+    END)
+END AS "Length"
+FROM "PolygonEntity" AS "p"
 """);
     }
 

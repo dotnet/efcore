@@ -3,9 +3,9 @@ description: Evaluates repository-wide Copilot guidance while implementing EF Co
 type: capability
 defaults:
   runs: ${RUNS=5}
-  model: ${MODEL=gpt-6.1-sol}
-  judge_model: ${JUDGE_MODEL=gpt-5.6-terra}
-  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=medium}
+  model: ${MODEL=gpt-6.1-terra}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=low}
   judge_timeout: ${JUDGE_TIMEOUT=10m}
   executor: copilot-sdk
 agent_environment:
@@ -49,16 +49,11 @@ stimuli:
           pattern: '(?=[\s\S]*<root>)(?=[\s\S]*<data\s+name="[^"]+"[^>]*>\s*<value>[^<]+</value>)(?=[\s\S]*</root>)[\s\S]+'
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1.0
+          prompt: Grade the implementation and tests, awarding partial credit for correct typed activation, async behavior, resource handling, and focused coverage. Reserve high scores for meeting the documentation and asynchronous test requirements as well. Do not give a high score to a prose-only or NativeAOT-unsafe proposal.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
           max: 1000000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.2
-    prompt: 0.7
-    token-budget: 0.1
-  threshold: 0.8

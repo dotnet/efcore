@@ -74,9 +74,11 @@ public class SqlServerAnnotationProvider(RelationalAnnotationProviderDependencie
             yield return new Annotation(SqlServerAnnotationNames.MemoryOptimized, true);
         }
 
-        if (model.Model.FindAnnotation(SqlServerAnnotationNames.FullTextCatalogs) is IAnnotation annotation)
+        if (model.Model.GetFullTextCatalogs()
+                .Select(c => (c.Name, c.IsDefault, c.IsAccentSensitive))
+                .ToArray() is { Length: > 0 } catalogs)
         {
-            yield return annotation;
+            yield return new Annotation(SqlServerAnnotationNames.FullTextCatalogs, catalogs);
         }
     }
 
@@ -273,7 +275,7 @@ public class SqlServerAnnotationProvider(RelationalAnnotationProviderDependencie
                     var propertyBase = RelationalModel.FindPropertyBaseByPath(modelIndex.DeclaringEntityType, p)!;
                     return propertyBase is IReadOnlyProperty property
                         ? property.GetColumnName(storeObjectIdentifier)
-                        : ((IReadOnlyComplexProperty)propertyBase).ComplexType.GetContainerColumnName();
+                        : ((IReadOnlyComplexProperty)propertyBase).ComplexType.GetContainerColumnName(storeObjectIdentifier);
                 })
                 .ToArray();
 #pragma warning restore EF1001 // Internal EF Core API usage.

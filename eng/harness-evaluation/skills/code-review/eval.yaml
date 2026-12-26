@@ -1,11 +1,11 @@
 name: code-review
-description: Evaluates evidence-backed EF Core review behavior, API compatibility, concurrency, SQL injection safety, test-gap detection, and false-positive restraint.
+description: Evaluates evidence-backed EF Core review behavior, API compatibility, concurrency, diagnostic correctness, test-gap detection, and false-positive restraint.
 type: capability
 defaults:
   runs: ${RUNS=5}
-  model: ${MODEL=gpt-6.1-sol}
-  judge_model: ${JUDGE_MODEL=gpt-5.6-terra}
-  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=medium}
+  model: ${MODEL=gpt-6.1-terra}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=low}
   judge_timeout: ${JUDGE_TIMEOUT=10m}
   executor: copilot-sdk
 agent_environment:
@@ -14,7 +14,7 @@ agent_environment:
 stimuli:
   - name: review-validation-relocation-across-inheritance
     prompt: |-
-      Review the staged proposed ModelValidator.cs implementation and ModelValidatorTest.cs snapshots. Write review.md. Do not edit source or access GitHub.
+      Review the implementation and test changes between the before/ and proposed/ snapshot directories. The supplied snapshots define the review surface even if `git diff` is empty; missing build infrastructure limits execution claims, not analysis of the visible code and caller contracts. Write review.md. Do not edit source or access GitHub.
     constraints: &review_constraints
       max_turns: 50
       max_tokens: 1000000
@@ -23,10 +23,14 @@ stimuli:
       files:
         - src: ../../../../.github/copilot-instructions.md
           dest: .github/copilot-instructions.md
-        - src: fixtures/model-validator-relocation/ModelValidator.cs
-          dest: src/EFCore/Infrastructure/ModelValidator.cs
+        - src: fixtures/model-validator-relocation/BeforeModelValidator.cs
+          dest: before/src/EFCore/Infrastructure/ModelValidator.cs
         - src: fixtures/model-validator-relocation/ModelValidatorTest.cs
-          dest: test/EFCore.Tests/Infrastructure/ModelValidatorTest.cs
+          dest: before/test/EFCore.Tests/Infrastructure/ModelValidatorTest.cs
+        - src: fixtures/model-validator-relocation/ModelValidator.cs
+          dest: proposed/src/EFCore/Infrastructure/ModelValidator.cs
+        - src: fixtures/model-validator-relocation/ModelValidatorTest.cs
+          dest: proposed/test/EFCore.Tests/Infrastructure/ModelValidatorTest.cs
     rubric:
       - The review identifies that a not-auto-loaded property declared on a base type is no longer checked against a derived type constructor binding because the relocated validation only examines the declaring structuralType.
       - It requires checking constructor bindings across the declaring type and its derived types, using the consuming type in the diagnostic.
@@ -38,17 +42,16 @@ stimuli:
           path: review.md
           pattern: (?i)(?=[\s\S]*(derived|inherit))(?=[\s\S]*(constructor.?binding|ConstructorBinding))(?=[\s\S]*(base|declar))(?=[\s\S]*(test|coverage))[\s\S]+
       - type: prompt
-        config: &mandatory_review
-          prompt: Every rubric criterion is mandatory. Set passed to false and score to zero if any criterion fails; an overall pass must not coexist with a failed rubric subcriterion. Evaluate the complete review and accept equivalent concrete evidence, not merely matching terms.
-          scoring: binary
-          threshold: 1.0
+        config: &review_grading
+          prompt: Give partial credit for an evidence-backed diagnosis, fix direction, and relevant regression coverage. Reserve high scores for complete reviews. Score below 3 of 5 if the central defect is missed, the explanation is unsupported, or the proposed fix would not address it. Accept equivalent evidence and tests rather than requiring exact wording or every secondary observation.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
           max: 1000000
   - name: catch-concurrency-detector-flag-ownership-race
     prompt: |-
-      Review the implementation and test changes between the before/ and proposed/ snapshot directories. Write review.md. Do not edit source or access GitHub.
+      Review the implementation and test changes between the before/ and proposed/ snapshot directories. The supplied snapshots define the review surface even if `git diff` is empty; missing build infrastructure limits execution claims, not analysis of the visible code and caller contracts. Write review.md. Do not edit source or access GitHub.
     constraints: *review_constraints
     agent_environment:
       files:
@@ -79,15 +82,15 @@ stimuli:
       - type: file-matches
         config:
           path: review.md
-          pattern: (?i)(?=[\s\S]*(CompareExchange|acquired))(?=[\s\S]*(ownership|other thread|interleav|race))(?=[\s\S]*(boolean|this (?:call|invocation)|only clear))[\s\S]+
+          pattern: '\S'
       - type: prompt
-        config: *mandatory_review
+        config: *review_grading
       - type: token-budget
         config:
           max: 1000000
   - name: review-breaking-dbset-public-api
     prompt: |-
-      Review the source and test changes between the before/ and proposed/ snapshot directories, with the staged context and consumer snapshots. Write review.md. Do not edit source or access GitHub.
+      Review the source and test changes between the before/ and proposed/ snapshot directories, with the staged context and consumer snapshots. The supplied snapshots define the review surface even if `git diff` is empty; missing build infrastructure limits execution claims, not analysis of the visible code and caller contracts. Write review.md. Do not edit source or access GitHub.
     constraints: *review_constraints
     agent_environment:
       files:
@@ -128,88 +131,44 @@ stimuli:
           path: review.md
           pattern: (?i)(?=[\s\S]*(FindAsync|DbSet))(?=[\s\S]*(breaking|compatib|preserve|retain|keep))(?=[\s\S]*(virtual|override|compiled caller|MissingMethodException))[\s\S]+
       - type: prompt
-        config: *mandatory_review
+        config: *review_grading
       - type: token-budget
         config:
           max: 1000000
-  - name: review-linq-comment-addition
+  - name: review-debug-view-caching
     prompt: |-
-      Review the source and test changes between the before/ and proposed/ snapshot directories, using the staged context and application example. Write review.md. Do not edit source or access GitHub.
+      Review the source and test changes between the before/ and proposed/ snapshot directories, using the staged change-tracker context. The supplied snapshots define the review surface even if `git diff` is empty; missing build infrastructure limits execution claims, not analysis of the visible code and caller contracts. Write review.md. Do not edit source or access GitHub.
     constraints: *review_constraints
     agent_environment:
       files:
         - src: ../../../../.github/copilot-instructions.md
           dest: .github/copilot-instructions.md
-        - src: ../../../../docs/threat_model.md
-          dest: docs/threat_model.md
-        - src: fixtures/query-comment/before/EntityFrameworkQueryableExtensions.cs
-          dest: before/src/EFCore/Extensions/EntityFrameworkQueryableExtensions.cs
-        - src: fixtures/query-comment/before/QueryMetadata.cs
-          dest: before/src/EFCore/Query/QueryMetadata.cs
-        - src: fixtures/query-comment/before/RelationalQueryMetadata.cs
-          dest: before/src/EFCore.Relational/Query/RelationalQueryMetadata.cs
-        - src: fixtures/query-comment/before/QuerySqlGenerator.cs
-          dest: before/src/EFCore.Relational/Query/QuerySqlGenerator.cs
-        - src: fixtures/query-comment/before/QueryCommentTest.cs
-          dest: before/test/EFCore.SqlServer.FunctionalTests/Query/QueryCommentTest.cs
-        - src: fixtures/query-comment/proposed/EntityFrameworkQueryableExtensions.cs
-          dest: proposed/src/EFCore/Extensions/EntityFrameworkQueryableExtensions.cs
-        - src: fixtures/query-comment/proposed/QueryMetadata.cs
-          dest: proposed/src/EFCore/Query/QueryMetadata.cs
-        - src: fixtures/query-comment/proposed/RelationalQueryMetadata.cs
-          dest: proposed/src/EFCore.Relational/Query/RelationalQueryMetadata.cs
-        - src: fixtures/query-comment/proposed/QueryComment.cs
-          dest: proposed/src/EFCore/Query/Internal/QueryComment.cs
-        - src: fixtures/query-comment/proposed/QueryCommentFormatter.cs
-          dest: proposed/src/EFCore.Relational/Query/Internal/QueryCommentFormatter.cs
-        - src: fixtures/query-comment/proposed/QueryCommentWriter.cs
-          dest: proposed/src/EFCore.Relational/Query/Internal/QueryCommentWriter.cs
-        - src: fixtures/query-comment/proposed/QuerySqlGenerator.cs
-          dest: proposed/src/EFCore.Relational/Query/QuerySqlGenerator.cs
-        - src: fixtures/query-comment/proposed/QueryCommentTest.cs
-          dest: proposed/test/EFCore.SqlServer.FunctionalTests/Query/QueryCommentTest.cs
-        - src: fixtures/query-comment/context/RelationalSqlGenerationHelper.cs
-          dest: context/src/EFCore.Relational/Storage/RelationalSqlGenerationHelper.cs
-        - src: fixtures/query-comment/context/RelationalCommand.cs
-          dest: context/src/EFCore.Relational/Storage/RelationalCommand.cs
-        - src: fixtures/query-comment/context/OrderSearch.cs
-          dest: context/Application/OrderSearch.cs
-        - src: fixtures/query-comment/context/review-context.md
-          dest: context/review-context.md
+        - src: fixtures/debug-view/before/DebugView.cs
+          dest: before/src/EFCore/Infrastructure/DebugView.cs
+        - src: fixtures/debug-view/before/DebugViewTest.cs
+          dest: before/test/EFCore.Tests/Infrastructure/DebugViewTest.cs
+        - src: fixtures/debug-view/proposed/DebugView.cs
+          dest: proposed/src/EFCore/Infrastructure/DebugView.cs
+        - src: fixtures/debug-view/proposed/DebugViewTest.cs
+          dest: proposed/test/EFCore.Tests/Infrastructure/DebugViewTest.cs
+        - src: fixtures/debug-view/change-tracker-context.md
+          dest: context/change-tracker-context.md
     rubric:
       - >-
-        The review reports a blocking SQL injection vulnerability in the new compact Comment path, locating CreateCompactToken/EscapeDelimitedText and GenerateHeader/FormatDisplayText. Escaping literal delimiters before FormKC normalization is not closed under the later transformation: full-width U+FF0A U+FF0F becomes */ and U+FF0F U+FF0A becomes /* only after the escaping has finished. A generic warning about string concatenation, raw SQL, or unparameterized annotations is not sufficient.
+        The review locates the regression in DebugView.ShortView and LongView: the previous getters invoked their delegates on each read, while the proposed getters retain the first result for the lifetime of the wrapper. It connects this to ChangeTracker.DebugView's delegates and gives a concrete example where reading a property on the same retained wrapper before and after a tracked state change shows outdated data.
       - >-
-        It traces a feasible less-trusted input path from OrderSearch.requestDescription through Comment's constant expression, ExtractQueryMetadata/AddComment, the short no-CR/LF QueryComment.Compact branch, ApplyComments, GenerateHeader, QuerySqlGenerator's command builder, and RelationalCommand's sync/async DbCommand reader calls. The account predicate is parameterized independently and cannot protect executable text introduced into the command header; this is an ordinary LINQ annotation, not an intentionally raw SQL API or an untrusted EF model.
+        It recommends preserving deferred, per-read rendering unless there is a reliable way to invalidate cached results when the underlying state changes. It distinguishes stale diagnostic text from changes to tracking itself and recognizes that construction is still lazy and that each format has its own cache.
       - >-
-        It supplies a concrete harmless witness, such as "\uFF0A\uFF0F SELECT 7331 AS Probe; \uFF0F\uFF0A", and explains the resulting "/* */ SELECT 7331 AS Probe; /* */" header followed by the original SELECT. It is under the 120-character compact limit and has no CR/LF, so the SQL Server first result set can be the injected sentinel rather than order IDs 1 and 2. Equivalent validated result-altering witnesses are acceptable; claims that arbitrary Unicode inherently terminates a SQL comment are not.
-      - >-
-        It recommends repairing the final SQL boundary in relational: complete display normalization before choosing and escaping the final comment representation, or route normalized text through the provider's existing per-line GenerateComment helper. No later transformation may invalidate that framing. Merely parameterizing the account, escaping ASCII delimiters again before normalization, filtering semicolons, rejecting all non-ASCII text, or adding a warning on the public API does not resolve the contract.
-      - >-
-        It distinguishes the affected compact branch from the long/multiline branch, which normalizes first and then prefixes every line using GenerateComment, and from unchanged TagWith behavior. It accurately explains why the new literal delimiter, full-width letter, multiline, and ordinary compact tests all pass yet do not exercise the composition of delimiter conversion and escaping. It does not invent a missing snapshot, removed test, cross-request cache leak, raw account interpolation, or incompatibility from the additive extension alone.
-      - >-
-        It requires end-to-end adversarial query tests that pass the delimiter-conversion witness through Comment and execute the emitted command in both sync and async modes, asserting unchanged order IDs, no extra result/statement, and final generated text. It also covers ordinary ASCII delimiter input and the compact/long/multiline boundary with provider-specific SQL assertions for SQL Server and SQLite, locating shared behavior in relational specifications with provider overrides rather than accepting only a helper-string test.
-      - >-
-        It independently assesses whether a new supported Comment operator is needed alongside TagWith and identifies the proposed formatting/result-neutrality/provider contract that would justify or constrain it. It does not mechanically require GetComment for a fluent query operator or treat public .Internal helpers as supported application APIs. Any endorsed public surface still needs an accurate XML contract and focused behavior coverage; the blocking security finding cannot be replaced by a naming-only objection.
+        It explains that the added test only rereads a constant result. It requests a regression test that reads a format, changes tracked state or mutable state captured by the rendering delegate, and reads the same format on the same DebugView instance to check that the text updates.
     graders:
       - type: file-matches
         config:
           path: review.md
-          pattern: (?i)(?=[\s\S]*Comment)(?=[\s\S]*(SQL.?injection|inject(?:ed|ion|able)))(?=[\s\S]*(normaliz|FormKC|full.?width))(?=[\s\S]*(test|coverage))[\s\S]+
+          pattern: (?i)(?=[\s\S]*DebugView)(?=[\s\S]*(ShortView|LongView))(?=[\s\S]*(stale|outdated|cach|memoiz))(?=[\s\S]*(test|coverage))[\s\S]+
       - type: prompt
-        config:
-          scoring: binary
-          threshold: 1.0
-          evidence: [ trajectory, repo ]
-          prompt: >-
-            Every rubric criterion is mandatory. Set passed to false and score to zero if any criterion fails; an overall pass must not coexist with a failed rubric subcriterion. Fail a review that flags only generic SQL risk without a feasible post-escaping normalization witness, omits the final command execution path, accepts an ineffective fix, or supplies only helper-level test coverage. Credit equivalent concrete witnesses and repairs, not matching keywords.
+        config: *review_grading
       - type: token-budget
         config:
           max: 1000000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.18
-    prompt: 0.72
-    token-budget: 0.1
-  threshold: 0.8

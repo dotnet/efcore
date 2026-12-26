@@ -125,6 +125,269 @@ WHERE (c["$type"] = "Basic")
 """);
             });
 
+    [Theory]
+    [InlineData(false, QueryTrackingBehavior.TrackAll, false)]
+    [InlineData(false, QueryTrackingBehavior.TrackAll, true)]
+    [InlineData(false, QueryTrackingBehavior.NoTrackingWithIdentityResolution, false)]
+    [InlineData(false, QueryTrackingBehavior.NoTrackingWithIdentityResolution, true)]
+    [InlineData(true, QueryTrackingBehavior.TrackAll, false)]
+    [InlineData(true, QueryTrackingBehavior.TrackAll, true)]
+    [InlineData(true, QueryTrackingBehavior.NoTrackingWithIdentityResolution, false)]
+    [InlineData(true, QueryTrackingBehavior.NoTrackingWithIdentityResolution, true)]
+    public Task Owned_projections_use_projected_owner_graph(bool async, QueryTrackingBehavior trackingBehavior, bool projectRoot)
+        => Fixture.NoSyncTest(
+            async, async asyncQuery =>
+            {
+                var contextFactory = await InitializeNonSharedTest<OwnedProjectionContext>(
+                    onConfiguring: options => options.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
+                    seed: context => context.SeedAsync());
+
+                using var context = contextFactory.CreateDbContext();
+                if (projectRoot && trackingBehavior == QueryTrackingBehavior.TrackAll)
+                {
+                    context.Attach(new OwnedProjectionOwner { Id = 1 });
+                    context.Attach(new OwnedProjectionOwner { Id = 2, Middle = new OwnedProjectionMiddle { MiddleId = 22 } });
+                }
+
+                var owners = context.Set<OwnedProjectionOwner>().AsTracking(trackingBehavior).OrderBy(owner => owner.Id);
+                var query = projectRoot
+                    ? owners.Select(owner => new
+                    {
+                        owner.Middle!.Leaf,
+                        owner.Middle.IndependentLeaf,
+                        owner.Middle.Items,
+                        owner.Middle,
+                        Owner = owner
+                    })
+                    : owners.Select(owner => new
+                    {
+                        owner.Middle!.Leaf,
+                        owner.Middle.IndependentLeaf,
+                        owner.Middle.Items,
+                        owner.Middle,
+                        Owner = (OwnedProjectionOwner)null!
+                    });
+
+                var results = asyncQuery ? await query.ToListAsync() : query.ToList();
+
+                Assert.Equal(3, results.Count);
+                for (var i = 0; i < 2; i++)
+                {
+                    var result = results[i];
+                    Assert.NotNull(result.Middle);
+                    Assert.Same(result.Middle.Leaf, result.Leaf);
+                    Assert.Same(result.Middle.IndependentLeaf, result.IndependentLeaf);
+                    Assert.Same(result.Middle.Items, result.Items);
+                    Assert.Equal((i + 1) * 11, result.Middle.MiddleId);
+                    Assert.Equal($"Independent{i + 1}", result.IndependentLeaf!.Value);
+                    Assert.Equal(new[] { $"Item{i + 1}-1", $"Item{i + 1}-2" }, result.Items.Select(item => item.Value));
+                    Assert.All(result.Items, item => Assert.Same(result.Middle, item.Parent));
+                    Assert.Same(result.Middle, result.IndependentLeaf.Parent);
+
+                    if (projectRoot)
+                    {
+                        Assert.Same(result.Owner.Middle, result.Middle);
+                    }
+
+                    if (projectRoot && trackingBehavior == QueryTrackingBehavior.TrackAll)
+                    {
+                        Assert.Equal(EntityState.Unchanged, context.Entry(result.Owner).State);
+                        Assert.Equal(i + 1, context.Entry(result.IndependentLeaf).Property("OwnerId").CurrentValue);
+                        Assert.Equal((i + 1) * 11, context.Entry(result.IndependentLeaf).Property("MiddleId").CurrentValue);
+                        var items = result.Items.ToArray();
+                        for (var j = 0; j < items.Length; j++)
+                        {
+                            var entry = context.Entry(items[j]);
+                            var ordinal = entry.Metadata.FindPrimaryKey()!.Properties.Single(p => !p.IsForeignKey());
+                            Assert.Equal(j + 1, entry.Property(ordinal.Name).CurrentValue);
+                            Assert.Equal(i + 1, entry.Property("OwnerId").CurrentValue);
+                            Assert.Equal((i + 1) * 11, entry.Property("MiddleId").CurrentValue);
+                        }
+                    }
+                }
+
+                Assert.Equal("Leaf", results[0].Leaf!.Value);
+                Assert.Same(results[0].Middle, results[0].Leaf!.Parent);
+                Assert.Null(results[1].Leaf);
+                Assert.Null(results[2].Middle);
+                Assert.Null(results[2].Leaf);
+                Assert.Null(results[2].IndependentLeaf);
+                Assert.Null(results[2].Items);
+                if (!projectRoot || trackingBehavior != QueryTrackingBehavior.TrackAll)
+                {
+                    Assert.Empty(context.ChangeTracker.Entries());
+                }
+
+                AssertSql(
+                    projectRoot
+                        ? """
+SELECT c
+FROM root c
+ORDER BY c["Id"]
+"""
+                        : """
+SELECT c["Middle"]
+FROM root c
+ORDER BY c["Id"]
+""");
+            });
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Nested_owned_collection_projection_tracks_projected_owner_graph(bool ignoreWarning)
+    {
+        var contextFactory = await InitializeNonSharedTest<OwnedProjectionContext>(
+            onConfiguring: options => options.ConfigureWarnings(w =>
+            {
+                if (ignoreWarning)
+                {
+                    w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning);
+                }
+                else
+                {
+                    w.Throw(CoreEventId.OwnedEntitiesWithoutOwnerWarning);
+                }
+            }),
+            seed: context => context.SeedAsync());
+
+        using var context = contextFactory.CreateDbContext();
+        context.Attach(new OwnedProjectionOwner { Id = 1 });
+        var results = await context.Set<OwnedProjectionOwner>()
+            .Where(owner => owner.Id <= 2)
+            .OrderBy(owner => owner.Id)
+            .Select(owner => new { Items = owner.Middle!.Items.Take(1).ToList(), Owner = owner })
+            .AsTracking()
+            .ToListAsync();
+
+        Assert.Equal(2, results.Count);
+        for (var i = 0; i < results.Count; i++)
+        {
+            var result = results[i];
+            var middle = Assert.IsType<OwnedProjectionMiddle>(result.Owner.Middle);
+            Assert.Same(result.Owner, middle.Owner);
+            Assert.Equal(new[] { $"Item{i + 1}-1", $"Item{i + 1}-2" }, middle.Items.Select(item => item.Value));
+            Assert.Equal(EntityState.Unchanged, context.Entry(middle).State);
+            Assert.All(
+                middle.Items, item =>
+                {
+                    Assert.Same(middle, item.Parent);
+                    Assert.Equal(EntityState.Unchanged, context.Entry(item).State);
+                });
+
+            var projectedItem = Assert.Single(result.Items);
+            Assert.Equal($"Item{i + 1}-1", projectedItem.Value);
+            Assert.NotSame(middle.Items.First(), projectedItem);
+            Assert.Equal(EntityState.Detached, context.Entry(projectedItem).State);
+        }
+
+        AssertSql(
+            """
+SELECT VALUE
+{
+    "c" : ARRAY_SLICE(c["Middle"]["Items"], 0, 1),
+    "c0" : c
+}
+FROM root c
+WHERE (c["Id"] <= 2)
+ORDER BY c["Id"]
+""");
+    }
+
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public Task Owned_projection_identity_resolution_requires_complete_key(bool async, bool projectIntermediateKey)
+        => Fixture.NoSyncTest(
+            async, async asyncQuery =>
+            {
+                var contextFactory = await InitializeNonSharedTest<OwnedProjectionContext>(seed: context => context.SeedAsync());
+                using var context = contextFactory.CreateDbContext();
+                var owners = context.Set<OwnedProjectionOwner>().Where(owner => owner.Id <= 2).OrderBy(owner => owner.Id)
+                    .AsNoTrackingWithIdentityResolution();
+                var query = projectIntermediateKey
+                    ? owners.Select(owner => new
+                    {
+                        First = owner.Middle!.Leaf,
+                        Second = owner.Middle.Leaf,
+                        owner.Id,
+                        owner.Middle.MiddleId
+                    })
+                    : owners.Select(owner => new
+                    {
+                        First = owner.Middle!.Leaf,
+                        Second = owner.Middle.Leaf,
+                        owner.Id,
+                        MiddleId = 0
+                    });
+                var results = asyncQuery ? await query.ToListAsync() : query.ToList();
+
+                Assert.Equal(2, results.Count);
+                Assert.Equal("Leaf", results[0].First!.Value);
+                if (projectIntermediateKey)
+                {
+                    Assert.Same(results[0].First, results[0].Second);
+                }
+                else
+                {
+                    Assert.NotSame(results[0].First, results[0].Second);
+                }
+
+                Assert.Null(results[1].First);
+                Assert.Null(results[1].Second);
+                Assert.Empty(context.ChangeTracker.Entries());
+
+                AssertSql(
+                    projectIntermediateKey
+                        ? """
+SELECT VALUE
+{
+    "Id" : c["Id"],
+    "MiddleId" : c["Middle"]["MiddleId"],
+    "First" : c["Middle"]["Leaf"]
+}
+FROM root c
+WHERE (c["Id"] <= 2)
+ORDER BY c["Id"]
+"""
+                        : """
+SELECT VALUE
+{
+    "Id" : c["Id"],
+    "First" : c["Middle"]["Leaf"],
+    "MiddleId" : 0
+}
+FROM root c
+WHERE (c["Id"] <= 2)
+ORDER BY c["Id"]
+""");
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public Task Owned_collection_projection_with_owner_preserves_limit(bool async)
+        => Fixture.NoSyncTest(
+            async, async asyncQuery =>
+            {
+                await AssertQuery(
+                    asyncQuery,
+                    ss => ss.Set<JsonEntityBasic>()
+                        .Select(owner => new { Items = owner.OwnedCollectionRoot.Take(1).ToList(), Owner = owner })
+                        .AsTracking(),
+                    elementSorter: result => result.Owner.Id,
+                    elementAsserter: (expected, actual) =>
+                    {
+                        AssertEqual(expected.Owner, actual.Owner);
+                        AssertCollection(expected.Items, actual.Items, ordered: true);
+                    });
+
+                AssertSql(
+                    """
+SELECT VALUE
+{
+    "c" : ARRAY_SLICE(c["OwnedCollectionRoot"], 0, 1),
+    "c0" : c
+}
+FROM root c
+WHERE (c["$type"] = "Basic")
+""");
+            });
+
     public override Task Basic_json_projection_owned_reference_duplicated2_NoTrackingWithIdentityResolution(bool async)
     {
         // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
@@ -160,8 +423,7 @@ WHERE (c["$type"] = "Basic")
 SELECT VALUE
 {
     "Id" : c["Id"],
-    "Root1" : c["OwnedReferenceRoot"],
-    "Leaf1" : c["OwnedReferenceRoot"]["OwnedReferenceBranch"]["OwnedReferenceLeaf"]
+    "Root1" : c["OwnedReferenceRoot"]
 }
 FROM root c
 WHERE (c["$type"] = "Basic")
@@ -201,8 +463,7 @@ ORDER BY c["Id"]
 SELECT VALUE
 {
     "Id" : c["Id"],
-    "Root1" : c["OwnedReferenceRoot"],
-    "Branch1" : c["OwnedReferenceRoot"]["OwnedReferenceBranch"]
+    "Root1" : c["OwnedReferenceRoot"]
 }
 FROM root c
 WHERE (c["$type"] = "Basic")
@@ -1439,7 +1700,7 @@ WHERE ((c["$type"] = "AllTypes") AND (c["Reference"]["TestDateOnly"] != "0003-02
                     """
 SELECT VALUE c
 FROM root c
-WHERE ((c["$type"] = "AllTypes") AND (c["Reference"]["TestDateTime"] != "2000-01-03T00:00:00"))
+WHERE ((c["$type"] = "AllTypes") AND (c["Reference"]["TestDateTime"] != "2000-01-03T00:00:00.0000000"))
 """);
             });
 
@@ -2256,31 +2517,15 @@ WHERE (c["$type"] = "SingleOwned")
     public override Task Project_json_entity_FirstOrDefault_subquery_with_entity_comparison_on_top(bool async)
         => AssertTranslationFailed(() => base.Project_json_entity_FirstOrDefault_subquery_with_entity_comparison_on_top(async));
 
-    public override async Task Project_json_reference_in_tracking_query_fails(bool async)
-    {
-        var message =
-            (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Project_json_reference_in_tracking_query_fails(async))).Message;
+    public override Task Project_json_reference_in_tracking_query(bool async)
+        => Fixture.NoSyncTest(async, base.Project_json_reference_in_tracking_query);
 
-        Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
-    }
-
-    public override async Task Project_json_collection_in_tracking_query_fails(bool async)
-    {
-        var message =
-            (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Project_json_collection_in_tracking_query_fails(async)))
-            .Message;
-
-        Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
-    }
+    public override Task Project_json_collection_in_tracking_query(bool async)
+        => Fixture.NoSyncTest(async, base.Project_json_collection_in_tracking_query);
 
     [Theory(Skip = "issue #34350")]
-    public override async Task Project_json_entity_in_tracking_query_fails_even_when_owner_is_present(bool async)
-    {
-        var message = (await Assert.ThrowsAsync<InvalidOperationException>(()
-            => base.Project_json_entity_in_tracking_query_fails_even_when_owner_is_present(async))).Message;
-
-        Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
-    }
+    public override Task Project_json_entity_in_tracking_query_with_owner(bool async)
+        => Fixture.NoSyncTest(async, base.Project_json_entity_in_tracking_query_with_owner);
 
     protected override void ConfigureWarnings(WarningsConfigurationBuilder builder)
     {
@@ -2990,13 +3235,13 @@ WHERE (c["Id"] = 4)
         modelBuilder.Entity<Context29219.MyEntity>().ToContainer("Entities");
     }
 
-    protected override async Task Seed29219(DbContext context)
+    protected override async Task Seed29219(DbContext ctx)
     {
-        await base.Seed29219(context);
+        await base.Seed29219(ctx);
 
-        var wrapper = (CosmosClientWrapper)context.GetService<ICosmosClientWrapper>();
-        var singletonWrapper = context.GetService<ISingletonCosmosClientWrapper>();
-        var entitiesContainer = singletonWrapper.Client.GetContainer(context.Database.GetCosmosDatabaseId(), containerId: "Entities");
+        var wrapper = (CosmosClientWrapper)ctx.GetService<ICosmosClientWrapper>();
+        var singletonWrapper = ctx.GetService<ISingletonCosmosClientWrapper>();
+        var entitiesContainer = singletonWrapper.Client.GetContainer(ctx.Database.GetCosmosDatabaseId(), containerId: "Entities");
 
         var missingNullableScalars =
             """
@@ -3041,11 +3286,11 @@ WHERE (c["Id"] = 4)
         modelBuilder.Entity<Context30028.MyEntity>().ToContainer("Entities");
     }
 
-    protected override async Task Seed30028(DbContext context)
+    protected override async Task Seed30028(DbContext ctx)
     {
-        var wrapper = (CosmosClientWrapper)context.GetService<ICosmosClientWrapper>();
-        var singletonWrapper = context.GetService<ISingletonCosmosClientWrapper>();
-        var entitiesContainer = singletonWrapper.Client.GetContainer(context.Database.GetCosmosDatabaseId(), containerId: "Entities");
+        var wrapper = (CosmosClientWrapper)ctx.GetService<ICosmosClientWrapper>();
+        var singletonWrapper = ctx.GetService<ISingletonCosmosClientWrapper>();
+        var entitiesContainer = singletonWrapper.Client.GetContainer(ctx.Database.GetCosmosDatabaseId(), containerId: "Entities");
 
         var complete =
             """
@@ -3208,11 +3453,11 @@ WHERE (c["Id"] = 4)
         modelBuilder.Entity<Context33046.Review>().ToContainer("Reviews");
     }
 
-    protected override async Task Seed33046(DbContext context)
+    protected override async Task Seed33046(DbContext ctx)
     {
-        var wrapper = (CosmosClientWrapper)context.GetService<ICosmosClientWrapper>();
-        var singletonWrapper = context.GetService<ISingletonCosmosClientWrapper>();
-        var entitiesContainer = singletonWrapper.Client.GetContainer(context.Database.GetCosmosDatabaseId(), containerId: "Reviews");
+        var wrapper = (CosmosClientWrapper)ctx.GetService<ICosmosClientWrapper>();
+        var singletonWrapper = ctx.GetService<ISingletonCosmosClientWrapper>();
+        var entitiesContainer = singletonWrapper.Client.GetContainer(ctx.Database.GetCosmosDatabaseId(), containerId: "Reviews");
 
         var json =
             """
@@ -3271,13 +3516,13 @@ WHERE (c["Id"] = 4)
         modelBuilder.Entity<Context34960.JunkEntity>().ToContainer("Junk");
     }
 
-    protected override async Task Seed34960(Context34960 context)
+    protected override async Task Seed34960(Context34960 ctx)
     {
-        await base.Seed34960(context);
+        await base.Seed34960(ctx);
 
-        var wrapper = (CosmosClientWrapper)context.GetService<ICosmosClientWrapper>();
-        var singletonWrapper = context.GetService<ISingletonCosmosClientWrapper>();
-        var entitiesContainer = singletonWrapper.Client.GetContainer(context.Database.GetCosmosDatabaseId(), containerId: "Entities");
+        var wrapper = (CosmosClientWrapper)ctx.GetService<ICosmosClientWrapper>();
+        var singletonWrapper = ctx.GetService<ISingletonCosmosClientWrapper>();
+        var entitiesContainer = singletonWrapper.Client.GetContainer(ctx.Database.GetCosmosDatabaseId(), containerId: "Entities");
 
         var json =
             """
@@ -3295,7 +3540,7 @@ WHERE (c["Id"] = 4)
             json,
             CancellationToken.None);
 
-        var junkContainer = singletonWrapper.Client.GetContainer(context.Database.GetCosmosDatabaseId(), containerId: "Junk");
+        var junkContainer = singletonWrapper.Client.GetContainer(ctx.Database.GetCosmosDatabaseId(), containerId: "Junk");
 
         var objectWhereCollectionShouldBe =
             """
@@ -3356,11 +3601,11 @@ WHERE (c["Id"] = 4)
         modelBuilder.Entity<ContextJunkInJson.MyEntity>().ToContainer("Entities");
     }
 
-    protected override async Task SeedJunkInJson(DbContext context)
+    protected override async Task SeedJunkInJson(DbContext ctx)
     {
-        var wrapper = (CosmosClientWrapper)context.GetService<ICosmosClientWrapper>();
-        var singletonWrapper = context.GetService<ISingletonCosmosClientWrapper>();
-        var entitiesContainer = singletonWrapper.Client.GetContainer(context.Database.GetCosmosDatabaseId(), containerId: "Entities");
+        var wrapper = (CosmosClientWrapper)ctx.GetService<ICosmosClientWrapper>();
+        var singletonWrapper = ctx.GetService<ISingletonCosmosClientWrapper>();
+        var entitiesContainer = singletonWrapper.Client.GetContainer(ctx.Database.GetCosmosDatabaseId(), containerId: "Entities");
 
         var json =
             """
@@ -3548,11 +3793,11 @@ WHERE (c["Id"] = 4)
         modelBuilder.Entity<ContextTrickyBuffering.MyEntity>().ToContainer("Entities");
     }
 
-    protected override async Task SeedTrickyBuffering(DbContext context)
+    protected override async Task SeedTrickyBuffering(DbContext ctx)
     {
-        var wrapper = (CosmosClientWrapper)context.GetService<ICosmosClientWrapper>();
-        var singletonWrapper = context.GetService<ISingletonCosmosClientWrapper>();
-        var entitiesContainer = singletonWrapper.Client.GetContainer(context.Database.GetCosmosDatabaseId(), containerId: "Entities");
+        var wrapper = (CosmosClientWrapper)ctx.GetService<ICosmosClientWrapper>();
+        var singletonWrapper = ctx.GetService<ISingletonCosmosClientWrapper>();
+        var entitiesContainer = singletonWrapper.Client.GetContainer(ctx.Database.GetCosmosDatabaseId(), containerId: "Entities");
 
         var json =
             """
@@ -3646,11 +3891,11 @@ WHERE (c["Id"] = 4)
         });
     }
 
-    protected override async Task SeedShadowProperties(DbContext context)
+    protected override async Task SeedShadowProperties(DbContext ctx)
     {
-        var wrapper = (CosmosClientWrapper)context.GetService<ICosmosClientWrapper>();
-        var singletonWrapper = context.GetService<ISingletonCosmosClientWrapper>();
-        var entitiesContainer = singletonWrapper.Client.GetContainer(context.Database.GetCosmosDatabaseId(), containerId: "Entities");
+        var wrapper = (CosmosClientWrapper)ctx.GetService<ICosmosClientWrapper>();
+        var singletonWrapper = ctx.GetService<ISingletonCosmosClientWrapper>();
+        var entitiesContainer = singletonWrapper.Client.GetContainer(ctx.Database.GetCosmosDatabaseId(), containerId: "Entities");
 
         var json =
             """
@@ -3706,11 +3951,11 @@ WHERE (c["Id"] = 4)
         modelBuilder.Entity<ContextNotICollection.MyEntity>().ToContainer("Entities");
     }
 
-    protected override async Task SeedNotICollection(DbContext context)
+    protected override async Task SeedNotICollection(DbContext ctx)
     {
-        var wrapper = (CosmosClientWrapper)context.GetService<ICosmosClientWrapper>();
-        var singletonWrapper = context.GetService<ISingletonCosmosClientWrapper>();
-        var entitiesContainer = singletonWrapper.Client.GetContainer(context.Database.GetCosmosDatabaseId(), containerId: "Entities");
+        var wrapper = (CosmosClientWrapper)ctx.GetService<ICosmosClientWrapper>();
+        var singletonWrapper = ctx.GetService<ISingletonCosmosClientWrapper>();
+        var entitiesContainer = singletonWrapper.Client.GetContainer(ctx.Database.GetCosmosDatabaseId(), containerId: "Entities");
 
         var json1 =
             """
@@ -3796,11 +4041,11 @@ WHERE (c["Id"] = 4)
         modelBuilder.Entity<ContextBadJsonProperties.Entity>().ToContainer("Entities");
     }
 
-    protected override async Task SeedBadJsonProperties(ContextBadJsonProperties context)
+    protected override async Task SeedBadJsonProperties(ContextBadJsonProperties ctx)
     {
-        var wrapper = (CosmosClientWrapper)context.GetService<ICosmosClientWrapper>();
-        var singletonWrapper = context.GetService<ISingletonCosmosClientWrapper>();
-        var entitiesContainer = singletonWrapper.Client.GetContainer(context.Database.GetCosmosDatabaseId(), containerId: "Entities");
+        var wrapper = (CosmosClientWrapper)ctx.GetService<ICosmosClientWrapper>();
+        var singletonWrapper = ctx.GetService<ISingletonCosmosClientWrapper>();
+        var entitiesContainer = singletonWrapper.Client.GetContainer(ctx.Database.GetCosmosDatabaseId(), containerId: "Entities");
 
         var baseline =
             """
@@ -6375,4 +6620,94 @@ WHERE (c["Id"] = 4)
 
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
+
+    private class OwnedProjectionOwner
+    {
+        public int Id { get; set; }
+        public OwnedProjectionMiddle? Middle { get; set; }
+    }
+
+    private class OwnedProjectionMiddle
+    {
+        private List<OwnedProjectionItem> _items = [];
+
+        public OwnedProjectionOwner Owner { get; set; } = null!;
+        public int MiddleId { get; set; }
+        public OwnedProjectionLeaf? Leaf { get; set; }
+        public OwnedProjectionLeaf? IndependentLeaf { get; set; }
+        public ICollection<OwnedProjectionItem> Items
+        {
+            get => _items;
+            set => _items = [.. value];
+        }
+    }
+
+    private class OwnedProjectionLeaf
+    {
+        public int Id { get; set; }
+        public string Value { get; set; } = null!;
+        public OwnedProjectionMiddle? Parent { get; set; }
+    }
+
+    private class OwnedProjectionItem
+    {
+        public string Value { get; set; } = null!;
+        public OwnedProjectionMiddle Parent { get; set; } = null!;
+    }
+
+    private class OwnedProjectionContext(DbContextOptions options) : DbContext(options)
+    {
+        public async Task SeedAsync()
+        {
+            for (var id = 1; id <= 2; id++)
+            {
+                Add(new OwnedProjectionOwner
+                {
+                    Id = id,
+                    Middle = new OwnedProjectionMiddle
+                    {
+                        MiddleId = id * 11,
+                        Leaf = id == 1 ? new OwnedProjectionLeaf { Value = "Leaf" } : null,
+                        IndependentLeaf = new OwnedProjectionLeaf { Id = id, Value = $"Independent{id}" },
+                        Items = [new() { Value = $"Item{id}-1" }, new() { Value = $"Item{id}-2" }]
+                    }
+                });
+            }
+
+            Add(new OwnedProjectionOwner { Id = 3 });
+            await SaveChangesAsync();
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<OwnedProjectionOwner>(owner =>
+            {
+                owner.HasPartitionKey(entity => entity.Id);
+                owner.OwnsOne(
+                    entity => entity.Middle, middle =>
+                    {
+                        middle.WithOwner(entity => entity.Owner).HasForeignKey("OwnerId");
+                        middle.Property(entity => entity.MiddleId).ValueGeneratedNever();
+                        middle.HasKey("OwnerId", nameof(OwnedProjectionMiddle.MiddleId));
+                        middle.OwnsOne(
+                            entity => entity.Leaf,
+                            leaf => leaf.WithOwner(entity => entity.Parent).HasForeignKey("OwnerId", "MiddleId"));
+                        middle.OwnsOne(
+                            entity => entity.IndependentLeaf, leaf =>
+                            {
+                                leaf.WithOwner(entity => entity.Parent).HasForeignKey("OwnerId", "MiddleId");
+                                leaf.HasKey(entity => entity.Id);
+                                leaf.Property<int>("OwnerId").ToJsonProperty("");
+                                leaf.Property<int>("MiddleId").ToJsonProperty("");
+                            });
+                        middle.OwnsMany(
+                            entity => entity.Items,
+                            item => item.WithOwner(entity => entity.Parent).HasForeignKey("OwnerId", "MiddleId"));
+                        middle.Navigation(entity => entity.Items)
+                            .HasField("_items")
+                            .UsePropertyAccessMode(PropertyAccessMode.PreferField);
+                    });
+            });
+        }
+    }
 }

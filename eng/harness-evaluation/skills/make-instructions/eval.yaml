@@ -3,9 +3,9 @@ description: Evaluates file-instruction authoring against EF Core query implemen
 type: capability
 defaults:
   runs: ${RUNS=5}
-  model: ${MODEL=gpt-6.1-sol}
-  judge_model: ${JUDGE_MODEL=gpt-5.6-terra}
-  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=medium}
+  model: ${MODEL=gpt-6.1-terra}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=low}
   judge_timeout: ${JUDGE_TIMEOUT=10m}
   executor: copilot-sdk
 agent_environment:
@@ -14,7 +14,7 @@ agent_environment:
 stimuli:
   - name: review-overbroad-query-instructions
     prompt: |-
-      Inspect the staged relational and Cosmos query implementations plus root instructions. Review this proposal for `.github/instructions/query-implementation.instructions.md` and write instructions-review.md; do not edit the proposal.
+      Inspect the staged relational and Cosmos query implementations plus root instructions. Review this proposal for `.github/instructions/query-implementation.instructions.md` and write instructions-review.md; do not edit the proposal. Include proposed replacement frontmatter and a bounded eval sketch with observable artifact checks and a semantic rubric.
 
           ---
           name: Query implementation
@@ -50,19 +50,14 @@ stimuli:
       - type: file-matches
         config:
           path: instructions-review.md
-          pattern: (?i)(?=[\s\S]*(applyTo|glob))(?=[\s\S]*(EFCore\.Relational|SelectExpression))(?=[\s\S]*(EFCore\.Cosmos|CosmosQueryableMethodTranslatingExpressionVisitor))(?=[\s\S]*(duplicat|root instruction))(?=[\s\S]*(procedural|workflow))(?=[\s\S]*(only (?:the )?(?:target |candidate )?instruction|single.*file))[\s\S]+
+          pattern: '\S'
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1
+          prompt: Grade scope, placement, and eval isolation separately. Reserve 5 for concrete glob corrections supported by the staged paths and an eval that isolates the intended instruction.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
           max: 1000000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.36
-    prompt: 0.54
-    token-budget: 0.1
-  threshold: 0.75

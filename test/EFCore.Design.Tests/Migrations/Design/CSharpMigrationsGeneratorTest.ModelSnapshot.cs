@@ -23,6 +23,31 @@ namespace Microsoft.EntityFrameworkCore.Migrations.Design;
 public partial class CSharpMigrationsGeneratorTest
 {
     [Fact]
+    public void Snapshot_with_full_text_catalogs()
+        => Test(
+            builder =>
+            {
+                builder.HasFullTextCatalog("Plain");
+                builder.HasFullTextCatalog("Default").IsDefault();
+                builder.HasFullTextCatalog("AccentInsensitive").IsAccentSensitive(false);
+                builder.HasFullTextCatalog("DefaultAccentInsensitive").IsDefault().IsAccentSensitive(false);
+            },
+            """SqlServerModelBuilderExtensions.HasFullTextCatalog(modelBuilder, "Plain");""",
+            model =>
+            {
+                Assert.Equal(4, model.GetFullTextCatalogs().Count());
+                Assert.False(model.FindFullTextCatalog("Plain")!.IsDefault);
+                Assert.True(model.FindFullTextCatalog("Plain")!.IsAccentSensitive);
+                Assert.True(model.FindFullTextCatalog("Default")!.IsDefault);
+                Assert.True(model.FindFullTextCatalog("Default")!.IsAccentSensitive);
+                Assert.False(model.FindFullTextCatalog("AccentInsensitive")!.IsDefault);
+                Assert.False(model.FindFullTextCatalog("AccentInsensitive")!.IsAccentSensitive);
+                Assert.True(model.FindFullTextCatalog("DefaultAccentInsensitive")!.IsDefault);
+                Assert.False(model.FindFullTextCatalog("DefaultAccentInsensitive")!.IsAccentSensitive);
+            },
+            fullSnapshot: false);
+
+    [Fact]
     public void Snapshots_compile()
     {
         var generator = CreateMigrationsCodeGenerator();
@@ -646,6 +671,13 @@ partial class Snapshot : ModelSnapshot
 
         [NotMapped]
         public EntityWithOneProperty? EntityWithOneProperty { get; set; }
+    }
+
+    private class EntityWithDateOnlyPeriodNames
+    {
+        public int Id { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
     }
 
     private class EntityWithDecimalProperty
@@ -2903,6 +2935,53 @@ partial class Snapshot : ModelSnapshot
             });
 
     [Fact]
+    public void Keys_through_complex_properties_are_stored_in_snapshot()
+        => Test(
+            builder => builder.Entity<SnapshotEntityWithComplexKey>(b =>
+            {
+                b.ComplexProperty(e => e.Details, c => c.ComplexProperty(d => d.Nested));
+                b.HasKey(e => new { e.Id, e.Details.Value, NestedValue = e.Details.Nested.Value });
+                b.HasAlternateKey(e => new { e.Details.Other, NestedOther = e.Details.Nested.Other });
+            }),
+            """
+b.HasKey("Id", "Details.Value", "Details.Nested.Value");
+
+                b.HasAlternateKey("Details.Other", "Details.Nested.Other");
+""",
+            model =>
+            {
+                var entityType = model.FindEntityType(typeof(SnapshotEntityWithComplexKey))!;
+                var details = entityType.FindComplexProperty(nameof(SnapshotEntityWithComplexKey.Details))!.ComplexType;
+                var nested = details.FindComplexProperty(nameof(SnapshotKeyDetails.Nested))!.ComplexType;
+
+                Assert.Equal(
+                    [entityType.FindProperty("Id")!, details.FindProperty("Value")!, nested.FindProperty("Value")!],
+                    entityType.FindPrimaryKey()!.Properties);
+                var alternateKey = Assert.Single(entityType.GetKeys(), k => !k.IsPrimaryKey());
+                Assert.Equal([details.FindProperty("Other")!, nested.FindProperty("Other")!], alternateKey.Properties);
+            },
+            fullSnapshot: false);
+
+    private class SnapshotEntityWithComplexKey
+    {
+        public int Id { get; set; }
+        public SnapshotKeyDetails Details { get; set; } = null!;
+    }
+
+    private class SnapshotKeyDetails
+    {
+        public int Value { get; set; }
+        public int Other { get; set; }
+        public SnapshotNestedKeyDetails Nested { get; set; } = null!;
+    }
+
+    private class SnapshotNestedKeyDetails
+    {
+        public int Value { get; set; }
+        public int Other { get; set; }
+    }
+
+    [Fact]
     public void HasNoKey_is_handled()
         => Test(
             builder => builder.Entity<EntityWithOneProperty>().Ignore(e => e.EntityWithTwoProperties).HasNoKey(),
@@ -3857,6 +3936,71 @@ partial class Snapshot : ModelSnapshot
                 Assert.False(temporalEntity.GetProperty("End").IsHidden());
             });
 
+    [Fact]
+    public virtual void Temporal_table_with_non_DateTime_CLR_properties_named_like_default_periods_is_stored_in_snapshot()
+        => Test(
+            builder => builder.Entity<EntityWithDateOnlyPeriodNames>().ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo");
+            })),
+            AddBoilerPlate(
+                GetHeading()
+                + """
+        modelBuilder.Entity("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithDateOnlyPeriodNames", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<DateOnly>("PeriodEnd")
+                    .HasColumnType("date");
+
+                b.Property<DateOnly>("PeriodStart")
+                    .HasColumnType("date");
+
+                b.Property<DateTime>("ValidFrom")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("ValidFrom");
+
+                b.Property<DateTime>("ValidTo")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("ValidTo");
+
+                b.HasKey("Id");
+
+                b.ToTable("EntityWithDateOnlyPeriodNames", "DefaultSchema");
+
+                b.ToTable(tb => tb.IsTemporal(ttb =>
+                        {
+                            ttb.UseHistoryTable("EntityWithDateOnlyPeriodNamesHistory", "DefaultSchema");
+                            ttb
+                                .HasPeriodStart("ValidFrom")
+                                .HasColumnName("ValidFrom");
+                            ttb
+                                .HasPeriodEnd("ValidTo")
+                                .HasColumnName("ValidTo");
+                        }));
+            });
+""", usingSystem: true),
+            o =>
+            {
+                var temporalEntity = o.FindEntityType(
+                    "Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithDateOnlyPeriodNames")!;
+
+                Assert.True(temporalEntity.IsTemporal());
+                Assert.Equal("ValidFrom", temporalEntity.GetPeriodStartPropertyName());
+                Assert.Equal("ValidTo", temporalEntity.GetPeriodEndPropertyName());
+                Assert.Equal(typeof(DateOnly), temporalEntity.GetProperty("PeriodStart").ClrType);
+                Assert.Equal(ValueGenerated.Never, temporalEntity.GetProperty("PeriodStart").ValueGenerated);
+                Assert.Equal(typeof(DateTime), temporalEntity.GetProperty("ValidFrom").ClrType);
+                Assert.Equal(ValueGenerated.OnAddOrUpdate, temporalEntity.GetProperty("ValidFrom").ValueGenerated);
+            });
+
     #endregion
 
     #region Owned types
@@ -4692,7 +4836,7 @@ partial class Snapshot : ModelSnapshot
                         b1.ToTable("EntityWithOneProperty", "DefaultSchema");
 
                         b1
-                            .ToJson("EntityWithTwoProperties")
+                            .ToJson()
                             .HasColumnType("nvarchar(max)");
 
                         b1.WithOwner("EntityWithOneProperty")
@@ -4730,7 +4874,8 @@ partial class Snapshot : ModelSnapshot
                                             .HasForeignKey("EntityWithStringKeyEntityWithTwoPropertiesEntityWithOnePropertyId");
                                     });
 
-                                b2.Navigation("Properties");
+                                b2.Navigation("Properties")
+                                    .IsRequired(false);
                             });
 
                         b1.Navigation("EntityWithOneProperty");
@@ -4783,6 +4928,7 @@ partial class Snapshot : ModelSnapshot
                 Assert.Equal("EntityWithStringKeyEntityWithTwoPropertiesEntityWithOnePropertyId", ownership3.Properties[0].Name);
                 Assert.Equal(nameof(EntityWithStringKey.Properties), ownership3.PrincipalToDependent!.Name);
                 Assert.True(ownership3.IsRequired);
+                Assert.False(ownership3.IsRequiredDependent);
                 Assert.False(ownership3.IsUnique);
 
                 var ownedType3 = ownership3.DeclaringEntityType;
@@ -4847,7 +4993,7 @@ partial class Snapshot : ModelSnapshot
                         b1.ToTable("EntityWithOneProperty", "DefaultSchema");
 
                         b1
-                            .ToJson("EntityWithTwoProperties")
+                            .ToJson()
                             .HasColumnType("json");
 
                         b1.WithOwner("EntityWithOneProperty")
@@ -4871,6 +5017,315 @@ partial class Snapshot : ModelSnapshot
                 Assert.Equal("EntityWithTwoProperties", ownedType1.GetContainerColumnName());
                 Assert.Equal("json", ownedType1.GetContainerColumnType());
             });
+
+    [Fact]
+    public virtual void Uniquified_owned_json_column_is_preserved_in_snapshot()
+        => Test(
+            builder => builder.Entity<EntityWithOneProperty>(b =>
+            {
+                b.Property<int>("Other").HasColumnName(nameof(EntityWithOneProperty.EntityWithTwoProperties));
+                b.OwnsOne(
+                    x => x.EntityWithTwoProperties, bb =>
+                    {
+                        bb.ToJson();
+                        bb.Ignore(x => x.Id);
+                        bb.Ignore(x => x.EntityWithOneProperty);
+                    });
+            }),
+            """.ToJson("EntityWithTwoProperties1")""",
+            o =>
+            {
+                var owned = o.FindEntityType(typeof(EntityWithOneProperty))!
+                    .FindNavigation(nameof(EntityWithOneProperty.EntityWithTwoProperties))!.TargetEntityType;
+                Assert.Equal(
+                    "EntityWithTwoProperties1",
+                    owned.GetContainerColumnName(StoreObjectIdentifier.Table(nameof(EntityWithOneProperty), "DefaultSchema")));
+            },
+            fullSnapshot: false);
+
+    [Fact]
+    public virtual void Uniquified_complex_json_column_is_preserved_in_snapshot()
+        => Test(
+            builder => builder.Entity<EntityWithTwoProperties>(b =>
+            {
+                b.Ignore(x => x.EntityWithOneProperty);
+                b.Property<int>("Other").HasColumnName(nameof(EntityWithTwoProperties.Coordinates));
+                b.ComplexProperty(
+                    x => x.Coordinates, cb =>
+                    {
+                        cb.Property(c => c.Latitude);
+                        cb.Property(c => c.Longitude);
+                        cb.ToJson();
+                    });
+            }),
+            """.ToJson("Coordinates1")""",
+            o =>
+            {
+                var complex = o.FindEntityType(typeof(EntityWithTwoProperties))!
+                    .FindComplexProperty(nameof(EntityWithTwoProperties.Coordinates))!.ComplexType;
+                Assert.Equal(
+                    "Coordinates1",
+                    complex.GetContainerColumnName(StoreObjectIdentifier.Table(nameof(EntityWithTwoProperties), "DefaultSchema")));
+            },
+            fullSnapshot: false);
+
+    [Fact]
+    public virtual void Complex_properties_on_owned_types_are_stored_in_snapshot()
+        => Test(
+            builder => builder.Entity<EntityWithOneProperty>(b =>
+            {
+                b.HasKey(e => e.Id).HasName("PK_Custom");
+
+                b.OwnsOne(
+                    eo => eo.EntityWithTwoProperties, eb =>
+                    {
+                        eb.Ignore(e => e.EntityWithOneProperty);
+                        eb.ComplexProperty(
+                            e => e.Coordinates, cb =>
+                            {
+                                cb.Property(c => c.Latitude).HasPrecision(9, 6);
+                                cb.Property(c => c.Longitude).HasPrecision(9, 6);
+                            });
+                        eb.OwnsOne(
+                            e => e.EntityWithStringKey,
+                            sb => sb.ComplexCollection(e => e.Properties, pb => pb.ToJson()));
+                    });
+            }),
+            AddBoilerPlate(
+                GetHeading()
+                + """
+        modelBuilder.Entity("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithOneProperty", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.HasKey("Id")
+                    .HasName("PK_Custom");
+
+                b.ToTable("EntityWithOneProperty", "DefaultSchema");
+            });
+
+        modelBuilder.Entity("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithOneProperty", b =>
+            {
+                b.OwnsOne("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithTwoProperties", "EntityWithTwoProperties", b1 =>
+                    {
+                        b1.Property<int>("Id")
+                            .HasColumnType("int");
+
+                        b1.Property<int>("AlternateId")
+                            .HasColumnType("int");
+
+                        b1.ComplexProperty(typeof(Dictionary<string, object>), "Coordinates", "Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithTwoProperties.Coordinates#Coordinates", b2 =>
+                            {
+                                b2.IsRequired();
+
+                                b2.Property<decimal>("Latitude")
+                                    .HasPrecision(9, 6)
+                                    .HasColumnType("decimal(9,6)");
+
+                                b2.Property<decimal>("Longitude")
+                                    .HasPrecision(9, 6)
+                                    .HasColumnType("decimal(9,6)");
+                            });
+
+                        b1.HasKey("Id");
+
+                        b1.ToTable("EntityWithOneProperty", "DefaultSchema");
+
+                        b1.WithOwner()
+                            .HasForeignKey("Id");
+
+                        b1.OwnsOne("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithStringKey", "EntityWithStringKey", b2 =>
+                            {
+                                b2.Property<int>("EntityWithTwoPropertiesId")
+                                    .HasColumnType("int");
+
+                                b2.Property<string>("Id")
+                                    .HasColumnType("nvarchar(max)");
+
+                                b2.ComplexCollection(typeof(List<Dictionary<string, object>>), "Properties", "Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithStringKey.Properties#EntityWithStringProperty", b3 =>
+                                    {
+                                        b3.Property<int>("Id");
+
+                                        b3.Property<string>("Name");
+
+                                        b3
+                                            .ToJson()
+                                            .HasColumnType("nvarchar(max)");
+                                    });
+
+                                b2.HasKey("EntityWithTwoPropertiesId");
+
+                                b2.ToTable("EntityWithOneProperty", "DefaultSchema");
+
+                                b2.WithOwner()
+                                    .HasForeignKey("EntityWithTwoPropertiesId");
+                            });
+
+                        b1.Navigation("EntityWithStringKey");
+                    });
+
+                b.Navigation("EntityWithTwoProperties");
+            });
+""", usingSystem: false, usingCollections: true),
+            o =>
+            {
+                var ownedType = o.FindEntityType(typeof(EntityWithOneProperty))!
+                    .FindNavigation(nameof(EntityWithOneProperty.EntityWithTwoProperties))!.TargetEntityType;
+                var coordinates = ownedType.FindComplexProperty(nameof(EntityWithTwoProperties.Coordinates))!;
+                Assert.False(coordinates.IsCollection);
+                Assert.Equal(6, coordinates.ComplexType.FindProperty(nameof(Coordinates.Latitude))!.GetScale());
+                Assert.Equal(
+                    "EntityWithTwoProperties_Coordinates_Longitude",
+                    coordinates.ComplexType.FindProperty(nameof(Coordinates.Longitude))!
+                        .GetColumnName(StoreObjectIdentifier.Table(nameof(EntityWithOneProperty), "DefaultSchema")));
+
+                var nestedOwnedType = ownedType.FindNavigation(nameof(EntityWithTwoProperties.EntityWithStringKey))!.TargetEntityType;
+                var properties = nestedOwnedType.FindComplexProperty(nameof(EntityWithStringKey.Properties))!;
+                Assert.True(properties.IsCollection);
+                Assert.Equal(
+                    "EntityWithTwoProperties_EntityWithStringKey_Properties",
+                    properties.ComplexType.GetContainerColumnName(StoreObjectIdentifier.Table(nameof(EntityWithOneProperty), "DefaultSchema")));
+            });
+
+    [Fact]
+    public virtual void Explicit_json_column_name_of_complex_property_on_owned_type_is_stored_in_snapshot()
+        => Test(
+            builder => builder.Entity<EntityWithOneProperty>(b => b.OwnsOne(
+                eo => eo.EntityWithTwoProperties, eb =>
+                {
+                    eb.Ignore(e => e.EntityWithOneProperty);
+                    eb.Ignore(e => e.Coordinates);
+                    eb.OwnsOne(
+                        e => e.EntityWithStringKey,
+                        sb => sb.ComplexCollection(e => e.Properties, pb => pb.ToJson(nameof(EntityWithStringKey.Properties))));
+                })),
+            """.ToJson("Properties")""",
+            o =>
+            {
+                var properties = o.FindEntityType(typeof(EntityWithOneProperty))!
+                    .FindNavigation(nameof(EntityWithOneProperty.EntityWithTwoProperties))!.TargetEntityType
+                    .FindNavigation(nameof(EntityWithTwoProperties.EntityWithStringKey))!.TargetEntityType
+                    .FindComplexProperty(nameof(EntityWithStringKey.Properties))!;
+                Assert.Equal(
+                    nameof(EntityWithStringKey.Properties),
+                    properties.ComplexType.GetContainerColumnName(StoreObjectIdentifier.Table(nameof(EntityWithOneProperty), "DefaultSchema")));
+            },
+            fullSnapshot: false);
+
+    [Fact]
+    public virtual void Complex_properties_on_owned_collection_configured_by_attributes_are_stored_in_snapshot()
+        => Test(
+            builder => builder.Entity<EntityWithOwnedItems>(),
+            AddBoilerPlate(
+                GetHeading()
+                + """
+        modelBuilder.Entity("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithOwnedItems", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.HasKey("Id");
+
+                b.ToTable("EntityWithOwnedItems", "DefaultSchema");
+            });
+
+        modelBuilder.Entity("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithOwnedItems", b =>
+            {
+                b.OwnsMany("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+OwnedItem", "Items", b1 =>
+                    {
+                        b1.Property<int>("EntityWithOwnedItemsId")
+                            .HasColumnType("int");
+
+                        var id = b1.Property<int>("Id")
+                            .ValueGeneratedOnAdd()
+                            .HasColumnType("int");
+
+                        SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                        b1.Property<string>("Name")
+                            .HasColumnType("nvarchar(max)");
+
+                        b1.ComplexProperty(typeof(Dictionary<string, object>), "Details", "Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+OwnedItem.Details#ItemDetails", b2 =>
+                            {
+                                b2.IsRequired();
+
+                                b2.Property<int?>("Code")
+                                    .HasColumnType("int");
+
+                                b2.Property<string>("Type")
+                                    .IsRequired()
+                                    .HasColumnType("nvarchar(max)");
+
+                                b2.ComplexProperty(typeof(Dictionary<string, object>), "Dimensions", "Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+OwnedItem.Details#ItemDetails.Dimensions#ItemDimensions", b3 =>
+                                    {
+                                        b3.IsRequired();
+
+                                        b3.Property<decimal>("Height")
+                                            .HasColumnType("decimal(18,2)");
+
+                                        b3.Property<decimal>("Width")
+                                            .HasColumnType("decimal(18,2)");
+                                    });
+                            });
+
+                        b1.HasKey("EntityWithOwnedItemsId", "Id");
+
+                        b1.ToTable("OwnedItem", "DefaultSchema");
+
+                        b1.WithOwner()
+                            .HasForeignKey("EntityWithOwnedItemsId");
+                    });
+
+                b.Navigation("Items");
+            });
+""", usingSystem: false, usingCollections: true),
+            o =>
+            {
+                var ownedType = o.FindEntityType(typeof(EntityWithOwnedItems))!
+                    .FindNavigation(nameof(EntityWithOwnedItems.Items))!.TargetEntityType;
+                var details = ownedType.FindComplexProperty(nameof(OwnedItem.Details))!;
+                Assert.False(details.IsNullable);
+                Assert.Equal(
+                    "Details_Dimensions_Width",
+                    details.ComplexType.FindComplexProperty(nameof(ItemDetails.Dimensions))!.ComplexType
+                        .FindProperty(nameof(ItemDimensions.Width))!
+                        .GetColumnName(StoreObjectIdentifier.Table(nameof(OwnedItem), "DefaultSchema")));
+            });
+
+    private class EntityWithOwnedItems
+    {
+        public int Id { get; set; }
+        public List<OwnedItem> Items { get; set; } = [];
+    }
+
+    [Owned]
+    private class OwnedItem
+    {
+        public string? Name { get; set; }
+        public ItemDetails Details { get; set; } = null!;
+    }
+
+    [ComplexType]
+    private class ItemDetails
+    {
+        public string Type { get; set; } = null!;
+        public int? Code { get; set; }
+        public ItemDimensions Dimensions { get; set; } = null!;
+    }
+
+    [ComplexType]
+    private class ItemDimensions
+    {
+        public decimal Width { get; set; }
+        public decimal Height { get; set; }
+    }
 
     private class Order
     {
@@ -6790,6 +7245,32 @@ partial class Snapshot : ModelSnapshot
             });
 
     [Fact]
+    public virtual void Complex_collection_global_collation_is_ignored_in_snapshot()
+    {
+        var builder = TestHelpers.CreateConventionBuilder(
+            configureConventions: c => c.Properties<string>().UseCollation("case_insensitive"));
+        builder.Entity<SnapshotBlog>(b =>
+        {
+            b.Ignore(e => e.Owner);
+            b.ComplexCollection(e => e.Posts, c => c.ToJson());
+        });
+
+        var model = builder.FinalizeModel(designTime: true);
+        var code = CreateMigrationsGenerator().GenerateSnapshot("RootNamespace", typeof(DbContext), "Snapshot", model);
+        var snapshotModel = BuildModelFromSnapshotSource(code);
+
+        var entityType = snapshotModel.FindEntityType(typeof(SnapshotBlog))!;
+        Assert.Equal("case_insensitive", entityType.FindProperty(nameof(SnapshotBlog.Title))!.GetCollation());
+        var complexType = entityType.FindComplexProperty(nameof(SnapshotBlog.Posts))!.ComplexType;
+        Assert.Null(complexType.FindProperty(nameof(SnapshotPost.Title))!.GetCollation());
+        Assert.Equal(
+            "case_insensitive",
+            model.FindEntityType(typeof(SnapshotBlog))!
+                .FindComplexProperty(nameof(SnapshotBlog.Posts))!.ComplexType
+                .FindProperty(nameof(SnapshotPost.Title))!.GetCollation());
+    }
+
+    [Fact]
     public virtual void Complex_collection_property_annotations_not_supported_by_builder_are_ignored_in_snapshot()
         => Test(
             builder => builder.Entity<EntityWithOneProperty>(b =>
@@ -6813,6 +7294,8 @@ partial class Snapshot : ModelSnapshot
                                     nameProperty.SetMaxLength(100);
                                     nameProperty.SetPrecision(10);
                                     nameProperty.SetScale(2);
+                                    nameProperty.SetCollation("case_insensitive");
+                                    nameProperty.SetColumnType("varchar(50)");
                                     nameProperty.IsConcurrencyToken = true;
                                     nameProperty.ValueGenerated = ValueGenerated.OnAdd;
                                 }));
@@ -6877,6 +7360,8 @@ partial class Snapshot : ModelSnapshot
                 // This verifies that the snapshot doesn't contain HasMaxLength which would cause a compile error
                 var nameProperty = propertiesComplexCollection.ComplexType.FindProperty("Name")!;
                 Assert.Null(nameProperty.GetMaxLength());
+                Assert.Null(nameProperty.GetCollation());
+                Assert.NotEqual("varchar(50)", nameProperty.GetColumnType());
             });
 
     #endregion
@@ -7866,7 +8351,7 @@ partial class Snapshot : ModelSnapshot
                         b1.Property<string>("Country");
 
                         b1
-                            .ToJson("Owner")
+                            .ToJson()
                             .HasColumnType("nvarchar(max)");
                     });
 
@@ -7877,7 +8362,7 @@ partial class Snapshot : ModelSnapshot
                         b1.Property<string>("Title");
 
                         b1
-                            .ToJson("Posts")
+                            .ToJson()
                             .HasColumnType("nvarchar(max)");
                     });
 
@@ -7938,7 +8423,7 @@ partial class Snapshot : ModelSnapshot
                         b1.Property<string>("Country");
 
                         b1
-                            .ToJson("Owner")
+                            .ToJson()
                             .HasColumnType("nvarchar(max)");
                     });
 
@@ -7949,7 +8434,7 @@ partial class Snapshot : ModelSnapshot
                         b1.Property<string>("Title");
 
                         b1
-                            .ToJson("Posts")
+                            .ToJson()
                             .HasColumnType("nvarchar(max)");
                     });
 
@@ -8010,7 +8495,7 @@ partial class Snapshot : ModelSnapshot
                         b1.Property<string>("Country");
 
                         b1
-                            .ToJson("Owner")
+                            .ToJson()
                             .HasColumnType("nvarchar(max)");
                     });
 
@@ -8021,7 +8506,7 @@ partial class Snapshot : ModelSnapshot
                         b1.Property<string>("Title");
 
                         b1
-                            .ToJson("Posts")
+                            .ToJson()
                             .HasColumnType("nvarchar(max)");
                     });
 
@@ -8593,14 +9078,13 @@ partial class Snapshot : ModelSnapshot
                 o.FindEntityType(typeof(EntityWithTwoProperties))!.GetForeignKeys().First().IsExcludedFromMigrations()));
 
     [Fact]
-    public virtual void ForeignKey_multiple_annotations_are_stored_in_snapshot()
+    public virtual void ForeignKey_deferrability_is_stored_in_snapshot()
         => Test(
             builder => builder.Entity<EntityWithTwoProperties>()
                 .HasOne(e => e.EntityWithOneProperty)
                 .WithOne(e => e.EntityWithTwoProperties)
                 .HasForeignKey<EntityWithTwoProperties>(e => e.AlternateId)
-                .HasAnnotation("AnnotationName", "AnnotationValue")
-                .HasConstraintName("Constraint"),
+                .HasDeferrability(ConstraintDeferrability.InitiallyDeferred),
             AddBoilerPlate(
                 GetHeading()
                 + """
@@ -8643,6 +9127,73 @@ partial class Snapshot : ModelSnapshot
                     .HasForeignKey("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithTwoProperties", "AlternateId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
+                    .HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
+
+                b.Navigation("EntityWithOneProperty");
+            });
+
+        modelBuilder.Entity("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithOneProperty", b =>
+            {
+                b.Navigation("EntityWithTwoProperties");
+            });
+"""),
+            o => Assert.Equal(
+                ConstraintDeferrability.InitiallyDeferred,
+                o.FindEntityType(typeof(EntityWithTwoProperties))!.GetForeignKeys().First().GetDeferrability()));
+
+    [Fact]
+    public virtual void ForeignKey_multiple_annotations_are_stored_in_snapshot()
+        => Test(
+            builder => builder.Entity<EntityWithTwoProperties>()
+                .HasOne(e => e.EntityWithOneProperty)
+                .WithOne(e => e.EntityWithTwoProperties)
+                .HasForeignKey<EntityWithTwoProperties>(e => e.AlternateId)
+                .HasAnnotation("AnnotationName", "AnnotationValue")
+                .HasConstraintName("Constraint")
+                .OnUpdate(ReferentialAction.Cascade),
+            AddBoilerPlate(
+                GetHeading()
+                + """
+        modelBuilder.Entity("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithOneProperty", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.HasKey("Id");
+
+                b.ToTable("EntityWithOneProperty", "DefaultSchema");
+            });
+
+        modelBuilder.Entity("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithTwoProperties", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<int>("AlternateId")
+                    .HasColumnType("int");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AlternateId")
+                    .IsUnique();
+
+                b.ToTable("EntityWithTwoProperties", "DefaultSchema");
+            });
+
+        modelBuilder.Entity("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithTwoProperties", b =>
+            {
+                b.HasOne("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithOneProperty", "EntityWithOneProperty")
+                    .WithOne("EntityWithTwoProperties")
+                    .HasForeignKey("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithTwoProperties", "AlternateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .OnUpdate(ReferentialAction.Cascade)
                     .HasConstraintName("Constraint")
                     .HasAnnotation("AnnotationName", "AnnotationValue");
 
@@ -8653,13 +9204,15 @@ partial class Snapshot : ModelSnapshot
             {
                 b.Navigation("EntityWithTwoProperties");
             });
-"""),
+""",
+                usingMigrations: true),
             o =>
             {
                 var fk = o.FindEntityType(typeof(EntityWithTwoProperties))!.GetForeignKeys().First();
-                Assert.Equal(2, fk.GetAnnotations().Count());
+                Assert.Equal(3, fk.GetAnnotations().Count());
                 Assert.Equal("AnnotationValue", fk["AnnotationName"]);
                 Assert.Equal("Constraint", fk["Relational:Name"]);
+                Assert.Equal(ReferentialAction.Cascade, fk.GetOnUpdateAction());
             });
 
     [Fact]
@@ -9331,7 +9884,7 @@ partial class Snapshot : ModelSnapshot
                         BytesCollection = "[\"AQI=\",\"AwQ=\"]",
                         Character = "9",
                         DateTime = new DateTime(1973, 9, 3, 12, 10, 42, 344, DateTimeKind.Utc),
-                        DateTimeCollection = "[\"2023-09-07T00:00:00\",\"2023-11-14T00:00:00\"]",
+                        DateTimeCollection = "[\"2023-09-07T00:00:00.0000000\",\"2023-11-14T00:00:00.0000000\"]",
                         DateTimeOffset = new DateTimeOffset(new DateTime(1973, 9, 3, 12, 10, 42, 344, DateTimeKind.Unspecified), new TimeSpan(0, 1, 0, 0, 0)),
                         Decimal = 50.0m,
                         Double = 49.0,
@@ -9496,7 +10049,7 @@ partial class Snapshot : ModelSnapshot
                         Assert.Equal("[1,2,3,4]", seed["Int32Collection"]);
                         Assert.Equal("[1.2,3.4]", seed["DoubleCollection"]);
                         Assert.Equal("[\"AB\",\"CD\"]", seed["StringCollection"]);
-                        Assert.Equal("[\"2023-09-07T00:00:00\",\"2023-11-14T00:00:00\"]", seed["DateTimeCollection"]);
+                        Assert.Equal("[\"2023-09-07T00:00:00.0000000\",\"2023-11-14T00:00:00.0000000\"]", seed["DateTimeCollection"]);
                         Assert.Equal("[true,false]", seed["BoolCollection"]);
                         Assert.Equal("[\"AQI=\",\"AwQ=\"]", seed["BytesCollection"]);
                     },
@@ -9560,19 +10113,32 @@ partial class Snapshot : ModelSnapshot
             BuildReference.ByName("NetTopologySuite")
         ];
 
-    protected virtual string AddBoilerPlate(string code, bool usingSystem = false, bool usingCollections = false)
+    protected virtual string AddBoilerPlate(
+        string code,
+        bool usingSystem = false,
+        bool usingCollections = false,
+        bool usingMigrations = false)
         => $$"""
 // <auto-generated />
-{{(usingSystem
-    ? @"using System;
-"
-    : "")}}{{(usingCollections
-    ? @"using System.Collections.Generic;
-"
-    : "")}}using Microsoft.EntityFrameworkCore;
+{{(usingSystem switch
+{
+    true => @"using System;
+",
+    false => ""
+})}}{{(usingCollections switch
+{
+    true => @"using System.Collections.Generic;
+",
+    false => ""
+})}}using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+{{(usingMigrations switch
+{
+    true => @"using Microsoft.EntityFrameworkCore.Migrations;
+",
+    false => ""
+})}}using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 #nullable disable
 

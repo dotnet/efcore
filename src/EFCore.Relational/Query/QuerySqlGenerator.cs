@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.Storage.Internal;
@@ -24,11 +25,39 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
     private readonly ISqlGenerationHelper _sqlGenerationHelper = dependencies.SqlGenerationHelper;
     private readonly HashSet<string> _parameterNames = [];
     private IRelationalCommandBuilder _relationalCommandBuilder = default!;
+    private DbContext? _conversionContext;
 
     /// <summary>
     ///     Relational provider-specific dependencies for this service.
     /// </summary>
     protected virtual QuerySqlGeneratorDependencies Dependencies { get; } = dependencies;
+
+    /// <summary>
+    ///     Gets the context to use for value conversion while generating SQL, if available.
+    /// </summary>
+    protected virtual DbContext? ConversionContext
+        => _conversionContext;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual IRelationalCommand GetCommand(Expression queryExpression, DbContext? context = null)
+    {
+        var previousContext = _conversionContext;
+        _conversionContext = context;
+        try
+        {
+            return GetCommand(queryExpression);
+        }
+        finally
+        {
+            _conversionContext = previousContext;
+        }
+    }
 
     /// <summary>
     ///     Gets a relational command for a query expression.
@@ -77,11 +106,25 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
                 VisitDelete(deleteExpression);
                 break;
 
+            case MergeExpression mergeExpression:
+                GenerateTagsHeaderComment(mergeExpression.Tags);
+                VisitMerge(mergeExpression);
+                break;
+
             default:
                 base.Visit(queryExpression);
                 break;
         }
     }
+
+    /// <summary>
+    ///     Generates SQL for a <see cref="MergeExpression" /> (an upsert). The base implementation throws; providers that support merge
+    ///     override this to emit provider-specific SQL.
+    /// </summary>
+    /// <param name="mergeExpression">The merge expression to generate SQL for.</param>
+    [Experimental(EFDiagnostics.ExecuteMergeExperimental)]
+    protected virtual void VisitMerge(MergeExpression mergeExpression)
+        => throw new InvalidOperationException(RelationalStrings.ExecuteMergeNotSupportedByProvider);
 
     /// <summary>
     ///     The default alias separator.
@@ -113,13 +156,14 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
     }
 
     /// <inheritdoc />
-    protected override Expression VisitExtension(Expression expression)
-        => expression switch
+    protected override Expression VisitExtension(Expression node)
+        => node switch
         {
             ShapedQueryExpression e => e.UpdateQueryExpression(Visit(e.QueryExpression)),
             AggregateFunctionExpression e => VisitAggregateFunction(e),
             AtTimeZoneExpression e => VisitAtTimeZone(e),
             CaseExpression e => VisitCase(e),
+            ClrTypeChangeExpression e => VisitClrTypeChange(e),
             CollateExpression e => VisitCollate(e),
             ColumnExpression e => VisitColumn(e),
             CrossApplyExpression e => VisitCrossApply(e),
@@ -142,6 +186,7 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
             FullJoinExpression e => VisitFullJoin(e),
             RowNumberExpression e => VisitRowNumber(e),
             DenseRankExpression e => VisitDenseRank(e),
+            GroupingSetsExpression e => VisitGroupingSets(e),
             RowValueExpression e => VisitRowValue(e),
             ScalarSubqueryExpression e => VisitScalarSubquery(e),
             SelectExpression e => VisitSelect(e),
@@ -156,10 +201,25 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
             UpdateExpression e => VisitUpdate(e),
             JsonScalarExpression e => VisitJsonScalar(e),
             ValuesExpression e => VisitValues(e),
+#pragma warning disable EF9001 // Window function support is experimental
+            WindowFunctionExpression e => VisitWindowFunction(e),
+#pragma warning restore EF9001
 
             _ => throw new InvalidOperationException(
-                RelationalStrings.UnhandledExpressionInVisitor(expression, expression.GetType(), nameof(QuerySqlGenerator))),
+                RelationalStrings.UnhandledExpressionInVisitor(node, node.GetType(), nameof(QuerySqlGenerator))),
         };
+
+    /// <summary>
+    ///     Generates SQL for a CLR type change expression. The type change has no SQL representation,
+    ///     so only the operand is generated.
+    /// </summary>
+    /// <param name="clrTypeChangeExpression">The expression for which to generate SQL.</param>
+    protected virtual Expression VisitClrTypeChange(ClrTypeChangeExpression clrTypeChangeExpression)
+    {
+        Visit(clrTypeChangeExpression.Operand);
+
+        return clrTypeChangeExpression;
+    }
 
     /// <summary>
     ///     Generates SQL for an arbitrary fragment.
@@ -359,8 +419,15 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
     {
         Visit(projectionExpression.Expression);
 
+        // ClrTypeChangeExpression doesn't affect the generated SQL, so look through it when checking whether the alias is redundant
+        var projectedExpression = projectionExpression.Expression;
+        while (projectedExpression is ClrTypeChangeExpression clrTypeChangeExpression)
+        {
+            projectedExpression = clrTypeChangeExpression.Operand;
+        }
+
         if (projectionExpression.Alias != string.Empty
-            && !(projectionExpression.Expression is ColumnExpression column && column.Name == projectionExpression.Alias))
+            && !(projectedExpression is ColumnExpression column && column.Name == projectionExpression.Alias))
         {
             _relationalCommandBuilder
                 .Append(AliasSeparator)
@@ -545,7 +612,8 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
                             _relationalCommandBuilder.AddParameter(rawRelationalParameter);
                             break;
                         case SqlConstantExpression sqlConstantExpression:
-                            substitutions[i] = sqlConstantExpression.TypeMapping!.GenerateSqlLiteral(sqlConstantExpression.Value);
+                            substitutions[i] = sqlConstantExpression.TypeMapping!.GenerateSqlLiteral(
+                                sqlConstantExpression.Value, ConversionContext);
                             break;
                     }
                 }
@@ -707,7 +775,9 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
         }
 
         _relationalCommandBuilder
-            .Append(sqlConstantExpression.TypeMapping.GenerateSqlLiteral(sqlConstantExpression.Value), sqlConstantExpression.IsSensitive);
+            .Append(
+                sqlConstantExpression.TypeMapping.GenerateSqlLiteral(sqlConstantExpression.Value, ConversionContext),
+                sqlConstantExpression.IsSensitive);
 
         return sqlConstantExpression;
     }
@@ -1384,17 +1454,8 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
     /// <param name="rowNumberExpression">The <see cref="RowNumberExpression" /> for which to generate SQL.</param>
     protected virtual Expression VisitRowNumber(RowNumberExpression rowNumberExpression)
     {
-        _relationalCommandBuilder.Append("ROW_NUMBER() OVER(");
-        if (rowNumberExpression.Partitions.Any())
-        {
-            _relationalCommandBuilder.Append("PARTITION BY ");
-            GenerateList(rowNumberExpression.Partitions, e => Visit(e));
-            _relationalCommandBuilder.Append(" ");
-        }
-
-        _relationalCommandBuilder.Append("ORDER BY ");
-        GenerateList(rowNumberExpression.Orderings, e => Visit(e));
-        _relationalCommandBuilder.Append(")");
+        _relationalCommandBuilder.Append("ROW_NUMBER()");
+        GenerateOver(rowNumberExpression.Partitions, rowNumberExpression.Orderings);
 
         return rowNumberExpression;
     }
@@ -1406,6 +1467,68 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
         _relationalCommandBuilder.Append(")");
 
         return denseRankExpression;
+    }
+
+    /// <summary>
+    ///     Generates SQL for a window function expression.
+    /// </summary>
+    /// <param name="windowFunctionExpression">The <see cref="WindowFunctionExpression" /> for which to generate SQL.</param>
+    [Experimental(EFDiagnostics.ExperimentalApi)]
+    protected virtual Expression VisitWindowFunction(WindowFunctionExpression windowFunctionExpression)
+    {
+        Visit(windowFunctionExpression.Function);
+        GenerateOver(windowFunctionExpression.Partitions, windowFunctionExpression.Orderings);
+
+        return windowFunctionExpression;
+    }
+
+    private void GenerateOver(IReadOnlyList<SqlExpression> partitions, IReadOnlyList<OrderingExpression> orderings)
+    {
+        _relationalCommandBuilder.Append(" OVER(");
+        if (partitions.Count > 0)
+        {
+            _relationalCommandBuilder.Append("PARTITION BY ");
+            GenerateList(partitions, e => Visit(e));
+
+            if (orderings.Count > 0)
+            {
+                _relationalCommandBuilder.Append(" ");
+            }
+        }
+
+        if (orderings.Count > 0)
+        {
+            _relationalCommandBuilder.Append("ORDER BY ");
+            GenerateList(orderings, e => Visit(e));
+        }
+
+        _relationalCommandBuilder.Append(")");
+    }
+
+    /// <summary>
+    ///     Generates SQL for a grouping sets expression.
+    /// </summary>
+    /// <param name="groupingSetsExpression">The <see cref="GroupingSetsExpression" /> for which to generate SQL.</param>
+    protected virtual Expression VisitGroupingSets(GroupingSetsExpression groupingSetsExpression)
+    {
+        Sql.Append("GROUPING SETS (");
+
+        var sets = groupingSetsExpression.Sets;
+        for (var i = 0; i < sets.Count; i++)
+        {
+            if (i > 0)
+            {
+                Sql.Append(", ");
+            }
+
+            Sql.Append("(");
+            GenerateList(sets[i], e => Visit(e));
+            Sql.Append(")");
+        }
+
+        Sql.Append(")");
+
+        return groupingSetsExpression;
     }
 
     /// <summary>
@@ -1738,6 +1861,11 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
     /// <returns>A bool value indicating that parenthesis is required or not. </returns>
     protected virtual bool RequiresParentheses(SqlExpression outerExpression, SqlExpression innerExpression)
     {
+        while (innerExpression is ClrTypeChangeExpression clrTypeChangeExpression)
+        {
+            innerExpression = clrTypeChangeExpression.Operand;
+        }
+
         int outerPrecedence, innerPrecedence;
 
         // Convert is rendered as a function (CAST()) and not as an operator, so we never need to add parentheses around the inner

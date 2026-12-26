@@ -588,6 +588,29 @@ public static class CoreLoggerExtensions
     }
 
     /// <summary>
+    ///     Logs for the <see cref="CoreEventId.OwnedEntitiesWithoutOwnerWarning" /> event.
+    /// </summary>
+    /// <param name="diagnostics">The diagnostics logger to use.</param>
+    public static void OwnedEntitiesWithoutOwnerWarning(this IDiagnosticsLogger<DbLoggerCategory.Query> diagnostics)
+    {
+        var definition = CoreResources.LogOwnedEntitiesWithoutOwner(diagnostics);
+
+        if (diagnostics.ShouldLog(definition))
+        {
+            definition.Log(diagnostics);
+        }
+
+        if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
+        {
+            var eventData = new EventData(definition, OwnedEntitiesWithoutOwnerWarning);
+            diagnostics.DispatchEventData(definition, eventData, diagnosticSourceEnabled, simpleLogEnabled);
+        }
+    }
+
+    private static string OwnedEntitiesWithoutOwnerWarning(EventDefinitionBase definition, EventData payload)
+        => ((EventDefinition)definition).GenerateMessage();
+
+    /// <summary>
     ///     Logs for the <see cref="CoreEventId.RowLimitingOperationWithoutOrderByWarning" /> event.
     /// </summary>
     /// <param name="diagnostics">The diagnostics logger to use.</param>
@@ -1704,6 +1727,36 @@ public static class CoreLoggerExtensions
             p.Property.DeclaringType.DisplayName(),
             p.Property.Name,
             p.Property.ClrType.ShortDisplayName());
+    }
+
+    /// <summary>
+    ///     Logs for the <see cref="CoreEventId.AccidentalScalarCollection" /> event.
+    /// </summary>
+    /// <param name="diagnostics">The diagnostics logger to use.</param>
+    /// <param name="property">The property.</param>
+    public static void AccidentalScalarCollection(
+        this IDiagnosticsLogger<DbLoggerCategory.Model.Validation> diagnostics,
+        IProperty property)
+    {
+        var definition = CoreResources.LogAccidentalScalarCollection(diagnostics);
+
+        if (diagnostics.ShouldLog(definition))
+        {
+            definition.Log(diagnostics, property.DeclaringType.DisplayName(), property.Name, property.ClrType.ShortDisplayName());
+        }
+
+        if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
+        {
+            var eventData = new PropertyEventData(definition, AccidentalScalarCollection, property);
+            diagnostics.DispatchEventData(definition, eventData, diagnosticSourceEnabled, simpleLogEnabled);
+        }
+    }
+
+    private static string AccidentalScalarCollection(EventDefinitionBase definition, EventData payload)
+    {
+        var d = (EventDefinition<string, string, string>)definition;
+        var property = ((PropertyEventData)payload).Property;
+        return d.GenerateMessage(property.DeclaringType.DisplayName(), property.Name, property.ClrType.ShortDisplayName());
     }
 
     /// <summary>

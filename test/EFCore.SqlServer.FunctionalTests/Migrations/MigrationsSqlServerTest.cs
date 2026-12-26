@@ -16,6 +16,45 @@ using Microsoft.EntityFrameworkCore.SqlServer.Scaffolding.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Migrations;
 
+public class FullTextIndexSnapshotSqlServerTest
+{
+    [Fact]
+    public void Full_text_index_with_languages_has_no_pending_changes_after_snapshot()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity(
+            "Article",
+            b =>
+            {
+                b.Property<int>("Id");
+                b.Property<string>("Title").HasColumnName("Headline");
+                b.Property<string>("Contents");
+                b.HasKey("Id");
+                b.HasFullTextIndex("Title", "Contents")
+                    .UseKeyIndex("PK_Article")
+                    .UseLanguage("Title", "English")
+                    .UseLanguage("Contents", "French");
+            });
+
+        var model = modelBuilder.FinalizeModel(designTime: true);
+        var generator = SqlServerTestHelpers.Instance.CreateDesignServiceProvider().GetRequiredService<IMigrationsCodeGenerator>();
+        var snapshotCode = generator.GenerateSnapshot(null, typeof(DbContext), "TestSnapshot", model);
+        var build = new BuildSource { Sources = { { "Snapshot.cs", snapshotCode } } };
+        build.References.Add(BuildReference.ByName("Microsoft.EntityFrameworkCore"));
+        build.References.Add(BuildReference.ByName("Microsoft.EntityFrameworkCore.Abstractions"));
+        build.References.Add(BuildReference.ByName("Microsoft.EntityFrameworkCore.Relational"));
+        build.References.Add(BuildReference.ByName("Microsoft.EntityFrameworkCore.SqlServer"));
+        var snapshot = (ModelSnapshot)Activator.CreateInstance(build.BuildInMemory().GetType("TestSnapshot")!)!;
+        var services = SqlServerTestHelpers.Instance.CreateContextServices();
+        var snapshotModel = new SnapshotModelProcessor(
+            new TestOperationReporter(), services.GetRequiredService<IModelRuntimeInitializer>()).Process(snapshot.Model)!;
+        var differ = services.GetRequiredService<IMigrationsModelDiffer>();
+
+        Assert.False(differ.HasDifferences(snapshotModel.GetRelationalModel(), model.GetRelationalModel()));
+        Assert.Empty(differ.GetDifferences(snapshotModel.GetRelationalModel(), model.GetRelationalModel()));
+    }
+}
+
 public partial class MigrationsSqlServerTest : MigrationsTestBase<MigrationsSqlServerTest.MigrationsSqlServerFixture>
 {
     public MigrationsSqlServerTest(MigrationsSqlServerFixture fixture, ITestOutputHelper testOutputHelper)
@@ -1219,6 +1258,63 @@ CREATE INDEX [IX_People_SomeColumn] ON [People] ([SomeColumn]);
     }
 
     [Fact]
+    public override async Task Alter_column_make_not_required_with_unique_index()
+    {
+        await base.Alter_column_make_not_required_with_unique_index();
+
+        AssertSql(
+            """
+DROP INDEX [IX_People_SomeColumn] ON [People];
+""",
+            //
+            """
+DECLARE @var nvarchar(max);
+SELECT @var = QUOTENAME(OBJECT_NAME([c].[default_object_id]))
+FROM [sys].[columns] [c]
+WHERE [c].[object_id] = OBJECT_ID(N'[People]') AND [c].[name] = N'SomeColumn';
+IF @var IS NOT NULL EXEC(N'ALTER TABLE [People] DROP CONSTRAINT ' + @var + ';');
+ALTER TABLE [People] ALTER COLUMN [SomeColumn] nvarchar(450) NULL;
+""",
+            //
+            """
+CREATE UNIQUE INDEX [IX_People_SomeColumn] ON [People] ([SomeColumn]) WHERE [SomeColumn] IS NOT NULL;
+""");
+    }
+
+    [Fact]
+    public override async Task Alter_column_make_not_required_while_referenced_in_other_index_filter()
+    {
+        await base.Alter_column_make_not_required_while_referenced_in_other_index_filter();
+
+        AssertSql(
+            """
+DROP INDEX [IX_People_FirstName] ON [People];
+DECLARE @var nvarchar(max);
+SELECT @var = QUOTENAME(OBJECT_NAME([c].[default_object_id]))
+FROM [sys].[columns] [c]
+WHERE [c].[object_id] = OBJECT_ID(N'[People]') AND [c].[name] = N'LastName';
+IF @var IS NOT NULL EXEC(N'ALTER TABLE [People] DROP CONSTRAINT ' + @var + ';');
+ALTER TABLE [People] ALTER COLUMN [LastName] nvarchar(max) NULL;
+CREATE INDEX [IX_People_FirstName] ON [People] ([FirstName]) WHERE [LastName] <> '';
+""");
+    }
+
+    [Fact]
+    public override async Task Alter_column_add_comment_while_referenced_in_other_index_filter_does_not_rebuild_index()
+    {
+        await base.Alter_column_add_comment_while_referenced_in_other_index_filter_does_not_rebuild_index();
+
+        AssertSql(
+            """
+DECLARE @defaultSchema AS sysname;
+SET @defaultSchema = SCHEMA_NAME();
+DECLARE @description AS sql_variant;
+SET @description = N'Some comment';
+EXEC sp_addextendedproperty 'MS_Description', @description, 'SCHEMA', @defaultSchema, 'TABLE', N'People', 'COLUMN', N'LastName';
+""");
+    }
+
+    [Fact]
     public override async Task Alter_column_make_required_with_composite_index()
     {
         await base.Alter_column_make_required_with_composite_index();
@@ -1578,15 +1674,16 @@ ALTER TABLE [Entity] ADD [OwnedReference] nvarchar(max) NULL;
     {
         await base.Convert_string_column_to_a_json_column_containing_required_reference();
 
+        var columnType = SqlServerTestEnvironment.IsAzureSql ? "json" : "nvarchar(max)";
         AssertSql(
-            """
+            $$"""
 DECLARE @var nvarchar(max);
 SELECT @var = QUOTENAME(OBJECT_NAME([c].[default_object_id]))
 FROM [sys].[columns] [c]
 WHERE [c].[object_id] = OBJECT_ID(N'[Entity]') AND [c].[name] = N'Name';
 IF @var IS NOT NULL EXEC(N'ALTER TABLE [Entity] DROP CONSTRAINT ' + @var + ';');
 UPDATE [Entity] SET [Name] = N'{}' WHERE [Name] IS NULL;
-ALTER TABLE [Entity] ALTER COLUMN [Name] nvarchar(max) NOT NULL;
+ALTER TABLE [Entity] ALTER COLUMN [Name] {{columnType}} NOT NULL;
 ALTER TABLE [Entity] ADD DEFAULT N'{}' FOR [Name];
 """);
     }
@@ -3451,6 +3548,29 @@ CREATE JSON INDEX [IX_JsonIndexEntities_Items_Value_Items_Other] ON [JsonIndexEn
     #region Full-text search
 
     [ConditionalFact(typeof(SqlServerTestEnvironment), nameof(SqlServerTestEnvironment.IsFullTextSearchSupported))]
+    public virtual async Task Full_text_index_with_unchanged_languages_is_not_recreated()
+    {
+        await Test(
+            builder => builder.Entity(
+                "FullTextEntities", e =>
+                {
+                    e.Property<int>("Id");
+                    e.Property<string>("Title").HasMaxLength(450).HasColumnName("Headline");
+                    e.Property<string>("Body").HasMaxLength(450);
+                    e.HasKey("Id").HasName("PK_FullTextEntities");
+                    e.HasFullTextIndex("Title", "Body")
+                        .UseKeyIndex("PK_FullTextEntities")
+                        .UseLanguage("Title", "English")
+                        .UseLanguage("Body", "French");
+                }),
+            _ => { },
+            _ => { },
+            asserter: null);
+
+        AssertSql();
+    }
+
+    [ConditionalFact(typeof(SqlServerTestEnvironment), nameof(SqlServerTestEnvironment.IsFullTextSearchSupported))]
     public virtual async Task Create_full_text_index()
     {
         await Test(
@@ -4185,7 +4305,7 @@ CREATE INDEX [IX_Orders_CustomerId] ON [Orders] ([CustomerId]);
 """,
             //
             """
-ALTER TABLE [Orders] ADD CONSTRAINT [FK_Foo] FOREIGN KEY ([CustomerId]) REFERENCES [Customers] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [Orders] ADD CONSTRAINT [FK_Foo] FOREIGN KEY ([CustomerId]) REFERENCES [Customers] ([Id]) ON UPDATE CASCADE ON DELETE CASCADE;
 """);
     }
 
@@ -4210,6 +4330,29 @@ DROP INDEX [IX_Orders_CustomerId] ON [Orders];
         AssertSql(
             """
 CREATE INDEX [IX_Orders_CustomerId] ON [Orders] ([CustomerId]);
+""");
+    }
+
+    public override async Task Add_deferrable_foreign_key()
+    {
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(base.Add_deferrable_foreign_key);
+
+        Assert.Equal(
+            SqlServerStrings.DeferrableConstraintsNotSupported("FK_Orders_Customers_CustomerId", "Orders"),
+            exception.Message);
+    }
+
+    public override async Task Alter_foreign_key_on_update()
+    {
+        await base.Alter_foreign_key_on_update();
+
+        AssertSql(
+            """
+ALTER TABLE [Orders] DROP CONSTRAINT [FK_Orders_Customers_CustomerId];
+""",
+            //
+            """
+ALTER TABLE [Orders] ADD CONSTRAINT [FK_Orders_Customers_CustomerId] FOREIGN KEY ([CustomerId]) REFERENCES [Customers] ([Id]) ON UPDATE SET NULL;
 """);
     }
 
@@ -4514,6 +4657,37 @@ FROM [sys].[columns] [c]
 WHERE [c].[object_id] = OBJECT_ID(N'[People]') AND [c].[name] = N'SeqProp';
 IF @var IS NOT NULL EXEC(N'ALTER TABLE [People] DROP CONSTRAINT ' + @var + ';');
 ALTER TABLE [People] DROP COLUMN [SeqProp];
+""",
+            //
+            """
+DROP SEQUENCE [TestSequence];
+""");
+    }
+
+    [Fact]
+    public async Task Drop_sequence_and_alter_dependent_column_make_independent()
+    {
+        await Test(
+            builder => builder.Entity("People", e =>
+            {
+                e.Property<int>("Id");
+                e.Property<int>("SeqColumn");
+            }),
+            builder =>
+            {
+                builder.HasSequence<int>("TestSequence");
+                builder.Entity("People").Property<int>("SeqColumn").HasDefaultValueSql("NEXT VALUE FOR TestSequence");
+            },
+            builder => { },
+            model => Assert.Empty(model.Sequences));
+
+        AssertSql(
+            """
+DECLARE @var nvarchar(max);
+SELECT @var = QUOTENAME(OBJECT_NAME([c].[default_object_id]))
+FROM [sys].[columns] [c]
+WHERE [c].[object_id] = OBJECT_ID(N'[People]') AND [c].[name] = N'SeqColumn';
+IF @var IS NOT NULL EXEC(N'ALTER TABLE [People] DROP CONSTRAINT ' + @var + ';');
 """,
             //
             """
@@ -4893,6 +5067,36 @@ CREATE TABLE [Contacts] (
     [MyComplex_MyNestedComplex_Bar] datetime2 NULL,
     [NestedCollection] nvarchar(max) NULL,
     CONSTRAINT [PK_Contacts] PRIMARY KEY ([Id])
+);
+""");
+    }
+
+    public override async Task Create_tables_with_complex_properties_on_owned_types()
+    {
+        await base.Create_tables_with_complex_properties_on_owned_types();
+
+        AssertSql(
+            """
+CREATE TABLE [Owner] (
+    [Id] int NOT NULL IDENTITY,
+    [Owned_Name] nvarchar(max) NULL,
+    [Owned_Complex_Value] nvarchar(max) NULL,
+    [Owned_Complex_Date] datetime2 NULL,
+    [Owned_Complex_Nested_Foo] int NULL,
+    [Owned_Complex_Nested_Bar] datetime2 NULL,
+    [NestedCollection] nvarchar(max) NULL,
+    CONSTRAINT [PK_Owner] PRIMARY KEY ([Id])
+);
+""",
+            //
+            """
+CREATE TABLE [OwnedItems] (
+    [OwnerId] int NOT NULL,
+    [Id] int NOT NULL,
+    [Complex_Foo] int NULL,
+    [Complex_Bar] datetime2 NULL,
+    CONSTRAINT [PK_OwnedItems] PRIMARY KEY ([OwnerId], [Id]),
+    CONSTRAINT [FK_OwnedItems_Owner_OwnerId] FOREIGN KEY ([OwnerId]) REFERENCES [Owner] ([Id]) ON DELETE CASCADE
 );
 """);
     }

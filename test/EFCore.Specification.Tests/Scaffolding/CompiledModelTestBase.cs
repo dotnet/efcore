@@ -9,7 +9,11 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Design.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Scaffolding.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.ValueGeneration.Internal;
 
@@ -76,6 +80,45 @@ namespace TestNamespace
             });
 
     [Fact]
+    public virtual void Model_id_is_derived_from_generated_code()
+    {
+        using var context = CreateContextFactory<DbContext>(
+                modelBuilder =>
+                {
+                    modelBuilder.HasAnnotation("<ModelId>", "<ModelId>");
+                    modelBuilder.Ignore<DependentBase<int>>();
+                    modelBuilder.Entity<DependentDerived<int>>(b =>
+                    {
+                        b.Ignore(e => e.Principal);
+                        b.Property<string>("Data");
+                    });
+                },
+                skipValidation: true)
+            .CreateDbContext();
+        var model = (Model)context.GetService<IDesignTimeModel>().Model;
+
+        var firstId = GenerateModelId();
+        model.ModelId = Guid.NewGuid();
+        var secondId = GenerateModelId();
+
+        Assert.NotEqual(Guid.Empty, firstId);
+        Assert.Equal(firstId, secondId);
+
+        Guid GenerateModelId()
+        {
+            var options = new CompiledModelCodeGenerationOptions { ModelNamespace = "TestNamespace", ContextType = context.GetType() };
+            var files = TestHelpers.CreateDesignServiceProvider(context.GetService<IDatabaseProvider>().Name)
+                .GetRequiredService<ICompiledModelCodeGeneratorSelector>()
+                .Select(options)
+                .GenerateModel(model, options);
+            var modelBuilderCode = files.Single(f => f.Path == "DbContextModelBuilder.cs").Code;
+            var modelId = Regex.Match(modelBuilderCode, """modelId: new Guid\("([^"]+)"\)""").Groups[1].Value;
+            Assert.Single(Regex.Matches(modelBuilderCode, modelId));
+            return Guid.Parse(modelId);
+        }
+    }
+
+    [Fact]
     public virtual Task No_NativeAOT()
         => TestBigModel(false);
 
@@ -106,11 +149,6 @@ namespace TestNamespace
 
             eb.Property(e => e.Id).ValueGeneratedNever();
             eb.HasAlternateKey(e => e.Id);
-
-            eb.Property(e => e.AlternateId).Metadata.SetJsonValueReaderWriterType(
-                jsonColumns
-                    ? typeof(MyJsonGuidReaderWriter)
-                    : typeof(JsonGuidReaderWriter));
 
             eb.OwnsOne(
                 e => e.Owned, ob =>
@@ -268,6 +306,7 @@ namespace TestNamespace
             b.Property(e => e.TimeSpanToTicksConverterProperty).HasConversion<TimeSpanToTicksConverter>();
             b.Property(e => e.UriToStringConverterProperty).HasConversion<UriToStringConverter>();
             b.Property(e => e.NullIntToNullStringConverterProperty).HasConversion<NullIntToNullStringConverter>();
+            b.Property(e => e.EnumsToInt32ListConverterProperty).HasConversion<EnumsToInt32ListConverter, EnumsListComparer>();
 
             if (SupportsNonAutoLoadedProperties)
             {
@@ -310,7 +349,7 @@ namespace TestNamespace
             Assert.NotNull(ipAddressElementType.GetTypeMapping().JsonValueReaderWriter);
             Assert.NotNull(ipAddressElementType.GetValueComparer());
             Assert.Null(ipAddressElementType.GetValueConverter());
-            Assert.Null(ipAddressElementType.GetJsonValueReaderWriter());
+            Assert.Same(ipAddressElementType.GetTypeMapping().JsonValueReaderWriter, ipAddressElementType.GetJsonValueReaderWriter());
         }
 
         Assert.Null(model.FindEntityType(typeof(AbstractBase)));
@@ -466,7 +505,7 @@ namespace TestNamespace
         Assert.Same(collectionOwnership, collectionOwnedType.FindOwnership());
         Assert.True(collectionOwnership.IsOwnership);
         Assert.True(collectionOwnership.IsRequired);
-        Assert.False(collectionOwnership.IsRequiredDependent);
+        Assert.Equal(!jsonColumns, collectionOwnership.IsRequiredDependent);
         Assert.False(collectionOwnership.IsUnique);
         Assert.Null(collectionOwnership.DependentToPrincipal);
         Assert.Same(ownedCollectionNavigation, collectionOwnership.PrincipalToDependent);
@@ -840,7 +879,8 @@ namespace TestNamespace
             TimeSpanToStringConverterProperty = new TimeSpan(1),
             TimeSpanToTicksConverterProperty = new TimeSpan(1),
             UriToStringConverterProperty = new Uri("https://www.example.com/"),
-            NullIntToNullStringConverterProperty = null
+            NullIntToNullStringConverterProperty = null,
+            EnumsToInt32ListConverterProperty = [Enum32.One, Enum32.Max]
         };
 
         var manyTypesId = context.Model.FindEntityType(typeof(ManyTypes))!.FindProperty(nameof(ManyTypes.Id))!;
@@ -1142,6 +1182,7 @@ namespace TestNamespace
         Assert.Equal(types.TimeSpanToStringConverterProperty, otherTypes.TimeSpanToStringConverterProperty);
         Assert.Equal(types.UriToStringConverterProperty, otherTypes.UriToStringConverterProperty);
         Assert.Equal(types.NullIntToNullStringConverterProperty, otherTypes.NullIntToNullStringConverterProperty);
+        Assert.Equal(types.EnumsToInt32ListConverterProperty, otherTypes.EnumsToInt32ListConverterProperty);
     }
 
     [Fact]
@@ -1400,9 +1441,10 @@ namespace TestNamespace
         Assert.Equal(typeof(byte?), dependentIdProperty.ClrType);
         Assert.Empty(dependentComplexType.GetComplexProperties());
 
+        // Provider tests can add entity types of their own
         Assert.Equal(
             [principalBase, principalDerived],
-            model.GetEntityTypes());
+            model.GetEntityTypes().Where(e => e.ClrType.DeclaringType == typeof(CompiledModelTestBase)));
     }
 
     protected virtual int ExpectedComplexTypeProperties
@@ -1420,6 +1462,13 @@ namespace TestNamespace
 
     public class NullIntToNullStringConverter() : ValueConverter<int?, string?>(
         v => v == null ? null : v.ToString()!, v => v == null || v == "<null>" ? null : int.Parse(v), convertsNulls: true);
+
+    // The provider type, List<int>, is a primitive collection, so this is composed with the collection's JSON converter.
+    public class EnumsToInt32ListConverter() : ValueConverter<List<Enum32>, List<int>>(
+        v => v.Select(e => (int)e).ToList(), v => v.Select(e => (Enum32)e).ToList());
+
+    public class EnumsListComparer() : ValueComparer<List<Enum32>>(
+        (a, b) => a!.SequenceEqual(b!), v => v.Aggregate(0, (a, e) => HashCode.Combine(a, e)), v => v.ToList());
 
     public abstract class AbstractBase
     {
@@ -1514,10 +1563,10 @@ namespace TestNamespace
 
     public sealed class MyJsonGuidReaderWriter : JsonValueReaderWriter<Guid>
     {
-        public override Guid FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override Guid FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetGuid();
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, Guid value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, Guid value, DbContext? context = null)
             => writer.WriteStringValue(value);
 
         private readonly Expression<Func<MyJsonGuidReaderWriter>> _ctorLambda = () => new MyJsonGuidReaderWriter();
@@ -1843,6 +1892,7 @@ namespace TestNamespace
         public TimeSpan TimeSpanToTicksConverterProperty { get; set; }
         public Uri UriToStringConverterProperty { get; set; } = null!;
         public int? NullIntToNullStringConverterProperty { get; set; }
+        public List<Enum32> EnumsToInt32ListConverterProperty { get; set; } = null!;
     }
 
     public readonly record struct ManyTypesId(int Id);
@@ -2091,7 +2141,7 @@ namespace TestNamespace
             skipValidation,
             testName);
 
-    protected virtual async Task<(TContext?, IModel?)> Test<TContext>(
+    protected virtual async Task<(TContext? Context, IModel? Model)> Test<TContext>(
         Action<ModelBuilder>? onModelCreating = null,
         Action<IModel>? assertModel = null,
         Func<TContext, Task>? useContext = null,
@@ -2129,6 +2179,7 @@ namespace TestNamespace
                 context.GetService<IDatabaseProvider>().Name,
                 addDesignTimeServices: services =>
                 {
+                    services.AddSingleton<ICompiledModelCodeGenerator, EmptyModelIdCodeGenerator>();
                     AddDesignTimeServices(services);
                     addDesignTimeServices?.Invoke(services);
                 })
@@ -2267,5 +2318,15 @@ namespace TestNamespace
         {
             throw new AggregateException($"Differences found in {exceptions.Count} files", exceptions);
         }
+    }
+
+    // The generated ID changes with any change to the generated code, which would touch every baseline.
+    private class EmptyModelIdCodeGenerator(
+        ICSharpRuntimeAnnotationCodeGenerator annotationCodeGenerator,
+        ICSharpHelper cSharpHelper)
+        : CSharpRuntimeModelCodeGenerator(annotationCodeGenerator, cSharpHelper)
+    {
+        protected override Guid CreateModelId(IReadOnlyCollection<ScaffoldedFile> files)
+            => Guid.Empty;
     }
 }

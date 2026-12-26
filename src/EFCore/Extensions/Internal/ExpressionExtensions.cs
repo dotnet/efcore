@@ -16,6 +16,68 @@ namespace Microsoft.EntityFrameworkCore.Internal;
 public static class ExpressionExtensions
 {
     /// <summary>
+    ///     Creates an expression accessing the complex property chain to the given declaring type.
+    /// </summary>
+    private static Expression CreateComplexPropertyChainExpression(
+        this Expression target,
+        IReadOnlyTypeBase declaringType,
+        bool useComplexPropertyChain = false)
+    {
+        if (declaringType is not IReadOnlyComplexType complexType)
+        {
+            return target;
+        }
+
+        var targetForTypeCheck = target;
+        while (targetForTypeCheck is UnaryExpression
+               {
+                   NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked,
+                   Type: var conversionType,
+                   Method: null
+               } unaryExpression
+               && conversionType == typeof(object))
+        {
+            targetForTypeCheck = unaryExpression.Operand;
+        }
+
+        var targetType = targetForTypeCheck.Type.UnwrapNullableType();
+
+        if (!useComplexPropertyChain && complexType.ClrType.IsAssignableFrom(targetType))
+        {
+            return target;
+        }
+
+        var complexProperty = complexType.ComplexProperty;
+        return Infrastructure.ExpressionExtensions.CreateEFPropertyExpression(
+            target.CreateComplexPropertyChainExpression(complexProperty.DeclaringType, useComplexPropertyChain: true),
+            complexProperty.DeclaringType.ClrType,
+            complexProperty.ClrType,
+            complexProperty.Name,
+            makeNullable: false);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Creates an expression accessing the given property, optionally including the complex property chain from the entity root.
+    /// </remarks>
+    public static Expression CreateEFPropertyExpression(
+        this Expression target,
+        IReadOnlyPropertyBase property,
+        bool makeNullable,
+        bool useComplexPropertyChain)
+        => Infrastructure.ExpressionExtensions.CreateEFPropertyExpression(
+            target.CreateComplexPropertyChainExpression(property.DeclaringType, useComplexPropertyChain),
+            property.DeclaringType.ClrType,
+            property.ClrType,
+            property.Name,
+            makeNullable);
+
+    /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
@@ -30,6 +92,18 @@ public static class ExpressionExtensions
         var isReferenceType = !currentValueExpression.Type.IsValueType;
         var isNullableValueType = currentValueExpression.Type.IsGenericType
             && currentValueExpression.Type.GetGenericTypeDefinition() == typeof(Nullable<>);
+
+        if (isNullableValueType
+            && propertyBase?.DeclaringType is IRuntimeComplexType { CollectionDepth: > 0 }
+            && currentValueExpression is not ParameterExpression)
+        {
+            var value = Expression.Variable(currentValueExpression.Type, "value");
+
+            return Expression.Block(
+                [value],
+                Expression.Assign(value, currentValueExpression),
+                value.MakeHasSentinel(propertyBase));
+        }
 
         if (sentinel == null)
         {
@@ -512,13 +586,21 @@ public static class ExpressionExtensions
             Expression keyValuesConstantExpression,
             IReadOnlyProperty property,
             int i)
-            => property.ClrType.IsValueType
+        {
+            var target = entityParameterExpression.CreateComplexPropertyChainExpression(
+                property.DeclaringType, useComplexPropertyChain: true);
+            if (target.Type.IsValueType)
+            {
+                target = Expression.Convert(target, typeof(object));
+            }
+
+            return property.ClrType.IsValueType
                 && property.ClrType.UnwrapNullableType() is var nonNullableType
                 && !(nonNullableType == typeof(bool) || nonNullableType.IsNumeric() || nonNullableType.IsEnum)
                     ? Infrastructure.ExpressionExtensions.CreateEqualsExpression(
                         Expression.Call(
                             EF.MakePropertyMethod(typeof(object)),
-                            entityParameterExpression,
+                            target,
                             Expression.Constant(property.Name, typeof(string))),
                         Expression.MakeIndex(
                             keyValuesConstantExpression,
@@ -527,7 +609,7 @@ public static class ExpressionExtensions
                     : Expression.Equal(
                         Expression.Call(
                             EF.MakePropertyMethod(property.ClrType),
-                            entityParameterExpression,
+                            target,
                             Expression.Constant(property.Name, typeof(string))),
                         Expression.Convert(
                             Expression.MakeIndex(
@@ -535,5 +617,6 @@ public static class ExpressionExtensions
                                 ValueBuffer.Indexer,
                                 [Expression.Constant(i)]),
                             property.ClrType));
+        }
     }
 }

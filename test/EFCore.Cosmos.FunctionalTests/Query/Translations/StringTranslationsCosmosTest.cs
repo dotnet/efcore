@@ -295,6 +295,35 @@ WHERE ((LENGTH(c["String"]) > 2) AND (INDEX_OF(c["String"], @pattern, @start) = 
 """);
     }
 
+    public override async Task IndexOf_with_whitespace_parameter()
+    {
+        await base.IndexOf_with_whitespace_parameter();
+
+        AssertSql(
+            """
+@pattern=' '
+
+SELECT VALUE c
+FROM root c
+WHERE (INDEX_OF(c["String"], @pattern) = -1)
+""");
+    }
+
+    public override async Task IndexOf_with_whitespace_parameter_and_parameter_starting_position()
+    {
+        await base.IndexOf_with_whitespace_parameter_and_parameter_starting_position();
+
+        AssertSql(
+            """
+@pattern=' '
+@start='2'
+
+SELECT VALUE c
+FROM root c
+WHERE ((LENGTH(c["String"]) > 2) AND (INDEX_OF(c["String"], @pattern, @start) = -1))
+""");
+    }
+
     public override Task IndexOf_after_ToString()
         => AssertTranslationFailed(base.IndexOf_after_ToString);
 
@@ -1408,6 +1437,12 @@ WHERE ((IIF((c["String"] = "Seattle"), 0, IIF((c["String"] > "Seattle"), 1, IIF(
     public override Task Join_over_nullable_column()
         => AssertTranslationFailed(base.Join_over_nullable_column);
 
+    public override Task Join_over_non_string_column()
+        => AssertTranslationFailed(base.Join_over_non_string_column);
+
+    public override Task Join_with_char_separator()
+        => AssertTranslationFailed(base.Join_with_char_separator);
+
     public override Task Join_non_aggregate()
         => AssertTranslationFailed(base.Join_non_aggregate);
 
@@ -1429,6 +1464,9 @@ WHERE ((c["String"] || "Boston") = "SeattleBoston")
 
     public override Task Concat_aggregate()
         => AssertTranslationFailed(base.Concat_aggregate);
+
+    public override Task Concat_aggregate_over_non_string_column()
+        => AssertTranslationFailed(base.Concat_aggregate_over_non_string_column);
 
     public override async Task Concat_string_string_comparison()
     {

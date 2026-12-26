@@ -84,6 +84,7 @@ public partial class DataEntityType
             storeGenerationIndex: -1);
         blob.TypeMapping = SqliteByteArrayTypeMapping.Default.Clone(
             );
+        blob.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DataUnsafeAccessors.Blob", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

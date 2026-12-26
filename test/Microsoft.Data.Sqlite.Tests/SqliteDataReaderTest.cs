@@ -279,6 +279,32 @@ public class SqliteDataReaderTest
         }
     }
 
+    [Theory,
+     InlineData("UTF-16le", "SELECT rowid, Value FROM Data;"),
+     InlineData("UTF-16be", "SELECT rowid, Value FROM Data;"),
+     InlineData("UTF-16le", "SELECT 0, Value FROM Data;"),
+     InlineData("UTF-16be", "SELECT 0, Value FROM Data;"),
+     InlineData("UTF-16le", "SELECT 0, Value || '' FROM Data;"),
+     InlineData("UTF-8", "SELECT rowid, Value FROM Data;")]
+    public void GetChars_works_for_database_encoding(string encoding, string query)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        connection.ExecuteNonQuery(
+            $"PRAGMA encoding = '{encoding}'; CREATE TABLE Data (Value TEXT); INSERT INTO Data VALUES ('têst');");
+
+        using var reader = connection.ExecuteReader(query);
+        var hasData = reader.Read();
+        Assert.True(hasData);
+
+        var buffer = new char[2];
+        var charsRead = reader.GetChars(1, 1, buffer, 0, buffer.Length);
+        Assert.Equal(2, charsRead);
+        Assert.Equal(new[] { 'ê', 's' }, buffer);
+        Assert.Equal(4, reader.GetChars(1, 0, null, 0, 0));
+    }
+
     [Fact]
     public void GetChars_throws_when_dataOffset_out_of_range()
     {
@@ -614,6 +640,83 @@ public class SqliteDataReaderTest
         using var textReader = reader.GetTextReader(0);
         Assert.IsType<MemoryStream>(Assert.IsType<StreamReader>(textReader).BaseStream);
         Assert.Equal("test", textReader.ReadToEnd());
+    }
+
+    [Theory,
+     InlineData("UTF-16le", "SELECT rowid, Value FROM Data;"),
+     InlineData("UTF-16be", "SELECT rowid, Value FROM Data;"),
+     InlineData("UTF-16le", "SELECT 0, Value FROM Data;"),
+     InlineData("UTF-16be", "SELECT 0, Value FROM Data;"),
+     InlineData("UTF-16le", "SELECT 0, Value || '' FROM Data;"),
+     InlineData("UTF-8", "SELECT rowid, Value FROM Data;")]
+    public void GetTextReader_works_for_database_encoding(string encoding, string query)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        connection.ExecuteNonQuery(
+            $"PRAGMA encoding = '{encoding}'; CREATE TABLE Data (Value TEXT); INSERT INTO Data VALUES ('têst');");
+
+        using var reader = connection.ExecuteReader(query);
+        var hasData = reader.Read();
+        Assert.True(hasData);
+
+        using var textReader = reader.GetTextReader(1);
+        Assert.Equal("têst", textReader.ReadToEnd());
+    }
+
+    [Fact]
+    public void GetTextReader_works_for_parameter_when_UTF16_database()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        connection.ExecuteNonQuery("PRAGMA encoding = 'UTF-16le'; CREATE TABLE Data (Value TEXT);");
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT $value;";
+        command.Parameters.AddWithValue("$value", "têst");
+
+        using var reader = command.ExecuteReader();
+        var hasData = reader.Read();
+        Assert.True(hasData);
+
+        using var textReader = reader.GetTextReader(0);
+        Assert.Equal("têst", textReader.ReadToEnd());
+    }
+
+    [Fact]
+    public void GetTextReader_reads_blob_as_UTF8_when_UTF16_database()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        connection.ExecuteNonQuery("PRAGMA encoding = 'UTF-16le'; CREATE TABLE Data (Value BLOB);");
+        connection.ExecuteNonQuery("INSERT INTO Data VALUES (X'74C3AA7374');");
+
+        using var reader = connection.ExecuteReader("SELECT rowid, Value FROM Data;");
+        var hasData = reader.Read();
+        Assert.True(hasData);
+
+        using var textReader = reader.GetTextReader(1);
+        Assert.Equal("têst", textReader.ReadToEnd());
+    }
+
+    [Fact]
+    public void GetFieldValue_of_TextReader_works_when_UTF16_database()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        connection.ExecuteNonQuery(
+            "PRAGMA encoding = 'UTF-16le'; CREATE TABLE Data (Value TEXT); INSERT INTO Data VALUES ('têst');");
+
+        using var reader = connection.ExecuteReader("SELECT rowid, Value FROM Data;");
+        var hasData = reader.Read();
+        Assert.True(hasData);
+
+        using var textReader = reader.GetFieldValue<TextReader>(1);
+        Assert.Equal("têst", textReader.ReadToEnd());
     }
 
     [Fact]
@@ -1006,6 +1109,32 @@ public class SqliteDataReaderTest
         => GetFieldValue_works(
             "SELECT 1;",
             MyEnum.One);
+
+    [Fact]
+    public void GetFieldValue_of_nullable_Enum_works()
+        => GetFieldValue_works<MyEnum?>(
+            "SELECT 1;",
+            MyEnum.One);
+
+    [Theory]
+    [InlineData("SELECT 1;", MyByteEnum.One)]
+    [InlineData("SELECT 255;", MyByteEnum.Max)]
+    public void GetFieldValue_of_nullable_Enum_works_when_not_int(string sql, MyByteEnum expected)
+        => GetFieldValue_works<MyByteEnum?>(sql, expected);
+
+    [Fact]
+    public void GetFieldValue_of_nullable_Enum_throws_when_out_of_range()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        using var reader = connection.ExecuteReader("SELECT 256;");
+        var hasData = reader.Read();
+
+        Assert.True(hasData);
+        Assert.Throws<OverflowException>(() => reader.GetFieldValue<MyByteEnum>(0));
+        Assert.Throws<OverflowException>(() => reader.GetFieldValue<MyByteEnum?>(0));
+    }
 
     [Fact]
     public void GetFieldValue_of_Guid_works()
@@ -1515,17 +1644,48 @@ public class SqliteDataReaderTest
     }
 
     [Fact]
-    public void GetValues_throws_when_too_narrow()
+    public void GetValues_copies_only_what_fits_when_too_narrow()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        using var reader = connection.ExecuteReader("SELECT 1, 2, 3;");
+        var hasData = reader.Read();
+        Assert.True(hasData);
+
+        // IDataRecord.GetValues: "You can pass an Object array that contains fewer than the number of columns that are
+        // contained in the resulting row. Only the amount of data the Object array holds is copied to the array."
+        var values = new object[2];
+        Assert.Equal(2, reader.GetValues(values));
+        Assert.Equal(new object[] { 1L, 2L }, values);
+
+        Assert.Equal(0, reader.GetValues(Array.Empty<object>()));
+    }
+
+    [Fact]
+    public void GetValues_throws_before_read_when_empty()
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
 
         using var reader = connection.ExecuteReader("SELECT 1;");
-        var hasData = reader.Read();
-        Assert.True(hasData);
 
-        var values = Array.Empty<object>();
-        Assert.Throws<IndexOutOfRangeException>(() => reader.GetValues(values));
+        var ex = Assert.Throws<InvalidOperationException>(() => reader.GetValues(Array.Empty<object>()));
+        Assert.Equal(Resources.NoData, ex.Message);
+    }
+
+    [Fact]
+    public void GetValues_throws_after_last_row_when_empty()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        using var reader = connection.ExecuteReader("SELECT 1;");
+        Assert.True(reader.Read());
+        Assert.False(reader.Read());
+
+        var ex = Assert.Throws<InvalidOperationException>(() => reader.GetValues(Array.Empty<object>()));
+        Assert.Equal(Resources.NoData, ex.Message);
     }
 
     [Fact]
@@ -1898,6 +2058,40 @@ public class SqliteDataReaderTest
         Assert.Equal(2, reader.RecordsAffected);
     }
 
+    [Theory]
+    [InlineData("PRAGMA journal_mode;")]
+    [InlineData("PRAGMA journal_mode = MEMORY;")]
+    public void RecordsAffected_not_affected_by_statements_returning_rows_without_changes(string sql)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        connection.ExecuteNonQuery(
+            @"CREATE TABLE Test(Value);
+                  INSERT INTO Test VALUES(1),(2),(3);");
+
+        using (var reader = connection.ExecuteReader(sql))
+        {
+            while (reader.Read())
+            {
+            }
+
+            Assert.Equal(0, reader.RecordsAffected);
+        }
+
+        using (var reader = connection.ExecuteReader("INSERT INTO Test VALUES(4); " + sql))
+        {
+            do
+            {
+                while (reader.Read())
+                {
+                }
+            }
+            while (reader.NextResult());
+
+            Assert.Equal(1, reader.RecordsAffected);
+        }
+    }
+
     [Fact]
     public void RecordsAffected_not_affected_by_DDL_statements()
     {
@@ -2117,6 +2311,66 @@ public class SqliteDataReaderTest
         Assert.Equal("notnull", schemaTable.Rows[3][SchemaTableColumn.ColumnName]);
         Assert.Equal("dflt_value", schemaTable.Rows[4][SchemaTableColumn.ColumnName]);
         Assert.Equal("pk", schemaTable.Rows[5][SchemaTableColumn.ColumnName]);
+    }
+
+    [Theory, InlineData("CREATE TEMP TABLE Person"), InlineData("CREATE TABLE other.Person")]
+    public void GetSchemaTable_works_when_table_not_in_main_database(string createTable)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        connection.ExecuteNonQuery("ATTACH DATABASE ':memory:' AS other;");
+        connection.ExecuteNonQuery(createTable + " (ID INTEGER PRIMARY KEY AUTOINCREMENT, FirstName TEXT NOT NULL, LastName TEXT);");
+
+        using var reader = connection.ExecuteReader("SELECT ID, FirstName, LastName FROM Person;");
+        var schemaTable = reader.GetSchemaTable();
+
+        Assert.True((bool)schemaTable.Rows[0][SchemaTableColumn.IsKey]);
+        Assert.True((bool)schemaTable.Rows[0][SchemaTableOptionalColumn.IsAutoIncrement]);
+        Assert.False((bool)schemaTable.Rows[1][SchemaTableColumn.IsKey]);
+        Assert.False((bool)schemaTable.Rows[1][SchemaTableColumn.AllowDBNull]);
+        Assert.True((bool)schemaTable.Rows[2][SchemaTableColumn.AllowDBNull]);
+    }
+
+    [Theory, InlineData("temp"), InlineData("main")]
+    public void GetSchemaTable_works_when_table_with_same_name_in_another_database(string shadowingDatabase)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        connection.ExecuteNonQuery(
+            $"""
+            ATTACH DATABASE ':memory:' AS other;
+            CREATE TABLE {shadowingDatabase}.Data (Code UNIQUE, Value);
+            INSERT INTO {shadowingDatabase}.Data VALUES (1, 1), (2, 2);
+            CREATE TABLE other.Data (Code, Value, Extra);
+            INSERT INTO other.Data VALUES ('A', 'A', 1.5), ('B', 'B', 2.5);
+            """);
+
+        using var reader = connection.ExecuteReader("SELECT Code, Value, Extra FROM other.Data;");
+        var schemaTable = reader.GetSchemaTable();
+
+        Assert.Equal("other", schemaTable.Rows[0][SchemaTableOptionalColumn.BaseCatalogName]);
+        Assert.False((bool)schemaTable.Rows[0][SchemaTableColumn.IsUnique]);
+        Assert.Equal(typeof(string), schemaTable.Rows[0][SchemaTableColumn.DataType]);
+        Assert.Equal(typeof(string), schemaTable.Rows[1][SchemaTableColumn.DataType]);
+        Assert.Equal(typeof(double), schemaTable.Rows[2][SchemaTableColumn.DataType]);
+    }
+
+    [Fact]
+    public void GetSchemaTable_reads_unique_index_from_attached_database_when_table_with_same_name_in_main()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        connection.ExecuteNonQuery(
+            """
+            ATTACH DATABASE ':memory:' AS other;
+            CREATE TABLE Data (Code);
+            CREATE TABLE other.Data (Code UNIQUE);
+            """);
+
+        using var reader = connection.ExecuteReader("SELECT Code FROM other.Data;");
+        var schemaTable = reader.GetSchemaTable();
+
+        Assert.True((bool)schemaTable.Rows[0][SchemaTableColumn.IsUnique]);
     }
 
     [Theory,
@@ -2383,5 +2637,11 @@ public class SqliteDataReaderTest
     private enum MyEnum
     {
         One = 1
+    }
+
+    public enum MyByteEnum : byte
+    {
+        One = 1,
+        Max = 255
     }
 }

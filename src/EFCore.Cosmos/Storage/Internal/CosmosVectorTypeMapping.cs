@@ -66,7 +66,10 @@ public class CosmosVectorTypeMapping : CosmosTypeMapping
                 mapping.Comparer,
                 mapping.KeyComparer,
                 elementMapping: mapping.ElementTypeMapping,
-                jsonValueReaderWriter: mapping.JsonValueReaderWriter),
+                // Replace the converter-backed writer only because BytesToStringConverter is discarded above.
+                jsonValueReaderWriter: mapping.Converter?.GetType() == typeof(BytesToStringConverter)
+                    ? new JsonCollectionOfStructsReaderWriter<byte[], byte>(JsonByteReaderWriter.Instance)
+                    : mapping.JsonValueReaderWriter),
             vectorType)
     {
     }
@@ -120,8 +123,24 @@ public class CosmosVectorTypeMapping : CosmosTypeMapping
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override SqlParameter CreateParameter(string name, object? value)
+    public override SqlParameter CreateParameter(string name, object? value, DbContext? context = null)
     {
+        if (JsonValueReaderWriter != null)
+        {
+            value = value switch
+            {
+                ReadOnlyMemory<byte> memory when ClrType == typeof(byte[]) => memory.ToArray(),
+                ReadOnlyMemory<sbyte> memory when ClrType == typeof(sbyte[]) => memory.ToArray(),
+                ReadOnlyMemory<float> memory when ClrType == typeof(float[]) => memory.ToArray(),
+                byte[] array when ClrType == typeof(ReadOnlyMemory<byte>) => ReadOnlyMemoryConverter<byte>.ToMemory(array),
+                sbyte[] array when ClrType == typeof(ReadOnlyMemory<sbyte>) => ReadOnlyMemoryConverter<sbyte>.ToMemory(array),
+                float[] array when ClrType == typeof(ReadOnlyMemory<float>) => ReadOnlyMemoryConverter<float>.ToMemory(array),
+                _ => value
+            };
+
+            return base.CreateParameter(name, value, context);
+        }
+
         // This is a hack to write vector types of bytes as byte arrays in queries, instead of strings
         if (value is ReadOnlyMemory<byte> romBytes)
         {

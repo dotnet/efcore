@@ -7,12 +7,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 
-/// <summary>
-///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-///     any release. You should only use it directly in your code with extreme caution and knowing that
-///     doing so can result in application failures when updating to a new Entity Framework Core release.
-/// </summary>
 public abstract partial class InternalEntryBase : IInternalEntry
 {
     private OriginalValues _originalValues;
@@ -159,17 +153,18 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual void SetEntityState(
+    public virtual bool SetEntityState(
         EntityState entityState,
         bool acceptChanges = false,
         bool modifyProperties = true,
         EntityState? forceStateWhenUnknownKey = null,
-        EntityState? fallbackState = null)
+        EntityState? fallbackState = null,
+        bool deferCascade = false)
     {
         var oldState = _stateData.EntityState;
         PrepareForAdd(entityState);
 
-        SetEntityState(oldState, entityState, acceptChanges, modifyProperties);
+        return SetEntityState(oldState, entityState, acceptChanges, modifyProperties, deferCascade);
     }
 
     /// <summary>
@@ -228,7 +223,8 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected virtual void SetEntityState(EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties)
+    protected virtual bool SetEntityState(
+        EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties, bool deferCascade = false)
     {
         var structuralType = StructuralType;
 
@@ -263,6 +259,13 @@ public abstract partial class InternalEntryBase : IInternalEntry
                 }
             }
         }
+
+        // Marking a detached entry as Modified snapshots the original values. If tracking then fails, the entry
+        // stays detached and must not keep them, since its values can still change before it is tracked again.
+        var clearOriginalValuesOnFailure = oldState == EntityState.Detached
+            && newState == EntityState.Modified
+            && modifyProperties
+            && _originalValues.IsEmpty;
 
         // The entity state can be Modified even if some properties are not modified so always
         // set all properties to modified if the entity state is explicitly set to Modified.
@@ -311,7 +314,7 @@ public abstract partial class InternalEntryBase : IInternalEntry
 
         if (oldState == newState)
         {
-            return;
+            return false;
         }
 
         if (newState == EntityState.Unchanged)
@@ -319,6 +322,14 @@ public abstract partial class InternalEntryBase : IInternalEntry
             _stateData.FlagAllProperties(
                 StructuralType.PropertyCount, PropertyFlag.Modified,
                 flagged: false);
+
+            // Navigation flags are stored in navigation slots, of which there can be more than property slots
+            if (StructuralType.NullableCollectionCount > 0)
+            {
+                _stateData.FlagAllProperties(
+                    Math.Max(StructuralType.PropertyCount, StructuralType.NavigationCount), PropertyFlag.NavigationModified,
+                    flagged: false);
+            }
 
             foreach (var complexCollection in structuralType.GetFlattenedComplexProperties())
             {
@@ -331,7 +342,20 @@ public abstract partial class InternalEntryBase : IInternalEntry
 
         EntityState = oldState;
 
-        OnStateChanging(newState);
+        try
+        {
+            OnStateChanging(newState);
+        }
+        catch
+        {
+            if (clearOriginalValuesOnFailure)
+            {
+                _originalValues.Clear();
+                _stateData.FlagAllProperties(StructuralType.PropertyCount, PropertyFlag.Modified, flagged: false);
+            }
+
+            throw;
+        }
 
         if (newState == EntityState.Unchanged
             && EntityState == EntityState.Modified)
@@ -374,7 +398,7 @@ public abstract partial class InternalEntryBase : IInternalEntry
             }
         }
 
-        OnStateChanged(oldState);
+        return OnStateChanged(oldState, deferCascade);
     }
 
     /// <summary>
@@ -394,8 +418,17 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual void MarkUnchangedFromQuery()
+        => MarkFromQuery(EntityState.Unchanged);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public virtual void MarkFromQuery(EntityState entityState)
     {
-        EntityState = EntityState.Unchanged;
+        EntityState = entityState;
 
         foreach (var property in StructuralType.GetFlattenedProperties())
         {
@@ -411,7 +444,7 @@ public abstract partial class InternalEntryBase : IInternalEntry
             if (complexCollection.IsCollection)
             {
                 _complexCollectionEntries[complexCollection.GetIndex()].SetState(
-                    EntityState.Detached, EntityState.Unchanged, acceptChanges: false, modifyProperties: false);
+                    EntityState.Detached, entityState, acceptChanges: false, modifyProperties: false);
             }
         }
     }
@@ -432,9 +465,8 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected virtual void OnStateChanged(EntityState oldState)
-    {
-    }
+    protected virtual bool OnStateChanged(EntityState oldState, bool deferCascade = false)
+        => false;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -585,9 +617,7 @@ public abstract partial class InternalEntryBase : IInternalEntry
         else if (currentState == EntityState.Modified
                  && changeState
                  && !isModified
-                 && !_stateData.AnyPropertiesFlagged(PropertyFlag.Modified)
-                 && StructuralType.GetFlattenedComplexProperties()
-                     .All(p => !p.IsCollection || !_complexCollectionEntries[p.GetIndex()].IsModified()))
+                 && !HasModifiedMembers())
         {
             OnStateChanging(EntityState.Unchanged);
             _stateData.EntityState = EntityState.Unchanged;
@@ -605,10 +635,7 @@ public abstract partial class InternalEntryBase : IInternalEntry
     {
         StructuralType.CheckContains(property);
 
-        return property.IsCollection
-            ? _complexCollectionEntries[property.GetIndex()].IsModified()
-            : property.ComplexType.GetFlattenedProperties().Any(IsModified)
-            || property.ComplexType.GetFlattenedComplexProperties().Any(cp => cp.IsCollection && IsModified(cp));
+        return property.IsCollection ? _complexCollectionEntries[property.GetIndex()].IsModified() : property.ComplexType.GetFlattenedProperties().Any(IsModified) || property.ComplexType.GetFlattenedComplexProperties().Any(cp => cp.IsCollection && IsModified(cp));
     }
 
     /// <summary>
@@ -661,6 +688,21 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual void OnComplexPropertyModified(IComplexProperty property, bool isModified = true)
+        => OnModifiedFlagChanged(isModified);
+
+    private bool HasModifiedMembers()
+        => _stateData.AnyPropertiesFlagged(PropertyFlag.Modified)
+            || (StructuralType.NullableCollectionCount > 0 && _stateData.AnyPropertiesFlagged(PropertyFlag.NavigationModified))
+            || StructuralType.GetFlattenedComplexProperties()
+                .Any(p => p.IsCollection && _complexCollectionEntries[p.GetIndex()].IsModified());
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected virtual void OnModifiedFlagChanged(bool isModified)
     {
         var currentState = _stateData.EntityState;
         if (currentState == EntityState.Deleted)
@@ -681,9 +723,7 @@ public abstract partial class InternalEntryBase : IInternalEntry
         }
         else if (currentState == EntityState.Modified
                  && !isModified
-                 && !_stateData.AnyPropertiesFlagged(PropertyFlag.Modified)
-                 && StructuralType.GetFlattenedComplexProperties()
-                     .All(p => !p.IsCollection || !_complexCollectionEntries[p.GetIndex()].IsModified()))
+                 && !HasModifiedMembers())
         {
             OnStateChanging(EntityState.Unchanged);
             _stateData.EntityState = EntityState.Unchanged;
@@ -1058,6 +1098,11 @@ public abstract partial class InternalEntryBase : IInternalEntry
         {
             DetectChanges(property);
         }
+        else if (propertyBase is INavigation navigation && navigation.IsNullableCollection()
+                 && this is InternalEntityEntry entityEntry)
+        {
+            (StateManager as StateManager)?.ChangeDetector.DetectCollectionNullnessChange(entityEntry, navigation);
+        }
     }
 
     private void DetectChanges(IProperty property)
@@ -1224,12 +1269,12 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public InternalComplexEntry GetComplexCollectionOriginalEntry(IComplexProperty property, int ordinal)
+    public InternalComplexEntry GetComplexCollectionOriginalEntry(IComplexProperty property, int originalOrdinal)
     {
         StructuralType.CheckContains(property);
         Check.DebugAssert(property.IsCollection, $"Property {property.Name} should be a collection");
 
-        return _complexCollectionEntries[property.GetIndex()].GetEntry(ordinal, original: true);
+        return _complexCollectionEntries[property.GetIndex()].GetEntry(originalOrdinal, original: true);
     }
 
     /// <summary>
@@ -1561,9 +1606,9 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual void HandleConceptualNulls(bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete)
-    {
-    }
+    public virtual bool HandleConceptualNulls(
+        bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete, bool deferCascade = false)
+        => false;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -1629,6 +1674,9 @@ public abstract partial class InternalEntryBase : IInternalEntry
     public IInternalEntry PrepareToSave()
     {
         var structuralType = StructuralType;
+
+        // A null element of a complex collection has an entry, but none of its properties has a value to validate
+        var isNullCollectionElement = IsNullCollectionElement();
 
         if (EntityState == EntityState.Added)
         {
@@ -1709,6 +1757,11 @@ public abstract partial class InternalEntryBase : IInternalEntry
 
         void CheckForNullCollection(IProperty property)
         {
+            if (isNullCollectionElement)
+            {
+                return;
+            }
+
             if (property.GetElementType() != null
                 && !property.IsNullable
                 && IsLoaded(property)
@@ -1725,6 +1778,11 @@ public abstract partial class InternalEntryBase : IInternalEntry
 
         void CheckForNullComplexProperties()
         {
+            if (isNullCollectionElement)
+            {
+                return;
+            }
+
             foreach (var complexProperty in structuralType.GetFlattenedComplexProperties())
             {
                 Check.DebugAssert(
@@ -1747,6 +1805,12 @@ public abstract partial class InternalEntryBase : IInternalEntry
             }
         }
     }
+
+    private bool IsNullCollectionElement()
+        => this is InternalComplexEntry { ComplexProperty.IsCollection: true, Ordinal: >= 0 } complexEntry
+            && complexEntry.ContainingEntry[complexEntry.ComplexProperty] is IList { } collection
+            && complexEntry.Ordinal < collection.Count
+            && collection[complexEntry.Ordinal] == null;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

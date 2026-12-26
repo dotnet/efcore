@@ -42,6 +42,18 @@ public class DbContextOptionsTest
     }
 
     [Fact]
+    public void Exception_logging_can_be_set_explicitly_in_options()
+    {
+        var optionsBuilder = new DbContextOptionsBuilder().EnableExceptionLogging();
+
+        Assert.True(optionsBuilder.Options.FindExtension<CoreOptionsExtension>()!.IsExceptionLoggingEnabled);
+
+        optionsBuilder.EnableExceptionLogging(false);
+
+        Assert.False(optionsBuilder.Options.FindExtension<CoreOptionsExtension>()!.IsExceptionLoggingEnabled);
+    }
+
+    [Fact]
     public void Can_find_extension_with_GetExtension()
     {
         var optionsBuilder = new DbContextOptionsBuilder();
@@ -373,6 +385,10 @@ public class DbContextOptionsTest
     [Fact]
     public void EnableDetailedErrors_on_generic_builder_returns_generic_builder()
         => GenericCheck(new DbContextOptionsBuilder<UnkoolContext>().EnableDetailedErrors());
+
+    [Fact]
+    public void EnableExceptionLogging_on_generic_builder_returns_generic_builder()
+        => GenericCheck(new DbContextOptionsBuilder<UnkoolContext>().EnableExceptionLogging());
 
     [Fact]
     public void UseQueryTrackingBehavior_on_generic_builder_returns_generic_builder()

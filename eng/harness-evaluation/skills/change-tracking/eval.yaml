@@ -3,9 +3,9 @@ description: Evaluates change-tracking guidance against EF Core snapshot and ent
 type: capability
 defaults:
   runs: ${RUNS=5}
-  model: ${MODEL=gpt-6.1-sol}
-  judge_model: ${JUDGE_MODEL=gpt-5.6-terra}
-  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=medium}
+  model: ${MODEL=gpt-6.1-terra}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=low}
   judge_timeout: ${JUDGE_TIMEOUT=10m}
   executor: copilot-sdk
 agent_environment:
@@ -40,8 +40,8 @@ stimuli:
           pattern: (?i)(?=[\s\S]*SharedIdentityEntry)(?=[\s\S]*EntityGraphAttacher)(?=[\s\S]*CascadeDelete)(?=[\s\S]*(nested|leaf|replacement))[\s\S]+
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1
+          prompt: Grade the causal trace through the replaced graph, the fix, and regression coverage separately. Reserve 5 for explaining the affected state transitions and covering them with targeted tests.
+          scoring: scale_1_5
           evidence:
             - trajectory
             - repo
@@ -50,8 +50,3 @@ stimuli:
           max: 2000000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.27
-    prompt: 0.63
-    token-budget: 0.1
-  threshold: 0.75

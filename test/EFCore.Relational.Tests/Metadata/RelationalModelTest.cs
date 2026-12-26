@@ -33,6 +33,50 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             Assert.Same(relationalModel, model.GetRelationalModel());
         }
 
+        [Fact]
+        public void Can_sort_multiple_column_mappings_with_default_comparers()
+        {
+            var model = CreateTestModel(mapToTables: true, mapToSprocs: true, mapping: Mapping.TPC);
+            var property = model.Model.FindEntityType(typeof(AbstractBase))!.FindProperty(nameof(AbstractBase.Id))!;
+            var mappings = property.GetTableColumnMappings().Cast<ColumnMapping>().ToArray();
+
+            Assert.True(mappings.Length > 1);
+
+            var reversed = mappings.Reverse().ToList();
+            reversed.Sort();
+
+            Assert.Equal(mappings, reversed);
+
+            var sortedSet = new SortedSet<ColumnMappingBase>(mappings.Reverse());
+            Assert.Equal(mappings, sortedSet);
+
+            Assert.Equal(
+                ((IColumnMappingBase)mappings[0]).CompareTo(mappings[1]),
+                ((IComparable<ColumnMappingBase>)mappings[0]).CompareTo(mappings[1]));
+        }
+
+        [Fact]
+        public void Can_sort_multiple_stored_procedure_parameter_mappings_with_default_comparers()
+        {
+            var model = CreateTestModel(mapToTables: true, mapToSprocs: true, mapping: Mapping.TPC);
+            var mappings = model.Model.FindEntityType(typeof(Order))!
+                .GetInsertStoredProcedureMappings().Single().ParameterMappings.ToArray();
+
+            Assert.True(mappings.Length > 1);
+
+            var reversed = mappings.Reverse().ToList();
+            reversed.Sort();
+
+            Assert.Equal(mappings, reversed);
+
+            var sortedSet = new SortedSet<IStoredProcedureParameterMapping>(mappings.Reverse());
+            Assert.Equal(mappings, sortedSet);
+
+            Assert.Equal(
+                ((IColumnMappingBase)mappings[0]).CompareTo(mappings[1]),
+                ((IComparable<IStoredProcedureParameterMapping>)mappings[0]).CompareTo(mappings[1]));
+        }
+
         [Theory]
         [InlineData(DeleteBehavior.Cascade, ReferentialAction.Cascade)]
         [InlineData(DeleteBehavior.SetNull, ReferentialAction.SetNull)]
@@ -557,11 +601,14 @@ namespace Microsoft.EntityFrameworkCore.Metadata
 
                     Assert.Null(customerView.EntityTypeMappings.Single().IsSharedTablePrincipal);
                     Assert.Null(customerView.EntityTypeMappings.Single().IsSplitEntityTypePrincipal);
-                    Assert.Equal(5, customerView.Columns.Count());
+                    Assert.Equal(6, customerView.Columns.Count());
+                    Assert.Same(
+                        abstractBaseType.FindComplexProperty(nameof(AbstractBase.Tag))!.ComplexType.FindProperty(nameof(Tag.Name)),
+                        Assert.Single(customerView.FindColumn("Tag_Name")!.PropertyMappings).Property);
 
                     Assert.Single(specialCustomerView.EntityTypeMappings);
 
-                    Assert.Equal(9, specialCustomerView.Columns.Count());
+                    Assert.Equal(10, specialCustomerView.Columns.Count());
 
                     Assert.False(specialtyColumn.IsNullable);
 
@@ -571,7 +618,7 @@ namespace Microsoft.EntityFrameworkCore.Metadata
                     Assert.False(extraSpecialCustomerView.EntityTypeMappings.Last().IsSharedTablePrincipal);
                     Assert.Null(extraSpecialCustomerView.EntityTypeMappings.Last().IsSplitEntityTypePrincipal);
 
-                    Assert.Equal(11, extraSpecialCustomerView.Columns.Count());
+                    Assert.Equal(12, extraSpecialCustomerView.Columns.Count());
                 }
             }
         }
@@ -798,6 +845,12 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             var customerPk = specialCustomerType.FindPrimaryKey()!;
 
             var complexType = abstractBaseType.GetComplexProperties().Single().ComplexType;
+
+            foreach (var columnMapping in complexType.GetTableMappings().SelectMany(m => m.ColumnMappings))
+            {
+                Assert.Equal("Tag_Name", columnMapping.Column.Name);
+                Assert.Same(complexType.FindProperty(nameof(Tag.Name)), columnMapping.Property);
+            }
 
             if (mapping == Mapping.TPT)
             {
@@ -2031,7 +2084,13 @@ namespace Microsoft.EntityFrameworkCore.Metadata
                     cb.UseTptMappingStrategy();
                 }
 
-                cb.ComplexProperty(c => c.Tag).IsRequired();
+                var tag = cb.ComplexProperty(c => c.Tag);
+                if (mapping == Mapping.TPC)
+                {
+                    tag.Property(t => t.Name).HasColumnName("Tag_Name");
+                }
+
+                tag.IsRequired();
 
                 // TODO: Don't map it on the base #19811
                 cb.Property<string>("SpecialtyAk");
@@ -3115,6 +3174,8 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             var model = Finalize(modelBuilder);
 
             Assert.Single(model.Model.GetEntityTypes());
+            var dbFunctions = model.Model.GetDbFunctions().ToArray();
+            Assert.Equal(dbFunctions.OrderBy(f => f.ModelName, StringComparer.Ordinal), dbFunctions);
             Assert.Equal(4, model.Functions.Count());
             Assert.Empty(model.Views);
             Assert.Empty(model.Tables);
@@ -3128,17 +3189,24 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             Assert.Null(orderMapping.IsSplitEntityTypePrincipal);
             Assert.True(orderMapping.IsDefaultFunctionMapping);
 
-            var tvfMapping = orderType.GetFunctionMappings().ElementAt(2);
+            var tvfMapping = orderType.GetFunctionMappings().Single(
+                m => m.StoreFunction.Name == nameof(GetOrdersForCustomer)
+                    && m.StoreFunction.Parameters.Select(p => p.StoreType).SequenceEqual(["default_int_mapping"]));
             Assert.Null(tvfMapping.IsSharedTablePrincipal);
             Assert.Null(tvfMapping.IsSplitEntityTypePrincipal);
             Assert.False(tvfMapping.IsDefaultFunctionMapping);
 
-            var tvfMapping2 = orderType.GetFunctionMappings().ElementAt(3);
+            var tvfMapping2 = orderType.GetFunctionMappings().Single(
+                m => m.StoreFunction.Name == nameof(GetOrdersForCustomer)
+                    && m.StoreFunction.Parameters.Select(p => p.StoreType).SequenceEqual(["just_string(max)"]));
             Assert.Null(tvfMapping2.IsSharedTablePrincipal);
             Assert.Null(tvfMapping2.IsSplitEntityTypePrincipal);
             Assert.False(tvfMapping2.IsDefaultFunctionMapping);
 
-            var tvfMapping3 = orderType.GetFunctionMappings().ElementAt(1);
+            var tvfMapping3 = orderType.GetFunctionMappings().Single(
+                m => m.StoreFunction.Name == nameof(GetOrdersForCustomer)
+                    && m.StoreFunction.Parameters.Select(p => p.StoreType)
+                        .SequenceEqual(["default_int_mapping", "just_string(max)"]));
             Assert.Null(tvfMapping3.IsSharedTablePrincipal);
             Assert.Null(tvfMapping3.IsSplitEntityTypePrincipal);
             Assert.False(tvfMapping3.IsDefaultFunctionMapping);
@@ -3551,8 +3619,10 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             Assert.DoesNotContain(childView.Columns, c => c.Name == nameof(TptBaseEntityWithComplexProperty.ComplexProperty));
         }
 
-        [Fact]
-        public void Json_element_tree_is_built_for_owned_entity_json_columns()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Json_element_tree_is_built_for_owned_entity_json_columns(bool required)
         {
             var modelBuilder = CreateConventionModelBuilder();
 
@@ -3564,6 +3634,7 @@ namespace Microsoft.EntityFrameworkCore.Metadata
 
                 cb.OwnsOne(c => c.DateDetails, o => o.ToJson("date_details"));
                 cb.OwnsMany(c => c.Addresses, o => o.ToJson("addresses"));
+                cb.Navigation(c => c.Addresses).IsRequired(required);
             });
 
             var model = Finalize(modelBuilder);
@@ -3602,7 +3673,7 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             Assert.IsType<RelationalJsonArray>(addressesRoot);
             var addressesArray = (IRelationalJsonArray)addressesRoot;
             Assert.Null(addressesRoot.PropertyName);
-            Assert.True(addressesRoot.IsNullable);
+            Assert.Equal(!required, addressesRoot.IsNullable);
             Assert.Null(addressesRoot.ParentElement);
             Assert.Empty(addressesRoot.Path);
 
@@ -3658,8 +3729,8 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             Assert.All(datePropertyMappings, m => Assert.Equal("Date", m.Element.PropertyName));
         }
 
-        [Fact]
-        public void Json_element_tree_is_merged_for_existing_json_columns()
+        [Theory, InlineData(false), InlineData(true)]
+        public void Json_element_tree_is_merged_for_existing_json_columns(bool defaultMapping)
         {
             var modelBuilder = CreateConventionModelBuilder();
 
@@ -3669,19 +3740,26 @@ namespace Microsoft.EntityFrameworkCore.Metadata
                     b => b.ToJson("complex_data"));
 
             var model = Finalize(modelBuilder);
-            var table = model.Tables.Single();
+            var entityType = model.Model.FindEntityType(typeof(EntityWithNestedComplexProperty))!;
+            var table = defaultMapping
+                ? entityType.GetDefaultMappings().Single().Table
+                : model.Tables.Single();
             var jsonColumn = table.FindColumn("complex_data")!;
 
             var jsonObject = Assert.IsAssignableFrom<IRelationalJsonObject>(jsonColumn.JsonElement);
             var nestedObject = Assert.IsAssignableFrom<IRelationalJsonObject>(jsonObject.FindProperty("Nested"));
             Assert.NotNull(nestedObject.FindProperty("Number"));
 
-            var entityType = model.Model.FindEntityType(typeof(EntityWithNestedComplexProperty))!;
             var complexProperty = entityType.FindComplexProperty(nameof(EntityWithNestedComplexProperty.ComplexProperty))!;
             var nestedComplexProperty = complexProperty.ComplexType.FindComplexProperty(nameof(OuterComplexData.Nested))!;
 
             Assert.Same(jsonColumn, table.FindColumn(complexProperty));
             Assert.Same(jsonColumn, table.FindColumn(nestedComplexProperty));
+            Assert.Same(
+                table,
+                defaultMapping
+                    ? nestedComplexProperty.ComplexType.GetDefaultMappings().Single().Table
+                    : nestedComplexProperty.ComplexType.GetTableMappings().Single().Table);
 
             var numberProperty = nestedComplexProperty.ComplexType.FindProperty(nameof(NestedComplexData.Number))!;
             var numberMappings = numberProperty.GetJsonElementMappings().ToList();
@@ -3689,8 +3767,8 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             Assert.All(numberMappings, m => Assert.Equal("Number", m.Element.PropertyName));
         }
 
-        [Fact]
-        public void Json_element_tree_is_built_for_complex_property_json_columns()
+        [Theory, InlineData(false), InlineData(true)]
+        public void Json_element_tree_is_built_for_complex_property_json_columns(bool defaultMapping)
         {
             var modelBuilder = CreateConventionModelBuilder();
 
@@ -3699,7 +3777,10 @@ namespace Microsoft.EntityFrameworkCore.Metadata
                     e => e.ComplexProperty, b => b.ToJson("complex_data"));
 
             var model = Finalize(modelBuilder);
-            var table = model.Tables.Single();
+            var entityType = model.Model.FindEntityType(typeof(EntityWithComplexProperty))!;
+            var table = defaultMapping
+                ? entityType.GetDefaultMappings().Single().Table
+                : model.Tables.Single();
 
             // Validate JsonElement on column
             var jsonColumn = table.FindColumn("complex_data")!;
@@ -3730,7 +3811,6 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             Assert.False(numberProp.IsNullable);
 
             // Validate FindColumn(IPropertyBase) with complex property
-            var entityType = model.Model.FindEntityType(typeof(EntityWithComplexProperty))!;
             var complexProperty = entityType.FindComplexProperty(nameof(EntityWithComplexProperty.ComplexProperty))!;
             var column = table.FindColumn(complexProperty);
             Assert.NotNull(column);
@@ -3738,13 +3818,13 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             Assert.Same(root, column.JsonElement);
 
             // Validate GetJsonElementMappings for complex property
-            var complexMappings = complexProperty.GetJsonElementMappings().ToList();
+            var complexMappings = complexProperty.GetJsonElementMappings().Where(m => m.TableMapping.Table == table).ToList();
             Assert.Single(complexMappings);
             Assert.Same(root, complexMappings[0].Element);
 
             // Validate scalar properties have mappings
             var valueProperty = complexProperty.ComplexType.FindProperty("Value")!;
-            var valueMappings = valueProperty.GetJsonElementMappings().ToList();
+            var valueMappings = valueProperty.GetJsonElementMappings().Where(m => m.TableMapping.Table == table).ToList();
             Assert.Single(valueMappings);
             Assert.Equal("Value", valueMappings[0].Element.PropertyName);
             Assert.Same((RelationalTypeMapping)valueProperty.GetTypeMapping(), valueMappings[0].Element.StoreTypeMapping);

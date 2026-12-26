@@ -184,7 +184,7 @@ FROM [BasicTypesEntities] AS [b]
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
 WHERE CAST(CHARINDEX(@pattern, [b].[String]) AS int) - CASE
-    WHEN @pattern = N'' THEN 0
+    WHEN @pattern LIKE N'' THEN 0
     ELSE 1
 END = 1
 """);
@@ -201,7 +201,7 @@ END = 1
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
 WHERE CAST(CHARINDEX(@pattern, [b].[String]) AS int) - CASE
-    WHEN @pattern = N'' THEN 0
+    WHEN @pattern LIKE N'' THEN 0
     ELSE 1
 END = 1
 """);
@@ -283,9 +283,44 @@ WHERE CAST(LEN([b].[String]) AS int) > 2
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
 WHERE CAST(LEN([b].[String]) AS int) > 2 AND CAST(CHARINDEX(@pattern, [b].[String], @start + 1) AS int) - CASE
-    WHEN @pattern = N'' THEN -@start
+    WHEN @pattern LIKE N'' THEN -@start
     ELSE 1
 END = 2
+""");
+    }
+
+    public override async Task IndexOf_with_whitespace_parameter()
+    {
+        await base.IndexOf_with_whitespace_parameter();
+
+        AssertSql(
+            """
+@pattern=' ' (Size = 4000)
+
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE CAST(CHARINDEX(@pattern, [b].[String]) AS int) - CASE
+    WHEN @pattern LIKE N'' THEN 0
+    ELSE 1
+END = -1
+""");
+    }
+
+    public override async Task IndexOf_with_whitespace_parameter_and_parameter_starting_position()
+    {
+        await base.IndexOf_with_whitespace_parameter_and_parameter_starting_position();
+
+        AssertSql(
+            """
+@pattern=' ' (Size = 4000)
+@start='2'
+
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE CAST(LEN([b].[String]) AS int) > 2 AND CAST(CHARINDEX(@pattern, [b].[String], @start + 1) AS int) - CASE
+    WHEN @pattern LIKE N'' THEN -@start
+    ELSE 1
+END = -1
 """);
     }
 
@@ -310,7 +345,7 @@ WHERE CHARINDEX('55', CONVERT(varchar(11), [b].[Int])) - 1 = 1
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
 WHERE CHARINDEX(CONVERT(varchar(11), [b].[Int]), '12559') - CASE
-    WHEN CONVERT(varchar(11), [b].[Int]) = '' THEN 0
+    WHEN CONVERT(varchar(11), [b].[Int]) LIKE '' THEN 0
     ELSE 1
 END = 1
 """);
@@ -327,7 +362,7 @@ END = 1
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
 WHERE CAST(CHARINDEX(@pattern, CAST([b].[Int] AS nvarchar(max))) AS int) - CASE
-    WHEN @pattern = N'' THEN 0
+    WHEN @pattern LIKE N'' THEN 0
     ELSE 1
 END <> -1
 """);
@@ -1580,7 +1615,7 @@ WHERE [b].[String] >= N'Seattle' AND [b].[String] < N'Toronto'
 
         AssertSql(
             """
-SELECT [b].[Int] AS [Key], ISNULL(STRING_AGG([b].[String], N'|'), N'') AS [Strings]
+SELECT [b].[Int] AS [Key], COALESCE(STRING_AGG([b].[String], N'|'), N'') AS [Strings]
 FROM [BasicTypesEntities] AS [b]
 GROUP BY [b].[Int]
 """);
@@ -1598,7 +1633,7 @@ GROUP BY [b].[Int]
 
         AssertSql(
             """
-SELECT [n0].[Key], ISNULL(STRING_AGG(ISNULL([n0].[String], N''), N'|'), N'') AS [Regions]
+SELECT [n0].[Key], COALESCE(STRING_AGG(COALESCE([n0].[String], N''), N'|'), N'') AS [Regions]
 FROM (
     SELECT [n].[String], ISNULL([n].[Int], 0) AS [Key]
     FROM [NullableBasicTypesEntities] AS [n]
@@ -1619,7 +1654,7 @@ GROUP BY [n0].[Key]
 
         AssertSql(
             """
-SELECT [b].[Int] AS [Key], ISNULL(STRING_AGG(CASE
+SELECT [b].[Int] AS [Key], COALESCE(STRING_AGG(CASE
     WHEN CAST(LEN([b].[String]) AS int) > 6 THEN [b].[String]
 END, N'|'), N'') AS [Strings]
 FROM [BasicTypesEntities] AS [b]
@@ -1639,9 +1674,43 @@ GROUP BY [b].[Int]
 
         AssertSql(
             """
-SELECT [b].[Int] AS [Key], ISNULL(STRING_AGG([b].[String], N'|') WITHIN GROUP (ORDER BY [b].[Id] DESC), N'') AS [Strings]
+SELECT [b].[Int] AS [Key], COALESCE(STRING_AGG([b].[String], N'|') WITHIN GROUP (ORDER BY [b].[Id] DESC), N'') AS [Strings]
 FROM [BasicTypesEntities] AS [b]
 GROUP BY [b].[Int]
+""");
+    }
+
+    public override async Task Join_over_non_string_column()
+    {
+        await base.Join_over_non_string_column();
+
+        AssertSql(
+            """
+SELECT [b1].[Int], [b0].[Id]
+FROM (
+    SELECT [b].[Int]
+    FROM [BasicTypesEntities] AS [b]
+    GROUP BY [b].[Int]
+) AS [b1]
+LEFT JOIN [BasicTypesEntities] AS [b0] ON [b1].[Int] = [b0].[Int]
+ORDER BY [b1].[Int]
+""");
+    }
+
+    public override async Task Join_with_char_separator()
+    {
+        await base.Join_with_char_separator();
+
+        AssertSql(
+            """
+SELECT [b1].[Int], [b0].[String], [b0].[Id]
+FROM (
+    SELECT [b].[Int]
+    FROM [BasicTypesEntities] AS [b]
+    GROUP BY [b].[Int]
+) AS [b1]
+LEFT JOIN [BasicTypesEntities] AS [b0] ON [b1].[Int] = [b0].[Int]
+ORDER BY [b1].[Int]
 """);
     }
 
@@ -1693,9 +1762,26 @@ WHERE [b].[String] + N'Boston' = N'SeattleBoston'
 
         AssertSql(
             """
-SELECT [b].[Int] AS [Key], ISNULL(STRING_AGG([b].[String], N''), N'') AS [BasicTypesEntitys]
+SELECT [b].[Int] AS [Key], COALESCE(STRING_AGG([b].[String], N''), N'') AS [BasicTypesEntitys]
 FROM [BasicTypesEntities] AS [b]
 GROUP BY [b].[Int]
+""");
+    }
+
+    public override async Task Concat_aggregate_over_non_string_column()
+    {
+        await base.Concat_aggregate_over_non_string_column();
+
+        AssertSql(
+            """
+SELECT [b1].[Int], [b0].[Id]
+FROM (
+    SELECT [b].[Int]
+    FROM [BasicTypesEntities] AS [b]
+    GROUP BY [b].[Int]
+) AS [b1]
+LEFT JOIN [BasicTypesEntities] AS [b0] ON [b1].[Int] = [b0].[Int]
+ORDER BY [b1].[Int]
 """);
     }
 
@@ -1902,6 +1988,75 @@ WHERE CAST([b].[Int] AS nvarchar(max)) LIKE N'%5%'
         => AssertTranslationFailed(base.Regex_IsMatch_constant_input);
 
     #endregion Regex
+
+    #region Constant string instance with char column
+
+    public override async Task Contains_with_constant_instance_and_char_column()
+    {
+        await base.Contains_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE CHARINDEX([c].[Char], N'aZ') > 0 OR [c].[Char] LIKE N''
+""");
+    }
+
+    public override async Task Contains_with_parameter_instance_and_char_column()
+    {
+        await base.Contains_with_parameter_instance_and_char_column();
+
+        AssertSql(
+            """
+@value='aZ' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE CHARINDEX([c].[Char], @value) > 0 OR [c].[Char] LIKE N''
+""");
+    }
+
+    public override async Task IndexOf_with_constant_instance_and_char_column()
+    {
+        await base.IndexOf_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE CAST(CHARINDEX([c].[Char], N'aZ') AS int) - CASE
+    WHEN [c].[Char] LIKE N'' THEN 0
+    ELSE 1
+END = 1
+""");
+    }
+
+    public override async Task StartsWith_with_constant_instance_and_char_column()
+    {
+        await base.StartsWith_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE LEFT(N'aZ', LEN([c].[Char])) = [c].[Char]
+""");
+    }
+
+    public override async Task EndsWith_with_constant_instance_and_char_column()
+    {
+        await base.EndsWith_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE RIGHT(N'aZ', LEN([c].[Char])) = [c].[Char]
+""");
+    }
+
+    #endregion Constant string instance with char column
 
     [Fact]
     public virtual void Check_all_tests_overridden()

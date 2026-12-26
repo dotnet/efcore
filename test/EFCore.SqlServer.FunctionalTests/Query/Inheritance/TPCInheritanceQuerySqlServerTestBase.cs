@@ -142,6 +142,20 @@ ORDER BY [u].[Species]
 """);
     }
 
+    public override async Task Can_query_all_types_with_buffering_execution_strategy(bool async)
+    {
+        await base.Can_query_all_types_with_buffering_execution_strategy(async);
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[PageCount], NULL AS [DurationSeconds], N'RetryingTpcBook' AS [Discriminator]
+FROM [Books] AS [b]
+UNION ALL
+SELECT [r].[Id], NULL AS [PageCount], [r].[DurationSeconds], N'RetryingTpcRecording' AS [Discriminator]
+FROM [Recordings] AS [r]
+""");
+    }
+
     public override async Task Can_query_all_types_when_shared_column(bool async)
     {
         await base.Can_query_all_types_when_shared_column(async);
@@ -153,13 +167,13 @@ FROM (
     SELECT [d].[Id], [d].[SortIndex], [d].[ComplexTypeCollection], [d].[ParentComplexType_Int], [d].[ParentComplexType_UniqueInt], [d].[ParentComplexType_Nested_NestedInt], [d].[ParentComplexType_Nested_UniqueInt], NULL AS [CaffeineGrams], NULL AS [CokeCO2], NULL AS [Ints], NULL AS [SugarGrams], NULL AS [ChildComplexType_Int], NULL AS [ChildComplexType_UniqueInt], NULL AS [ChildComplexType_Nested_NestedInt], NULL AS [ChildComplexType_Nested_UniqueInt], NULL AS [LiltCO2], NULL AS [SugarGrams1], NULL AS [CaffeineGrams1], NULL AS [HasMilk], NULL AS [ChildComplexType_Int1], NULL AS [ChildComplexType_UniqueInt1], NULL AS [ChildComplexType_Nested_NestedInt1], NULL AS [ChildComplexType_Nested_UniqueInt1], N'Drink' AS [Discriminator]
     FROM [Drinks] AS [d]
     UNION ALL
-    SELECT [c].[Id], [c].[SortIndex], [c].[ComplexTypeCollection], [c].[Int] AS [ParentComplexType_Int], [c].[UniqueInt] AS [ParentComplexType_UniqueInt], [c].[NestedInt] AS [ParentComplexType_Nested_NestedInt], [c].[NestedComplexType_UniqueInt] AS [ParentComplexType_Nested_UniqueInt], [c].[CaffeineGrams], [c].[CokeCO2], [c].[Ints], [c].[SugarGrams], [c].[ChildComplexType_Int], [c].[ChildComplexType_UniqueInt], [c].[ChildComplexType_Nested_NestedInt], [c].[ChildComplexType_Nested_UniqueInt], NULL AS [LiltCO2], NULL AS [SugarGrams1], NULL AS [CaffeineGrams1], NULL AS [HasMilk], NULL AS [ChildComplexType_Int1], NULL AS [ChildComplexType_UniqueInt1], NULL AS [ChildComplexType_Nested_NestedInt1], NULL AS [ChildComplexType_Nested_UniqueInt1], N'Coke' AS [Discriminator]
+    SELECT [c].[Id], [c].[SortIndex], [c].[ComplexTypeCollection], [c].[ParentComplexType_Int], [c].[ParentComplexType_UniqueInt], [c].[ParentComplexType_Nested_NestedInt], [c].[ParentComplexType_Nested_UniqueInt], [c].[CaffeineGrams], [c].[CokeCO2], [c].[Ints], [c].[SugarGrams], [c].[ChildComplexType_Int], [c].[ChildComplexType_UniqueInt], [c].[ChildComplexType_Nested_NestedInt], [c].[ChildComplexType_Nested_UniqueInt], NULL AS [LiltCO2], NULL AS [SugarGrams1], NULL AS [CaffeineGrams1], NULL AS [HasMilk], NULL AS [ChildComplexType_Int1], NULL AS [ChildComplexType_UniqueInt1], NULL AS [ChildComplexType_Nested_NestedInt1], NULL AS [ChildComplexType_Nested_UniqueInt1], N'Coke' AS [Discriminator]
     FROM [Coke] AS [c]
     UNION ALL
-    SELECT [l].[Id], [l].[SortIndex], [l].[ComplexTypeCollection], [l].[Int] AS [ParentComplexType_Int], [l].[UniqueInt] AS [ParentComplexType_UniqueInt], [l].[NestedInt] AS [ParentComplexType_Nested_NestedInt], [l].[NestedComplexType_UniqueInt] AS [ParentComplexType_Nested_UniqueInt], NULL AS [CaffeineGrams], NULL AS [CokeCO2], NULL AS [Ints], NULL AS [SugarGrams], NULL AS [ChildComplexType_Int], NULL AS [ChildComplexType_UniqueInt], NULL AS [ChildComplexType_Nested_NestedInt], NULL AS [ChildComplexType_Nested_UniqueInt], [l].[LiltCO2], [l].[SugarGrams] AS [SugarGrams1], NULL AS [CaffeineGrams1], NULL AS [HasMilk], NULL AS [ChildComplexType_Int1], NULL AS [ChildComplexType_UniqueInt1], NULL AS [ChildComplexType_Nested_NestedInt1], NULL AS [ChildComplexType_Nested_UniqueInt1], N'Lilt' AS [Discriminator]
+    SELECT [l].[Id], [l].[SortIndex], [l].[ComplexTypeCollection], [l].[ParentComplexType_Int], [l].[ParentComplexType_UniqueInt], [l].[ParentComplexType_Nested_NestedInt], [l].[ParentComplexType_Nested_UniqueInt], NULL AS [CaffeineGrams], NULL AS [CokeCO2], NULL AS [Ints], NULL AS [SugarGrams], NULL AS [ChildComplexType_Int], NULL AS [ChildComplexType_UniqueInt], NULL AS [ChildComplexType_Nested_NestedInt], NULL AS [ChildComplexType_Nested_UniqueInt], [l].[LiltCO2], [l].[SugarGrams] AS [SugarGrams1], NULL AS [CaffeineGrams1], NULL AS [HasMilk], NULL AS [ChildComplexType_Int1], NULL AS [ChildComplexType_UniqueInt1], NULL AS [ChildComplexType_Nested_NestedInt1], NULL AS [ChildComplexType_Nested_UniqueInt1], N'Lilt' AS [Discriminator]
     FROM [Lilt] AS [l]
     UNION ALL
-    SELECT [t].[Id], [t].[SortIndex], [t].[ComplexTypeCollection], [t].[Int] AS [ParentComplexType_Int], [t].[UniqueInt] AS [ParentComplexType_UniqueInt], [t].[NestedInt] AS [ParentComplexType_Nested_NestedInt], [t].[NestedComplexType_UniqueInt] AS [ParentComplexType_Nested_UniqueInt], NULL AS [CaffeineGrams], NULL AS [CokeCO2], NULL AS [Ints], NULL AS [SugarGrams], NULL AS [ChildComplexType_Int], NULL AS [ChildComplexType_UniqueInt], NULL AS [ChildComplexType_Nested_NestedInt], NULL AS [ChildComplexType_Nested_UniqueInt], NULL AS [LiltCO2], NULL AS [SugarGrams1], [t].[CaffeineGrams] AS [CaffeineGrams1], [t].[HasMilk], [t].[ChildComplexType_Int] AS [ChildComplexType_Int1], [t].[ChildComplexType_UniqueInt] AS [ChildComplexType_UniqueInt1], [t].[ChildComplexType_Nested_NestedInt] AS [ChildComplexType_Nested_NestedInt1], [t].[ChildComplexType_Nested_UniqueInt] AS [ChildComplexType_Nested_UniqueInt1], N'Tea' AS [Discriminator]
+    SELECT [t].[Id], [t].[SortIndex], [t].[ComplexTypeCollection], [t].[ParentComplexType_Int], [t].[ParentComplexType_UniqueInt], [t].[ParentComplexType_Nested_NestedInt], [t].[ParentComplexType_Nested_UniqueInt], NULL AS [CaffeineGrams], NULL AS [CokeCO2], NULL AS [Ints], NULL AS [SugarGrams], NULL AS [ChildComplexType_Int], NULL AS [ChildComplexType_UniqueInt], NULL AS [ChildComplexType_Nested_NestedInt], NULL AS [ChildComplexType_Nested_UniqueInt], NULL AS [LiltCO2], NULL AS [SugarGrams1], [t].[CaffeineGrams] AS [CaffeineGrams1], [t].[HasMilk], [t].[ChildComplexType_Int] AS [ChildComplexType_Int1], [t].[ChildComplexType_UniqueInt] AS [ChildComplexType_UniqueInt1], [t].[ChildComplexType_Nested_NestedInt] AS [ChildComplexType_Nested_NestedInt1], [t].[ChildComplexType_Nested_UniqueInt] AS [ChildComplexType_Nested_UniqueInt1], N'Tea' AS [Discriminator]
     FROM [Tea] AS [t]
 ) AS [u]
 """);
@@ -193,17 +207,17 @@ FROM [Roses] AS [r]
 
         AssertSql(
             """
-SELECT TOP(2) [c].[Id], [c].[SortIndex], [c].[CaffeineGrams], [c].[CokeCO2], [c].[Ints], [c].[SugarGrams], [c].[ComplexTypeCollection], [c].[Int], [c].[UniqueInt], [c].[NestedInt], [c].[NestedComplexType_UniqueInt], [c].[ChildComplexType_Int], [c].[ChildComplexType_UniqueInt], [c].[ChildComplexType_Nested_NestedInt], [c].[ChildComplexType_Nested_UniqueInt]
+SELECT TOP(2) [c].[Id], [c].[SortIndex], [c].[CaffeineGrams], [c].[CokeCO2], [c].[Ints], [c].[SugarGrams], [c].[ComplexTypeCollection], [c].[ParentComplexType_Int], [c].[ParentComplexType_UniqueInt], [c].[ParentComplexType_Nested_NestedInt], [c].[ParentComplexType_Nested_UniqueInt], [c].[ChildComplexType_Int], [c].[ChildComplexType_UniqueInt], [c].[ChildComplexType_Nested_NestedInt], [c].[ChildComplexType_Nested_UniqueInt]
 FROM [Coke] AS [c]
 """,
             //
             """
-SELECT TOP(2) [l].[Id], [l].[SortIndex], [l].[LiltCO2], [l].[SugarGrams], [l].[ComplexTypeCollection], [l].[Int], [l].[UniqueInt], [l].[NestedInt], [l].[NestedComplexType_UniqueInt]
+SELECT TOP(2) [l].[Id], [l].[SortIndex], [l].[LiltCO2], [l].[SugarGrams], [l].[ComplexTypeCollection], [l].[ParentComplexType_Int], [l].[ParentComplexType_UniqueInt], [l].[ParentComplexType_Nested_NestedInt], [l].[ParentComplexType_Nested_UniqueInt]
 FROM [Lilt] AS [l]
 """,
             //
             """
-SELECT TOP(2) [t].[Id], [t].[SortIndex], [t].[CaffeineGrams], [t].[HasMilk], [t].[ComplexTypeCollection], [t].[Int], [t].[UniqueInt], [t].[NestedInt], [t].[NestedComplexType_UniqueInt], [t].[ChildComplexType_Int], [t].[ChildComplexType_UniqueInt], [t].[ChildComplexType_Nested_NestedInt], [t].[ChildComplexType_Nested_UniqueInt]
+SELECT TOP(2) [t].[Id], [t].[SortIndex], [t].[CaffeineGrams], [t].[HasMilk], [t].[ComplexTypeCollection], [t].[ParentComplexType_Int], [t].[ParentComplexType_UniqueInt], [t].[ParentComplexType_Nested_NestedInt], [t].[ParentComplexType_Nested_UniqueInt], [t].[ChildComplexType_Int], [t].[ChildComplexType_UniqueInt], [t].[ChildComplexType_Nested_NestedInt], [t].[ChildComplexType_Nested_UniqueInt]
 FROM [Tea] AS [t]
 """);
     }
@@ -607,6 +621,151 @@ FROM [Kiwi] AS [k]
         AssertSql();
     }
 
+    public override void FirstOrDefault_without_orderby_and_filter_issues_warning_for_collection_navigation()
+    {
+        base.FirstOrDefault_without_orderby_and_filter_issues_warning_for_collection_navigation();
+
+        AssertSql();
+    }
+
+    public override async Task FirstOrDefault_with_orderby_doesnt_issue_warning_for_collection_navigation(bool async)
+    {
+        await base.FirstOrDefault_with_orderby_doesnt_issue_warning_for_collection_navigation(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [u].[Name]
+    FROM (
+        SELECT [e0].[Id], [e0].[Name], [e0].[EagleId]
+        FROM [Eagle] AS [e0]
+        UNION ALL
+        SELECT [k].[Id], [k].[Name], [k].[EagleId]
+        FROM [Kiwi] AS [k]
+    ) AS [u]
+    WHERE [e].[Id] = [u].[EagleId]
+    ORDER BY [u].[Id])
+FROM [Eagle] AS [e]
+""");
+    }
+
+    public override async Task FirstOrDefault_with_filter_doesnt_issue_warning_for_collection_navigation(bool async)
+    {
+        await base.FirstOrDefault_with_filter_doesnt_issue_warning_for_collection_navigation(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [u].[Name]
+    FROM (
+        SELECT [e0].[CountryId], [e0].[Name], [e0].[EagleId]
+        FROM [Eagle] AS [e0]
+        UNION ALL
+        SELECT [k].[CountryId], [k].[Name], [k].[EagleId]
+        FROM [Kiwi] AS [k]
+    ) AS [u]
+    WHERE [e].[Id] = [u].[EagleId] AND [u].[CountryId] = 1)
+FROM [Eagle] AS [e]
+""");
+    }
+
+    public override async Task FirstOrDefault_with_unrelated_outer_null_check_doesnt_issue_warning_for_collection_navigation(bool async)
+    {
+        await base.FirstOrDefault_with_unrelated_outer_null_check_doesnt_issue_warning_for_collection_navigation(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [u].[Name]
+    FROM (
+        SELECT [e0].[Name], [e0].[EagleId]
+        FROM [Eagle] AS [e0]
+        UNION ALL
+        SELECT [k].[Name], [k].[EagleId]
+        FROM [Kiwi] AS [k]
+    ) AS [u]
+    WHERE [e].[Id] = [u].[EagleId] AND [e].[Name] IS NOT NULL)
+FROM [Eagle] AS [e]
+""");
+    }
+
+    public override async Task FirstOrDefault_with_OfType_doesnt_issue_warning_for_collection_navigation(bool async)
+    {
+        await base.FirstOrDefault_with_OfType_doesnt_issue_warning_for_collection_navigation(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [u].[Name]
+    FROM (
+        SELECT [k].[Name], [k].[EagleId]
+        FROM [Kiwi] AS [k]
+    ) AS [u]
+    WHERE [e].[Id] = [u].[EagleId])
+FROM [Eagle] AS [e]
+""");
+    }
+
+    public override async Task FirstOrDefault_with_is_operator_doesnt_issue_warning_for_collection_navigation(bool async)
+    {
+        await base.FirstOrDefault_with_is_operator_doesnt_issue_warning_for_collection_navigation(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [u].[Name]
+    FROM (
+        SELECT [k].[Name], [k].[EagleId]
+        FROM [Kiwi] AS [k]
+    ) AS [u]
+    WHERE [e].[Id] = [u].[EagleId])
+FROM [Eagle] AS [e]
+""");
+    }
+
+    public override async Task FirstOrDefault_on_collection_navigation_of_TPC_principal_doesnt_issue_warning(bool async)
+    {
+        await base.FirstOrDefault_on_collection_navigation_of_TPC_principal_doesnt_issue_warning(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [u0].[Name]
+    FROM (
+        SELECT [e0].[Name], [e0].[EagleId]
+        FROM [Eagle] AS [e0]
+        UNION ALL
+        SELECT [k].[Name], [k].[EagleId]
+        FROM [Kiwi] AS [k]
+    ) AS [u0]
+    WHERE [u].[Id] = [u0].[EagleId])
+FROM (
+    SELECT [e].[Id]
+    FROM [Eagle] AS [e]
+) AS [u]
+""");
+    }
+
+    public override async Task FirstOrDefault_correlated_by_non_foreign_key_doesnt_issue_warning(bool async)
+    {
+        await base.FirstOrDefault_correlated_by_non_foreign_key_doesnt_issue_warning(async);
+
+        AssertSql(
+            """
+SELECT ISNULL((
+    SELECT TOP(1) [u].[CountryId]
+    FROM (
+        SELECT [e0].[CountryId]
+        FROM [Eagle] AS [e0]
+        UNION ALL
+        SELECT [k].[CountryId]
+        FROM [Kiwi] AS [k]
+    ) AS [u]
+    WHERE [u].[CountryId] = [e].[CountryId]), 0)
+FROM [Eagle] AS [e]
+""");
+    }
+
     public override async Task Using_is_operator_on_multiple_type_with_no_result(bool async)
     {
         await base.Using_is_operator_on_multiple_type_with_no_result(async);
@@ -742,13 +901,13 @@ FROM (
     SELECT [d].[Id], [d].[SortIndex], [d].[ComplexTypeCollection], [d].[ParentComplexType_Int], [d].[ParentComplexType_UniqueInt], [d].[ParentComplexType_Nested_NestedInt], [d].[ParentComplexType_Nested_UniqueInt], NULL AS [CaffeineGrams], NULL AS [CokeCO2], NULL AS [Ints], NULL AS [SugarGrams], NULL AS [ChildComplexType_Int], NULL AS [ChildComplexType_UniqueInt], NULL AS [ChildComplexType_Nested_NestedInt], NULL AS [ChildComplexType_Nested_UniqueInt], NULL AS [LiltCO2], NULL AS [SugarGrams1], NULL AS [CaffeineGrams1], NULL AS [HasMilk], NULL AS [ChildComplexType_Int1], NULL AS [ChildComplexType_UniqueInt1], NULL AS [ChildComplexType_Nested_NestedInt1], NULL AS [ChildComplexType_Nested_UniqueInt1], N'Drink' AS [Discriminator]
     FROM [Drinks] AS [d]
     UNION ALL
-    SELECT [c].[Id], [c].[SortIndex], [c].[ComplexTypeCollection], [c].[Int] AS [ParentComplexType_Int], [c].[UniqueInt] AS [ParentComplexType_UniqueInt], [c].[NestedInt] AS [ParentComplexType_Nested_NestedInt], [c].[NestedComplexType_UniqueInt] AS [ParentComplexType_Nested_UniqueInt], [c].[CaffeineGrams], [c].[CokeCO2], [c].[Ints], [c].[SugarGrams], [c].[ChildComplexType_Int], [c].[ChildComplexType_UniqueInt], [c].[ChildComplexType_Nested_NestedInt], [c].[ChildComplexType_Nested_UniqueInt], NULL AS [LiltCO2], NULL AS [SugarGrams1], NULL AS [CaffeineGrams1], NULL AS [HasMilk], NULL AS [ChildComplexType_Int1], NULL AS [ChildComplexType_UniqueInt1], NULL AS [ChildComplexType_Nested_NestedInt1], NULL AS [ChildComplexType_Nested_UniqueInt1], N'Coke' AS [Discriminator]
+    SELECT [c].[Id], [c].[SortIndex], [c].[ComplexTypeCollection], [c].[ParentComplexType_Int], [c].[ParentComplexType_UniqueInt], [c].[ParentComplexType_Nested_NestedInt], [c].[ParentComplexType_Nested_UniqueInt], [c].[CaffeineGrams], [c].[CokeCO2], [c].[Ints], [c].[SugarGrams], [c].[ChildComplexType_Int], [c].[ChildComplexType_UniqueInt], [c].[ChildComplexType_Nested_NestedInt], [c].[ChildComplexType_Nested_UniqueInt], NULL AS [LiltCO2], NULL AS [SugarGrams1], NULL AS [CaffeineGrams1], NULL AS [HasMilk], NULL AS [ChildComplexType_Int1], NULL AS [ChildComplexType_UniqueInt1], NULL AS [ChildComplexType_Nested_NestedInt1], NULL AS [ChildComplexType_Nested_UniqueInt1], N'Coke' AS [Discriminator]
     FROM [Coke] AS [c]
     UNION ALL
-    SELECT [l].[Id], [l].[SortIndex], [l].[ComplexTypeCollection], [l].[Int] AS [ParentComplexType_Int], [l].[UniqueInt] AS [ParentComplexType_UniqueInt], [l].[NestedInt] AS [ParentComplexType_Nested_NestedInt], [l].[NestedComplexType_UniqueInt] AS [ParentComplexType_Nested_UniqueInt], NULL AS [CaffeineGrams], NULL AS [CokeCO2], NULL AS [Ints], NULL AS [SugarGrams], NULL AS [ChildComplexType_Int], NULL AS [ChildComplexType_UniqueInt], NULL AS [ChildComplexType_Nested_NestedInt], NULL AS [ChildComplexType_Nested_UniqueInt], [l].[LiltCO2], [l].[SugarGrams] AS [SugarGrams1], NULL AS [CaffeineGrams1], NULL AS [HasMilk], NULL AS [ChildComplexType_Int1], NULL AS [ChildComplexType_UniqueInt1], NULL AS [ChildComplexType_Nested_NestedInt1], NULL AS [ChildComplexType_Nested_UniqueInt1], N'Lilt' AS [Discriminator]
+    SELECT [l].[Id], [l].[SortIndex], [l].[ComplexTypeCollection], [l].[ParentComplexType_Int], [l].[ParentComplexType_UniqueInt], [l].[ParentComplexType_Nested_NestedInt], [l].[ParentComplexType_Nested_UniqueInt], NULL AS [CaffeineGrams], NULL AS [CokeCO2], NULL AS [Ints], NULL AS [SugarGrams], NULL AS [ChildComplexType_Int], NULL AS [ChildComplexType_UniqueInt], NULL AS [ChildComplexType_Nested_NestedInt], NULL AS [ChildComplexType_Nested_UniqueInt], [l].[LiltCO2], [l].[SugarGrams] AS [SugarGrams1], NULL AS [CaffeineGrams1], NULL AS [HasMilk], NULL AS [ChildComplexType_Int1], NULL AS [ChildComplexType_UniqueInt1], NULL AS [ChildComplexType_Nested_NestedInt1], NULL AS [ChildComplexType_Nested_UniqueInt1], N'Lilt' AS [Discriminator]
     FROM [Lilt] AS [l]
     UNION ALL
-    SELECT [t].[Id], [t].[SortIndex], [t].[ComplexTypeCollection], [t].[Int] AS [ParentComplexType_Int], [t].[UniqueInt] AS [ParentComplexType_UniqueInt], [t].[NestedInt] AS [ParentComplexType_Nested_NestedInt], [t].[NestedComplexType_UniqueInt] AS [ParentComplexType_Nested_UniqueInt], NULL AS [CaffeineGrams], NULL AS [CokeCO2], NULL AS [Ints], NULL AS [SugarGrams], NULL AS [ChildComplexType_Int], NULL AS [ChildComplexType_UniqueInt], NULL AS [ChildComplexType_Nested_NestedInt], NULL AS [ChildComplexType_Nested_UniqueInt], NULL AS [LiltCO2], NULL AS [SugarGrams1], [t].[CaffeineGrams] AS [CaffeineGrams1], [t].[HasMilk], [t].[ChildComplexType_Int] AS [ChildComplexType_Int1], [t].[ChildComplexType_UniqueInt] AS [ChildComplexType_UniqueInt1], [t].[ChildComplexType_Nested_NestedInt] AS [ChildComplexType_Nested_NestedInt1], [t].[ChildComplexType_Nested_UniqueInt] AS [ChildComplexType_Nested_UniqueInt1], N'Tea' AS [Discriminator]
+    SELECT [t].[Id], [t].[SortIndex], [t].[ComplexTypeCollection], [t].[ParentComplexType_Int], [t].[ParentComplexType_UniqueInt], [t].[ParentComplexType_Nested_NestedInt], [t].[ParentComplexType_Nested_UniqueInt], NULL AS [CaffeineGrams], NULL AS [CokeCO2], NULL AS [Ints], NULL AS [SugarGrams], NULL AS [ChildComplexType_Int], NULL AS [ChildComplexType_UniqueInt], NULL AS [ChildComplexType_Nested_NestedInt], NULL AS [ChildComplexType_Nested_UniqueInt], NULL AS [LiltCO2], NULL AS [SugarGrams1], [t].[CaffeineGrams] AS [CaffeineGrams1], [t].[HasMilk], [t].[ChildComplexType_Int] AS [ChildComplexType_Int1], [t].[ChildComplexType_UniqueInt] AS [ChildComplexType_UniqueInt1], [t].[ChildComplexType_Nested_NestedInt] AS [ChildComplexType_Nested_NestedInt1], [t].[ChildComplexType_Nested_UniqueInt] AS [ChildComplexType_Nested_UniqueInt1], N'Tea' AS [Discriminator]
     FROM [Tea] AS [t]
 ) AS [u]
 WHERE EXISTS (

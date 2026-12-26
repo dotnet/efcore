@@ -252,7 +252,7 @@ WHERE (IIF((c["Int"] = @orderId), 0, IIF((c["Int"] > @orderId), 1, IIF((c["Int"]
 
         AssertSql(
             """
-@dateTime='1998-05-04T15:30:10'
+@dateTime='1998-05-04T15:30:10.0000000'
 
 SELECT VALUE c
 FROM root c
@@ -260,7 +260,7 @@ WHERE (IIF((c["DateTime"] = @dateTime), 0, IIF((c["DateTime"] > @dateTime), 1, I
 """,
             //
             """
-@dateTime='1998-05-04T15:30:10'
+@dateTime='1998-05-04T15:30:10.0000000'
 
 SELECT VALUE c
 FROM root c
@@ -268,7 +268,7 @@ WHERE (0 != IIF((c["DateTime"] = @dateTime), 0, IIF((c["DateTime"] > @dateTime),
 """,
             //
             """
-@dateTime='1998-05-04T15:30:10'
+@dateTime='1998-05-04T15:30:10.0000000'
 
 SELECT VALUE c
 FROM root c
@@ -276,7 +276,7 @@ WHERE (IIF((c["DateTime"] = @dateTime), 0, IIF((c["DateTime"] > @dateTime), 1, I
 """,
             //
             """
-@dateTime='1998-05-04T15:30:10'
+@dateTime='1998-05-04T15:30:10.0000000'
 
 SELECT VALUE c
 FROM root c
@@ -284,7 +284,7 @@ WHERE (0 >= IIF((c["DateTime"] = @dateTime), 0, IIF((c["DateTime"] > @dateTime),
 """,
             //
             """
-@dateTime='1998-05-04T15:30:10'
+@dateTime='1998-05-04T15:30:10.0000000'
 
 SELECT VALUE c
 FROM root c
@@ -292,7 +292,7 @@ WHERE (0 < IIF((c["DateTime"] = @dateTime), 0, IIF((c["DateTime"] > @dateTime), 
 """,
             //
             """
-@dateTime='1998-05-04T15:30:10'
+@dateTime='1998-05-04T15:30:10.0000000'
 
 SELECT VALUE c
 FROM root c
@@ -352,6 +352,57 @@ WHERE (IIF((c["DateTime"] = @dateTime), 0, IIF((c["DateTime"] > @dateTime), 1, I
     FROM root c
     WHERE (IIF((c["TimeSpan"] = @timeSpan), 0, IIF((c["TimeSpan"] > @timeSpan), 1, IIF((c["TimeSpan"] < @timeSpan), -1, null))) <= 0)
     """);
+    }
+
+    public override async Task DateTime_Compare_on_nullable_Value()
+    {
+        await base.DateTime_Compare_on_nullable_Value();
+
+        AssertSql(
+            """
+    SELECT VALUE c
+    FROM root c
+    WHERE ((c["DateTime"] != null) AND (IIF((c["DateTime"] = c["DateTime"]), 0, IIF((c["DateTime"] > c["DateTime"]), 1, IIF((c["DateTime"] < c["DateTime"]), -1, null))) = 0))
+    """);
+    }
+
+    public override async Task StringComparer_Compare()
+    {
+        await base.StringComparer_Compare();
+
+        AssertSql();
+    }
+
+    public override async Task Custom_Comparer_Compare()
+    {
+        await base.Custom_Comparer_Compare();
+
+        AssertSql();
+    }
+
+    public override async Task Default_Comparer_Compare()
+    {
+        await base.Default_Comparer_Compare();
+
+        AssertSql();
+    }
+
+    public override async Task Custom_Comparer_Compare_in_final_projection()
+    {
+        await base.Custom_Comparer_Compare_in_final_projection();
+
+        AssertSql(
+            """
+    SELECT VALUE c["Int"]
+    FROM root c
+    """);
+    }
+
+    public override async Task Nullable_Compare()
+    {
+        await base.Nullable_Compare();
+
+        AssertSql();
     }
 
     #endregion Compare

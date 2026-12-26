@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.Sqlite.Internal;
+using Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Sqlite.Query.Internal;
 
@@ -74,6 +75,10 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
 
         _areJsonFunctionsSupported = parentVisitor._areJsonFunctionsSupported;
     }
+
+    /// <inheritdoc />
+    protected override bool SupportsExtremalKeyLookup
+        => true;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -174,6 +179,43 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    [Experimental(EFDiagnostics.ExecuteMergeExperimental)]
+    protected override Expression TranslateExecuteMerge(
+        ShapedQueryExpression source,
+        QueryParameterExpression sourceRows,
+        IReadOnlyList<ExecuteMergeMatch> matches,
+        IReadOnlyList<ExecuteUpdateSetter>? whenMatchedSetters,
+        IReadOnlyList<ExecuteUpdateSetter>? whenNotMatchedSetters,
+        LambdaExpression? returningSelector)
+    {
+        var translation = base.TranslateExecuteMerge(
+            source, sourceRows, matches, whenMatchedSetters, whenNotMatchedSetters, returningSelector);
+
+        // As in SaveChanges, RETURNING can only be used when SQLite supports it and the table hasn't opted out of it (e.g. because of
+        // triggers).
+        if (translation is MergeExpression { Returning: not null, Table.Table: ITable table })
+        {
+            var sqliteVersion = new SqliteConnection().ServerVersion;
+            if (new Version(sqliteVersion) < new Version(3, 35))
+            {
+                throw new InvalidOperationException(SqliteStrings.ExecuteMergeReturningNotSupported(sqliteVersion));
+            }
+
+            if (!table.IsSqlReturningClauseUsed())
+            {
+                throw new InvalidOperationException(SqliteStrings.ExecuteMergeReturningWithoutReturningClause(table.SchemaQualifiedName));
+            }
+        }
+
+        return translation;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override ShapedQueryExpression? TranslateAny(ShapedQueryExpression source, LambdaExpression? predicate)
     {
         // Simplify x.Array.Any() => json_array_length(x.Array) > 0 instead of WHERE EXISTS (SELECT 1 FROM json_each(x.Array))
@@ -226,7 +268,6 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
 
         var orderingExpressionType = GetProviderType(translation);
         if (orderingExpressionType == typeof(DateTimeOffset)
-            || orderingExpressionType == typeof(TimeSpan)
             || orderingExpressionType == typeof(ulong))
         {
             throw new NotSupportedException(
@@ -236,6 +277,10 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         if (orderingExpressionType == typeof(decimal))
         {
             translation = new CollateExpression(translation, "EF_DECIMAL");
+        }
+        else if (orderingExpressionType == typeof(TimeSpan))
+        {
+            translation = _sqlExpressionFactory.EfTicks(translation);
         }
 
         ((SelectExpression)source.QueryExpression).ApplyOrdering(new OrderingExpression(translation, ascending));
@@ -262,7 +307,6 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
 
         var orderingExpressionType = GetProviderType(translation);
         if (orderingExpressionType == typeof(DateTimeOffset)
-            || orderingExpressionType == typeof(TimeSpan)
             || orderingExpressionType == typeof(ulong))
         {
             throw new NotSupportedException(
@@ -272,6 +316,10 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         if (orderingExpressionType == typeof(decimal))
         {
             translation = new CollateExpression(translation, "EF_DECIMAL");
+        }
+        else if (orderingExpressionType == typeof(TimeSpan))
+        {
+            translation = _sqlExpressionFactory.EfTicks(translation);
         }
 
         ((SelectExpression)source.QueryExpression).AppendOrdering(new OrderingExpression(translation, ascending));
@@ -464,22 +512,19 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         // First step: build a SelectExpression that will execute json_each and project all properties and navigations out, e.g.
         // (SELECT value ->> 'a' AS a, value ->> 'b' AS b FROM json_each(c."JsonColumn", '$.Something.SomeCollection')
 
+        var jsonElements = new List<(string JsonPropertyName, JsonScalarExpression Expression)>();
+
         // We're only interested in properties which actually exist in the JSON, filter out uninteresting synthetic keys
         foreach (var property in structuralType.GetPropertiesInHierarchy())
         {
             if (jsonQueryExpression.FindJsonElement(property) is { PropertyName: { } jsonPropertyName } element)
             {
-                // HACK: currently the only way to project multiple values from a SelectExpression is to simulate a Select out to an anonymous
-                // type; this requires the MethodInfos of the anonymous type properties, from which the projection alias gets taken.
-                // So we create fake members to hold the JSON property name for the alias.
-                var projectionMember = new ProjectionMember().Append(new FakeMemberInfo(jsonPropertyName));
-
-                propertyJsonScalarExpression[projectionMember] = new JsonScalarExpression(
+                jsonElements.Add((jsonPropertyName, new JsonScalarExpression(
                     jsonColumn,
                     [new PathSegment(jsonPropertyName)],
                     property.ClrType.UnwrapNullableType(),
                     element.StoreTypeMapping!,
-                    property.IsNullable);
+                    property.IsNullable)));
             }
         }
 
@@ -493,14 +538,12 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
                 var jsonNavigationName = jsonQueryExpression.GetJsonElement(navigation).PropertyName;
                 Check.DebugAssert(jsonNavigationName is not null, "Invalid navigation found on JSON-mapped entity");
 
-                var projectionMember = new ProjectionMember().Append(new FakeMemberInfo(jsonNavigationName));
-
-                propertyJsonScalarExpression[projectionMember] = new JsonScalarExpression(
+                jsonElements.Add((jsonNavigationName, new JsonScalarExpression(
                     jsonColumn,
                     [new PathSegment(jsonNavigationName)],
                     typeof(string),
                     textTypeMapping,
-                    !navigation.ForeignKey.IsRequiredDependent);
+                    !navigation.ForeignKey.IsRequiredDependent)));
             }
         }
 
@@ -509,14 +552,35 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
             var jsonNavigationName = jsonQueryExpression.GetJsonElement(complexProperty).PropertyName;
             Check.DebugAssert(jsonNavigationName is not null, "Invalid complex property found on JSON-mapped structural type");
 
-            var projectionMember = new ProjectionMember().Append(new FakeMemberInfo(jsonNavigationName));
-
-            propertyJsonScalarExpression[projectionMember] = new JsonScalarExpression(
+            jsonElements.Add((jsonNavigationName, new JsonScalarExpression(
                 jsonColumn,
                 [new PathSegment(jsonNavigationName)],
                 typeof(string),
                 textTypeMapping,
-                jsonQueryExpression.IsNullable || complexProperty.IsNullable);
+                jsonQueryExpression.IsNullable || complexProperty.IsNullable)));
+        }
+
+        // json_each's key column (the index of the element in the array, which orders the elements) is projected out of the subquery
+        // next to the JSON properties, and aliases are unique case-insensitively, so a JSON property named "key" in any casing needs
+        // another alias (see GetJsonElementColumnName).
+        var keyJsonPropertyAlias = JsonEachKeyColumnName;
+        for (var i = 0;
+             jsonElements.Any(e => string.Equals(e.JsonPropertyName, keyJsonPropertyAlias, StringComparison.OrdinalIgnoreCase));
+             i++)
+        {
+            keyJsonPropertyAlias = JsonEachKeyColumnName + i;
+        }
+
+        foreach (var (jsonPropertyName, expression) in jsonElements)
+        {
+            // HACK: currently the only way to project multiple values from a SelectExpression is to simulate a Select out to an anonymous
+            // type; this requires the MethodInfos of the anonymous type properties, from which the projection alias gets taken.
+            // So we create fake members to hold the JSON property name for the alias.
+            var alias = string.Equals(jsonPropertyName, JsonEachKeyColumnName, StringComparison.OrdinalIgnoreCase)
+                ? keyJsonPropertyAlias
+                : jsonPropertyName;
+
+            propertyJsonScalarExpression[new ProjectionMember().Append(new FakeMemberInfo(alias))] = expression;
         }
 
         selectExpression.ReplaceProjection(propertyJsonScalarExpression);
@@ -558,6 +622,15 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
                     typeof(ValueBuffer)),
                 false));
     }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override string GetJsonElementColumnName(TableExpressionBase tableExpressionBase, string jsonPropertyName)
+        => tableExpressionBase is SelectExpression subquery && subquery.Projection.FirstOrDefault(p => p.Expression is JsonScalarExpression { Path: [{ PropertyName: var propertyName }] } && propertyName == jsonPropertyName) is { } projection ? projection.Alias : jsonPropertyName;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -646,14 +719,6 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
                     projectionColumn.TypeMapping,
                     projectionColumn.IsNullable);
 
-                // If we have a type mapping (i.e. translating over a column rather than a parameter), apply any necessary server-side
-                // conversions.
-                if (projectionColumn.TypeMapping is not null)
-                {
-                    translation = ApplyJsonSqlConversion(
-                        translation, _sqlExpressionFactory, projectionColumn.TypeMapping, projectionColumn.IsNullable);
-                }
-
 #pragma warning disable EF1001
                 result = source.UpdateQueryExpression(new SelectExpression(translation, _sqlAliasManager));
 #pragma warning restore EF1001
@@ -676,6 +741,25 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         SqlExpression value,
         [NotNullWhen(true)] out SqlExpression? jsonValue)
     {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        if (value is SqlConstantExpression or SqlParameterExpression)
+        {
+            var serialized = SerializeJsonValue(value, target.TypeMapping!, raw: true);
+            jsonValue = serialized is null
+                ? null
+                : _sqlExpressionFactory.Function(
+                    "json", [serialized], nullable: true, argumentsPropagateNullability: [true],
+                    typeof(string), _typeMappingSource.FindMapping(typeof(string)));
+            return jsonValue is not null;
+        }
+
+        if (!HaveCompatibleJsonRepresentations(target.TypeMapping!, value))
+        {
+            jsonValue = null;
+            return false;
+        }
+#pragma warning restore EF1001
+
         var providerClrType = (value.TypeMapping!.Converter?.ProviderClrType ?? value.Type).UnwrapNullableType();
 
         // SQLite has no bool type, so if we simply sent the bool as-is, we'd get 1/0 in the JSON document.
@@ -769,6 +853,19 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         return null;
     }
 
+#pragma warning disable EF9001 // Window function support is experimental
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override bool CanTranslateAggregateAsWindowFunction(SqlFunctionExpression function)
+        // The decimal aggregates are user-defined (see SqliteRelationalConnection), and SQLite only accepts an OVER clause on a
+        // user-defined aggregate registered as a window function.
+        => function.Name is not ("ef_sum" or "ef_avg" or "ef_min" or "ef_max");
+#pragma warning restore EF9001
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -830,7 +927,7 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
             // hex string or NULL, hence unhex simply propagates the nullability
             // from its argument.
 
-            ByteArrayTypeMapping
+            _ when (typeMapping.Converter?.ProviderClrType ?? typeMapping.ClrType) == typeof(byte[])
                 => sqlExpressionFactory.Function(
                     "unhex",
                     [expression],

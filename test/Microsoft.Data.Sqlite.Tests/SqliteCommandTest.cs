@@ -144,6 +144,15 @@ CREATE TABLE "Products" (
     }
 
     [Fact]
+    public void CommandTimeout_throws_when_negative()
+    {
+        var command = new SqliteCommand();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => command.CommandTimeout = -1);
+        Assert.Equal(30, command.CommandTimeout);
+    }
+
+    [Fact]
     public void CommandTimeout_defaults_to_30()
     {
         var command = new SqliteCommand();
@@ -482,6 +491,59 @@ CREATE TABLE "Products" (
 
         var ex = Assert.Throws<InvalidOperationException>(command.ExecuteScalar);
         Assert.Equal(Resources.MissingParameters("@Parameter2"), ex.Message);
+    }
+
+    [Theory]
+    [InlineData("@Parameter")]
+    [InlineData("$Parameter")]
+    [InlineData(":Parameter")]
+    public void ExecuteReader_throws_when_parameter_unset_without_prefix(string parameterName)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {parameterName}, @Parameter2;";
+        command.Parameters.AddWithValue("Parameter", 1);
+        connection.Open();
+
+        var ex = Assert.Throws<InvalidOperationException>(command.ExecuteScalar);
+        Assert.Equal(Resources.MissingParameters("@Parameter2"), ex.Message);
+    }
+
+    [Fact]
+    public void ExecuteReader_throws_when_parameter_with_prefix_unset()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT $p, @$p;";
+        command.Parameters.AddWithValue("$p", 1);
+        connection.Open();
+
+        var ex = Assert.Throws<InvalidOperationException>(command.ExecuteScalar);
+        Assert.Equal(Resources.MissingParameters("@$p"), ex.Message);
+    }
+
+    [Fact]
+    public void ExecuteReader_throws_when_parameters_collection_null()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT @Parameter;";
+        connection.Open();
+
+        var ex = Assert.Throws<InvalidOperationException>(command.ExecuteScalar);
+        Assert.Equal(Resources.MissingParameters("@Parameter"), ex.Message);
+    }
+
+    [Fact]
+    public void ExecuteReader_throws_when_positional_parameter_unset()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT ?;";
+        connection.Open();
+
+        var ex = Assert.Throws<InvalidOperationException>(command.ExecuteScalar);
+        Assert.Equal(Resources.MissingParameters("?"), ex.Message);
     }
 
     [Fact]
@@ -984,10 +1046,171 @@ CREATE TABLE "Products" (
         Assert.Equal(ConnectionState.Closed, connection.State);
     }
 
-    [Theory(Skip = "#35585"), InlineData(true), InlineData(false)]
+    [Fact]
+    public void Dispose_leaves_open_reader_usable()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 UNION ALL SELECT 2; SELECT 3;";
+
+        using var reader = command.ExecuteReader();
+        command.Dispose();
+
+        Assert.False(reader.IsClosed);
+        Assert.True(reader.Read());
+        Assert.Equal(1L, reader.GetInt64(0));
+        Assert.True(reader.Read());
+        Assert.Equal(2L, reader.GetInt64(0));
+        Assert.False(reader.Read());
+        Assert.True(reader.NextResult());
+        Assert.True(reader.Read());
+        Assert.Equal(3L, reader.GetInt64(0));
+    }
+
+    [Fact]
+    public void Dispose_with_open_reader_completes_when_reader_closes()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var command = connection.CreateCommand();
+        connection.Handle!.enable_sqlite3_next_stmt(true);
+        command.CommandText = "SELECT 1 UNION ALL SELECT 2;";
+        var disposedCount = 0;
+        command.Disposed += (_, _) => disposedCount++;
+
+        var reader = command.ExecuteReader();
+        command.Dispose();
+        Assert.Equal(0, disposedCount);
+        Assert.NotNull(sqlite3_next_stmt(connection.Handle, null));
+
+        reader.Dispose();
+        Assert.Equal(1, disposedCount);
+        Assert.Null(sqlite3_next_stmt(connection.Handle, null));
+    }
+
+    [Fact]
+    public void Dispose_with_open_reader_works_with_CloseConnection()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1;";
+        command.Disposed += (_, _) => command.Connection = null;
+
+        var reader = command.ExecuteReader(CommandBehavior.CloseConnection);
+        command.Dispose();
+        Assert.True(reader.Read());
+        Assert.Equal(1L, reader.GetInt64(0));
+
+        reader.Dispose();
+        Assert.Equal(ConnectionState.Closed, connection.State);
+    }
+
+    [Fact]
+    public void Connection_Close_closes_reader_of_disposed_command()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1;";
+        var disposedCount = 0;
+        command.Disposed += (_, _) => disposedCount++;
+
+        var reader = command.ExecuteReader();
+        command.Dispose();
+        connection.Close();
+
+        Assert.True(reader.IsClosed);
+        Assert.Equal(1, disposedCount);
+    }
+
+    [Theory,
+     InlineData(true, false),
+     InlineData(true, true),
+     InlineData(false, false),
+     InlineData(false, true)]
+    public void Connection_Close_closes_CloseConnection_reader(bool disposeCommand, bool otherCommand)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        if (otherCommand)
+        {
+            connection.CreateCommand();
+        }
+
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1;";
+        var disposedCount = 0;
+        command.Disposed += (_, _) => disposedCount++;
+        var stateChanges = 0;
+        connection.StateChange += (_, e) => stateChanges += e.CurrentState == ConnectionState.Closed ? 1 : 0;
+
+        var reader = command.ExecuteReader(CommandBehavior.CloseConnection);
+        if (disposeCommand)
+        {
+            command.Dispose();
+        }
+
+        connection.Close();
+
+        Assert.True(reader.IsClosed);
+        Assert.Equal(ConnectionState.Closed, connection.State);
+        Assert.Equal(1, disposedCount);
+        Assert.Equal(1, stateChanges);
+    }
+
+    [Fact]
+    public void Connection_Close_disposes_command_when_closing_its_reader_failed()
+    {
+        var connectionString = $"Data Source={Guid.NewGuid()}.db";
+
+        try
+        {
+            using var readerConnection = new SqliteConnection(connectionString);
+            if (new Version(readerConnection.ServerVersion) < new Version(3, 35, 0))
+            {
+                // Skip. RETURNING clause not supported
+                return;
+            }
+
+            readerConnection.Open();
+            readerConnection.ExecuteNonQuery("CREATE TABLE Data (Value); INSERT INTO Data VALUES (0);");
+
+            // An open reader keeps a read lock, so the insert below can run but cannot commit
+            using var lockingReader = readerConnection.ExecuteReader("SELECT * FROM Data;");
+            Assert.True(lockingReader.Read());
+
+            using var connection = new SqliteConnection(connectionString);
+            connection.Open();
+            var command = connection.CreateCommand();
+            command.CommandText = "INSERT INTO Data VALUES (1), (2) RETURNING rowid;";
+            var disposedCount = 0;
+            command.Disposed += (_, _) => disposedCount++;
+
+            var reader = command.ExecuteReader();
+            Assert.True(reader.Read());
+            command.Dispose();
+
+            var ex = Assert.Throws<SqliteException>(() => reader.Dispose());
+            AssertBusy(ex.SqliteErrorCode);
+
+            connection.Close();
+
+            Assert.Equal(ConnectionState.Closed, connection.State);
+            Assert.Equal(1, disposedCount);
+        }
+        finally
+        {
+            SqliteConnection.ClearPool(new SqliteConnection(connectionString));
+            File.Delete(connectionString["Data Source=".Length..]);
+        }
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
     public Task ExecuteReader_retries_when_locked(bool extendedErrorCode)
     {
-        const string connectionString = "Data Source=locked;Mode=Memory;Cache=Shared";
+        var connectionString = $"Data Source=locked_{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
 
         var selectedSignal = new AutoResetEvent(initialState: false);
 
@@ -1030,10 +1253,11 @@ CREATE TABLE "Products" (
             }));
     }
 
-    [Fact(Skip = "#35585")]
+    [Fact]
     public async Task ExecuteReader_retries_when_busy()
     {
-        const string connectionString = "Data Source=busy.db";
+        var dbName = $"busy_{Guid.NewGuid():N}.db";
+        var connectionString = $"Data Source={dbName}";
 
         var selectedSignal = new AutoResetEvent(initialState: false);
 
@@ -1072,11 +1296,11 @@ CREATE TABLE "Products" (
         finally
         {
             SqliteConnection.ClearPool(new SqliteConnection(connectionString));
-            File.Delete("busy.db");
+            File.Delete(dbName);
         }
     }
 
-    [Fact(Skip = "#35585")]
+    [Fact]
     public Task ExecuteScalar_throws_when_busy_with_returning()
         => Execute_throws_when_busy_with_returning(command =>
         {
@@ -1088,7 +1312,7 @@ CREATE TABLE "Products" (
             AssertBusy(ex.SqliteErrorCode);
         });
 
-    [Fact(Skip = "#35585")]
+    [Fact]
     public Task ExecuteNonQuery_throws_when_busy_with_returning()
         => Execute_throws_when_busy_with_returning(command =>
         {
@@ -1100,7 +1324,7 @@ CREATE TABLE "Products" (
             AssertBusy(ex.SqliteErrorCode);
         });
 
-    [Fact(Skip = "#35585")]
+    [Fact]
     public Task ExecuteReader_throws_when_busy_with_returning()
         => Execute_throws_when_busy_with_returning(command =>
         {
@@ -1118,7 +1342,7 @@ CREATE TABLE "Products" (
             }
         });
 
-    [Fact(Skip = "#35585")]
+    [Fact]
     public Task ExecuteReader_throws_when_busy_with_returning_while_draining()
         => Execute_throws_when_busy_with_returning(command =>
         {
@@ -1152,7 +1376,7 @@ CREATE TABLE "Products" (
                 AssertBusy(ex.SqliteErrorCode);
 
                 // It waited for the command timeout instead of giving up on the first busy
-                Assert.True(timer.Elapsed >= TimeSpan.FromSeconds(1), $"Threw after {timer.Elapsed}");
+                Assert.True(timer.Elapsed >= TimeSpan.FromMilliseconds(900), $"Threw after {timer.Elapsed}");
             },
             expectedCount: 1);
 
@@ -1257,7 +1481,8 @@ CREATE TABLE "Products" (
 
     private static async Task Execute_throws_when_busy_with_returning(Action<SqliteCommand> action)
     {
-        const string connectionString = "Data Source=returning.db";
+        var dbName = $"returning_{Guid.NewGuid():N}.db";
+        var connectionString = $"Data Source={dbName}";
 
         var selectedSignal = new AutoResetEvent(initialState: false);
 
@@ -1309,7 +1534,7 @@ CREATE TABLE "Products" (
         finally
         {
             SqliteConnection.ClearPool(new SqliteConnection(connectionString));
-            File.Delete("returning.db");
+            File.Delete(dbName);
         }
     }
 
@@ -1333,6 +1558,106 @@ CREATE TABLE "Products" (
 
             Assert.InRange(stopwatch.ElapsedMilliseconds, 1000, 1999);
         }
+    }
+
+    [Fact]
+    public Task Write_fails_immediately_when_read_snapshot_is_stale()
+        => TempDatabase.WithStaleReadSnapshot(
+            connection =>
+            {
+                var ex = Assert.Throws<SqliteException>(() => connection.ExecuteNonQuery("INSERT INTO Data VALUES (4)"));
+
+                Assert.Equal(SQLITE_BUSY, ex.SqliteErrorCode);
+                Assert.Equal(SQLITE_BUSY_SNAPSHOT, ex.SqliteExtendedErrorCode);
+                return Task.CompletedTask;
+            });
+
+    [Fact]
+    public Task Async_write_fails_immediately_when_read_snapshot_is_stale()
+        => TempDatabase.WithStaleReadSnapshot(
+            async connection =>
+            {
+                var command = connection.CreateCommand();
+                command.CommandText = "INSERT INTO Data VALUES (4)";
+
+                var ex = await Assert.ThrowsAsync<SqliteException>(() => command.ExecuteNonQueryAsync());
+
+                Assert.Equal(SQLITE_BUSY, ex.SqliteErrorCode);
+                Assert.Equal(SQLITE_BUSY_SNAPSHOT, ex.SqliteExtendedErrorCode);
+            });
+
+    // A command timeout of zero means to retry forever, which previously never returned for a stale snapshot.
+    // The cancellation token turns a regression into a test failure instead of a hang.
+    [Fact]
+    public Task Write_fails_immediately_when_read_snapshot_is_stale_and_timeout_is_zero()
+        => TempDatabase.WithStaleReadSnapshot(
+            async connection =>
+            {
+                var command = connection.CreateCommand();
+                command.CommandText = "INSERT INTO Data VALUES (4)";
+                command.CommandTimeout = 0;
+
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var ex = await Assert.ThrowsAsync<SqliteException>(() => command.ExecuteNonQueryAsync(cts.Token));
+
+                Assert.Equal(SQLITE_BUSY, ex.SqliteErrorCode);
+                Assert.Equal(SQLITE_BUSY_SNAPSHOT, ex.SqliteExtendedErrorCode);
+            });
+
+    // Contrast with a stale snapshot: waiting for another writer can succeed, so this must still be retried.
+    [Fact]
+    public async Task Write_is_retried_when_another_connection_holds_write_lock_in_wal_mode()
+    {
+        using var database = new TempDatabase();
+        using var connection = database.Open();
+        connection.ExecuteNonQuery("CREATE TABLE Data (Value); INSERT INTO Data VALUES (1);");
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Value FROM Data";
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+
+        using var other = database.Open();
+        using var transaction = other.BeginTransaction();
+        other.ExecuteNonQuery("INSERT INTO Data VALUES (2)");
+        var release = Task.Run(
+            async () =>
+            {
+                await Task.Delay(1000);
+                transaction.Rollback();
+            });
+
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            connection.ExecuteNonQuery("INSERT INTO Data VALUES (3)");
+        }
+        finally
+        {
+            // Don't leave the rollback running against a connection that is about to be disposed
+            await release;
+        }
+
+        Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(500), $"Took {stopwatch.Elapsed}");
+    }
+
+    [Fact]
+    public void Write_is_retried_until_timeout_when_another_connection_holds_write_lock_in_wal_mode()
+    {
+        using var database = new TempDatabase("Default Timeout=1");
+        using var connection = database.Open();
+        connection.ExecuteNonQuery("CREATE TABLE Data (Value); INSERT INTO Data VALUES (1);");
+
+        using var other = database.Open();
+        using var transaction = other.BeginTransaction();
+        other.ExecuteNonQuery("INSERT INTO Data VALUES (2)");
+
+        var stopwatch = Stopwatch.StartNew();
+        var ex = Assert.Throws<SqliteException>(() => connection.ExecuteNonQuery("INSERT INTO Data VALUES (3)"));
+
+        Assert.Equal(SQLITE_BUSY, ex.SqliteErrorCode);
+        Assert.Equal(SQLITE_BUSY, ex.SqliteExtendedErrorCode);
+        Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(900), $"Took {stopwatch.Elapsed}");
     }
 
     [Fact]

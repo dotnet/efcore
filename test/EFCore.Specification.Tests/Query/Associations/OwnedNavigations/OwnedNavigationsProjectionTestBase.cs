@@ -6,59 +6,6 @@ namespace Microsoft.EntityFrameworkCore.Query.Associations.OwnedNavigations;
 public abstract class OwnedNavigationsProjectionTestBase<TFixture>(TFixture fixture) : AssociationsProjectionTestBase<TFixture>(fixture)
     where TFixture : OwnedNavigationsFixtureBase, new()
 {
-    #region Structural properties
-
-    public override Task Select_associate(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(queryTrackingBehavior, () => base.Select_associate(queryTrackingBehavior));
-
-    public override Task Select_optional_associate(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(queryTrackingBehavior, () => base.Select_optional_associate(queryTrackingBehavior));
-
-    public override Task Select_required_nested_on_required_associate(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(queryTrackingBehavior, () => base.Select_required_nested_on_required_associate(queryTrackingBehavior));
-
-    public override Task Select_optional_nested_on_required_associate(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(queryTrackingBehavior, () => base.Select_optional_nested_on_required_associate(queryTrackingBehavior));
-
-    public override Task Select_required_nested_on_optional_associate(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(queryTrackingBehavior, () => base.Select_required_nested_on_optional_associate(queryTrackingBehavior));
-
-    public override Task Select_optional_nested_on_optional_associate(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(queryTrackingBehavior, () => base.Select_optional_nested_on_optional_associate(queryTrackingBehavior));
-
-    public override Task Select_unmapped_associate_scalar_property(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(
-            queryTrackingBehavior,
-            () => base.Select_unmapped_associate_scalar_property(queryTrackingBehavior));
-
-    #endregion Structural properties
-
-    #region Structural collection properties
-
-    public override Task Select_associate_collection(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(queryTrackingBehavior, () => base.Select_associate_collection(queryTrackingBehavior));
-
-    public override Task Select_nested_collection_on_required_associate(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(
-            queryTrackingBehavior, () => base.Select_nested_collection_on_required_associate(queryTrackingBehavior));
-
-    public override Task Select_nested_collection_on_optional_associate(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(
-            queryTrackingBehavior, () => base.Select_nested_collection_on_optional_associate(queryTrackingBehavior));
-
-    public override Task SelectMany_associate_collection(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(queryTrackingBehavior, () => base.SelectMany_associate_collection(queryTrackingBehavior));
-
-    public override Task SelectMany_nested_collection_on_required_associate(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(
-            queryTrackingBehavior, () => base.SelectMany_nested_collection_on_required_associate(queryTrackingBehavior));
-
-    public override Task SelectMany_nested_collection_on_optional_associate(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(
-            queryTrackingBehavior, () => base.SelectMany_nested_collection_on_optional_associate(queryTrackingBehavior));
-
-    #endregion Structural collection properties
-
     #region Multiple
 
     // [Theory]
@@ -160,41 +107,9 @@ public abstract class OwnedNavigationsProjectionTestBase<TFixture>(TFixture fixt
     //         },
     //         queryTrackingBehavior: queryTrackingBehavior);
 
-    public override Task Select_associate_and_target_to_index_based_binding_via_closure(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(
-            queryTrackingBehavior,
-            () => base.Select_associate_and_target_to_index_based_binding_via_closure(queryTrackingBehavior));
-
-    public override Task Select_required_associate_duplicated(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(
-            queryTrackingBehavior,
-            () => base.Select_required_associate_duplicated(queryTrackingBehavior));
-
-    public override Task Select_required_associate_and_optional_associate(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(
-            queryTrackingBehavior,
-            () => base.Select_required_associate_and_optional_associate(queryTrackingBehavior));
-
-    public override Task Select_optional_associate_and_ints(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(
-            queryTrackingBehavior,
-            () => base.Select_optional_associate_and_ints(queryTrackingBehavior));
-
     #endregion Multiple
 
     #region Subquery
-
-    public override Task Select_subquery_FirstOrDefault_complex_collection(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(
-            queryTrackingBehavior, () => base.Select_subquery_FirstOrDefault_complex_collection(queryTrackingBehavior));
-
-    public override Task Select_subquery_required_related_FirstOrDefault(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(
-            queryTrackingBehavior, () => base.Select_subquery_required_related_FirstOrDefault(queryTrackingBehavior));
-
-    public override Task Select_subquery_optional_related_FirstOrDefault(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(
-            queryTrackingBehavior, () => base.Select_subquery_optional_related_FirstOrDefault(queryTrackingBehavior));
 
     // [Theory]
     // [MemberData(nameof(AsyncAndTrackingData))]
@@ -266,18 +181,4 @@ public abstract class OwnedNavigationsProjectionTestBase<TFixture>(TFixture fixt
     //         queryTrackingBehavior: queryTrackingBehavior);
 
     #endregion Subquery
-
-    protected virtual async Task AssertOwnedTrackingQuery(QueryTrackingBehavior queryTrackingBehavior, Func<Task> test)
-    {
-        if (queryTrackingBehavior is QueryTrackingBehavior.TrackAll)
-        {
-            var message = (await Assert.ThrowsAsync<InvalidOperationException>(test)).Message;
-
-            Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
-
-            return;
-        }
-
-        await test();
-    }
 }

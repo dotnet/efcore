@@ -379,6 +379,12 @@ FROM "Customer" AS "c0"
         AssertSql();
     }
 
+    public override async Task Union_complex_type_with_different_identifiers_in_collection_projection(bool async)
+        => Assert.Equal(
+            SqliteStrings.ApplyNotSupported,
+            (await Assert.ThrowsAsync<InvalidOperationException>(
+                () => base.Union_complex_type_with_different_identifiers_in_collection_projection(async))).Message);
+
     public override async Task Union_two_different_complex_type(bool async)
     {
         await base.Union_two_different_complex_type(async);
@@ -806,7 +812,7 @@ FROM (
         FROM "Customer" AS "c"
         CROSS JOIN "Customer" AS "c0"
         ORDER BY "c"."Id", "c0"."Id"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "s"
 ) AS "s0"
 """);
@@ -828,7 +834,7 @@ FROM (
         FROM "Customer" AS "c"
         CROSS JOIN "Customer" AS "c0"
         ORDER BY "c"."Id", "c0"."Id"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "s"
 ) AS "s0"
 """);
@@ -880,7 +886,7 @@ FROM (
         FROM "ValuedCustomer" AS "v"
         CROSS JOIN "ValuedCustomer" AS "v0"
         ORDER BY "v"."Id", "v0"."Id"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "s"
 ) AS "s0"
 """);
@@ -902,7 +908,7 @@ FROM (
         FROM "ValuedCustomer" AS "v"
         CROSS JOIN "ValuedCustomer" AS "v0"
         ORDER BY "v"."Id", "v0"."Id"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "s"
 ) AS "s0"
 """);
@@ -927,7 +933,7 @@ FROM (
     CROSS JOIN "Customer" AS "c2"
 ) AS "u"
 ORDER BY "u"."Id", "u"."Id0"
-LIMIT @p
+LIMIT max(@p, 0)
 """);
     }
 
@@ -954,11 +960,11 @@ FROM (
             CROSS JOIN "Customer" AS "c2"
         ) AS "u"
         ORDER BY "u"."Id", "u"."Id0"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "u0"
 ) AS "u1"
 ORDER BY "u1"."Id", "u1"."Id0"
-LIMIT @p
+LIMIT max(@p, 0)
 """);
     }
 
@@ -981,7 +987,7 @@ FROM (
     CROSS JOIN "Customer" AS "c2"
 ) AS "u"
 ORDER BY "u"."BillingAddress_ZipCode", "u"."BillingAddress_ZipCode0"
-LIMIT @p
+LIMIT max(@p, 0)
 """);
     }
 
@@ -1008,11 +1014,11 @@ FROM (
             CROSS JOIN "Customer" AS "c2"
         ) AS "u"
         ORDER BY "u"."BillingAddress_ZipCode", "u"."BillingAddress_ZipCode0"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "u0"
 ) AS "u1"
 ORDER BY "u1"."BillingAddress_ZipCode", "u1"."BillingAddress_ZipCode0"
-LIMIT @p
+LIMIT max(@p, 0)
 """);
     }
 
@@ -1111,7 +1117,7 @@ FROM (
         FROM "CustomerGroup" AS "c"
         LEFT JOIN "Customer" AS "c0" ON "c"."OptionalCustomerId" = "c0"."Id"
         ORDER BY "c0"."ShippingAddress_ZipCode"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "s"
 ) AS "s0"
 """);
@@ -1133,7 +1139,7 @@ FROM (
         SELECT "c"."Id", "c"."Name", "c"."BillingAddress_AddressLine1", "c"."BillingAddress_AddressLine2", "c"."BillingAddress_Tags", "c"."BillingAddress_ZipCode", "c"."BillingAddress_Country_Code", "c"."BillingAddress_Country_FullName", "c"."OptionalAddress_AddressLine1", "c"."OptionalAddress_AddressLine2", "c"."OptionalAddress_Tags", "c"."OptionalAddress_ZipCode", "c"."OptionalAddress_Country_Code", "c"."OptionalAddress_Country_FullName", "c"."ShippingAddress_AddressLine1", "c"."ShippingAddress_AddressLine2", "c"."ShippingAddress_Tags", "c"."ShippingAddress_ZipCode", "c"."ShippingAddress_Country_Code", "c"."ShippingAddress_Country_FullName"
         FROM "Customer" AS "c"
         ORDER BY "c"."Id"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "c0"
 ) AS "c3"
 LEFT JOIN (
@@ -1142,7 +1148,7 @@ LEFT JOIN (
         SELECT "c1"."Id", "c1"."Name", "c1"."BillingAddress_AddressLine1", "c1"."BillingAddress_AddressLine2", "c1"."BillingAddress_Tags", "c1"."BillingAddress_ZipCode", "c1"."BillingAddress_Country_Code", "c1"."BillingAddress_Country_FullName", "c1"."OptionalAddress_AddressLine1", "c1"."OptionalAddress_AddressLine2", "c1"."OptionalAddress_Tags", "c1"."OptionalAddress_ZipCode", "c1"."OptionalAddress_Country_Code", "c1"."OptionalAddress_Country_FullName", "c1"."ShippingAddress_AddressLine1", "c1"."ShippingAddress_AddressLine2", "c1"."ShippingAddress_Tags", "c1"."ShippingAddress_ZipCode", "c1"."ShippingAddress_Country_Code", "c1"."ShippingAddress_Country_FullName"
         FROM "Customer" AS "c1"
         ORDER BY "c1"."Id" DESC
-        LIMIT @p1
+        LIMIT max(@p1, 0)
     ) AS "c2"
 ) AS "c4" ON "c3"."Id" = "c4"."Id"
 """);
@@ -1417,10 +1423,10 @@ LEFT JOIN (
 
         AssertSql(
             """
-SELECT "t"."Id", "t"."ChildProperty", NULL AS "ChildProperty1", "t"."PropertyInsideComplexThing", "t"."ChildComplexProperty_PropertyInsideComplexThing", NULL AS "ChildComplexProperty_PropertyInsideComplexThing1", 'TpcChild1' AS "Discriminator"
+SELECT "t"."Id", "t"."ChildProperty", NULL AS "ChildProperty1", "t"."BaseComplexProperty_PropertyInsideComplexThing", "t"."ChildComplexProperty_PropertyInsideComplexThing", NULL AS "ChildComplexProperty_PropertyInsideComplexThing1", 'TpcChild1' AS "Discriminator"
 FROM "TpcChild1" AS "t"
 UNION ALL
-SELECT "t0"."Id", NULL AS "ChildProperty", "t0"."ChildProperty" AS "ChildProperty1", "t0"."PropertyInsideComplexThing", NULL AS "ChildComplexProperty_PropertyInsideComplexThing", "t0"."ChildComplexProperty_PropertyInsideComplexThing" AS "ChildComplexProperty_PropertyInsideComplexThing1", 'TpcChild2' AS "Discriminator"
+SELECT "t0"."Id", NULL AS "ChildProperty", "t0"."ChildProperty" AS "ChildProperty1", "t0"."BaseComplexProperty_PropertyInsideComplexThing", NULL AS "ChildComplexProperty_PropertyInsideComplexThing", "t0"."ChildComplexProperty_PropertyInsideComplexThing" AS "ChildComplexProperty_PropertyInsideComplexThing1", 'TpcChild2' AS "Discriminator"
 FROM "TpcChild2" AS "t0"
 """);
     }
@@ -1478,7 +1484,145 @@ INNER JOIN "HookMetadata" AS "h0" ON "h"."Id" = "h0"."HookId"
             """);
     }
 
+    public override async Task Json_complex_properties_on_sibling_types_mapped_to_same_column()
+    {
+        await base.Json_complex_properties_on_sibling_types_mapped_to_same_column();
+
+        AssertSql(
+            """
+SELECT "a"."Id", "a"."Discriminator", "a"."Name", "a"."Details"
+FROM "Animal" AS "a"
+WHERE "a"."Discriminator" = 'Cat'
+LIMIT 2
+""",
+            //
+            """
+@p0='{"Lives":8}' (Nullable = false) (Size = 11)
+@p1='1'
+
+UPDATE "Animal" SET "Details" = @p0
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+            //
+            """
+SELECT "a"."Id", "a"."Discriminator", "a"."Name", "a"."Details", "a"."Details"
+FROM "Animal" AS "a"
+ORDER BY "a"."Name"
+""",
+            //
+            """
+SELECT "a"."Id", "a"."Discriminator", "a"."Name", "a"."Details"
+FROM "Animal" AS "a"
+WHERE "a"."Discriminator" = 'Dog' AND "a"."Details" ->> 'Breed' = 'Collie'
+LIMIT 2
+""");
+    }
+
+    public override async Task Json_complex_properties_on_base_and_derived_types_mapped_to_same_column_with_TPT()
+    {
+        await base.Json_complex_properties_on_base_and_derived_types_mapped_to_same_column_with_TPT();
+
+        AssertSql(
+            """
+SELECT "a"."Id", "a"."Name", "a"."Details", "d"."Details"
+FROM "Animal" AS "a"
+INNER JOIN "Dog" AS "d" ON "a"."Id" = "d"."Id"
+LIMIT 2
+""",
+            //
+            """
+@p0='{"Weight":31}' (Nullable = false) (Size = 13)
+@p1='1'
+
+UPDATE "Animal" SET "Details" = @p0
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+            //
+            """
+@p0='{"Breed":"Border Collie"}' (Nullable = false) (Size = 25)
+@p1='1'
+
+UPDATE "Dog" SET "Details" = @p0
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+            //
+            """
+SELECT "a"."Id", "a"."Name", "a"."Details", "d"."Details"
+FROM "Animal" AS "a"
+INNER JOIN "Dog" AS "d" ON "a"."Id" = "d"."Id"
+LIMIT 2
+""");
+    }
+
     #endregion Non-shared test resources
+
+    public override async Task Distinct_over_entity_with_key_on_complex_property()
+    {
+        await base.Distinct_over_entity_with_key_on_complex_property();
+
+        AssertSql(
+            """
+SELECT "p0"."Id_Id", "p0"."Address_City", "p0"."Address_PostalCode"
+FROM (
+    SELECT DISTINCT "p"."Id_Id", "p"."Address_City", "p"."Address_PostalCode"
+    FROM "Person" AS "p"
+) AS "p0"
+ORDER BY "p0"."Id_Id"
+""");
+    }
+
+    public override async Task Union_over_entity_with_key_on_complex_property()
+    {
+        await base.Union_over_entity_with_key_on_complex_property();
+
+        AssertSql(
+            """
+SELECT "u"."Id_Id", "u"."Address_City", "u"."Address_PostalCode"
+FROM (
+    SELECT "p"."Id_Id", "p"."Address_City", "p"."Address_PostalCode"
+    FROM "Person" AS "p"
+    WHERE "p"."Address_City" = 'Seattle'
+    UNION
+    SELECT "p0"."Id_Id", "p0"."Address_City", "p0"."Address_PostalCode"
+    FROM "Person" AS "p0"
+    WHERE "p0"."Address_City" = 'Redmond'
+) AS "u"
+ORDER BY "u"."Id_Id"
+""");
+    }
+
+    public override async Task Entity_with_key_on_complex_property_equals_parameter()
+    {
+        await base.Entity_with_key_on_complex_property_equals_parameter();
+
+        AssertSql(
+            """
+@entity_equality_person_Id_Id='2' (Nullable = true)
+
+SELECT "p"."Id_Id", "p"."Address_City", "p"."Address_PostalCode"
+FROM "Person" AS "p"
+WHERE "p"."Id_Id" = @entity_equality_person_Id_Id
+LIMIT 2
+""");
+    }
+
+    public override async Task Entity_with_key_on_complex_property_in_local_collection()
+    {
+        await base.Entity_with_key_on_complex_property_in_local_collection();
+
+        AssertSql(
+            """
+@entity_equality_people_Id1='2'
+
+SELECT "p"."Id_Id", "p"."Address_City", "p"."Address_PostalCode"
+FROM "Person" AS "p"
+WHERE "p"."Id_Id" = @entity_equality_people_Id1
+LIMIT 2
+""");
+    }
 
     [Fact]
     public virtual void Check_all_tests_overridden()

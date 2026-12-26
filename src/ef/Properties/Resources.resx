@@ -117,6 +117,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AdditionalProbingPathDescription" xml:space="preserve">
+    <value>An additional assembly probing path. (Used internally.)</value>
+  </data>
   <data name="AppSettingsTip" xml:space="preserve">
     <value>Don't forget to copy appsettings.json alongside your bundle if you need it to apply migrations.</value>
   </data>
@@ -183,6 +186,9 @@
   <data name="DataDirDescription" xml:space="preserve">
     <value>The data directory.</value>
   </data>
+  <data name="DepsFileDescription" xml:space="preserve">
+    <value>The dependencies file of the startup project. (Used internally.)</value>
+  </data>
   <data name="DataSource" xml:space="preserve">
     <value>Data source: {dataSource}</value>
   </data>
@@ -231,6 +237,9 @@
   <data name="FrameworkDescription" xml:space="preserve">
     <value>The target framework.</value>
   </data>
+  <data name="FullyQualifyTypesDescription" xml:space="preserve">
+    <value>Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name. Precompiled queries are not affected.</value>
+  </data>
   <data name="IdempotentDescription" xml:space="preserve">
     <value>Generate a script that can be used on a database at any migration.</value>
   </data>
@@ -277,13 +286,16 @@
     <value>The namespace to use. Matches the directory by default.</value>
   </data>
   <data name="MigrationsOutputDirDescription" xml:space="preserve">
-    <value>The directory to put files in. Paths are relative to the project or file-based app directory. Defaults to "Migrations".</value>
+    <value>The directory to put files in, including the model snapshot. Paths are relative to the project or file-based app directory. Defaults to "Migrations".</value>
   </data>
   <data name="MigrationsRemoveDescription" xml:space="preserve">
     <value>Removes the last migration.</value>
   </data>
   <data name="MigrationsRemoveForceDescription" xml:space="preserve">
     <value>Revert the migration if it has been applied to the database.</value>
+  </data>
+  <data name="MigrationsRemoveOutputDirDescription" xml:space="preserve">
+    <value>An additional directory to look for the migration files in, if they are not under the project directory. Paths are relative to the project or file-based app directory.</value>
   </data>
   <data name="MigrationsRemoveOfflineDescription" xml:space="preserve">
     <value>Remove the migration without connecting to the database.</value>
@@ -336,6 +348,9 @@
   <data name="NoScaffoldDescription" xml:space="preserve">
     <value>Don't generate a compiled model.</value>
   </data>
+  <data name="NoScaffoldFullyQualifyTypesConflict" xml:space="preserve">
+    <value>The --no-scaffold and --fully-qualify-types options cannot be used together.</value>
+  </data>
   <data name="NoTransactionsDescription" xml:space="preserve">
     <value>Don't generate SQL transaction statements.</value>
   </data>
@@ -346,7 +361,7 @@
     <value>Options: {options}</value>
   </data>
   <data name="OutputDescription" xml:space="preserve">
-    <value>The file to write the result to.</value>
+    <value>The file to write the result to. Relative paths are resolved from the current directory.</value>
   </data>
   <data name="OutputDirDescription" xml:space="preserve">
     <value>The directory to put files in. Paths are relative to the project or file-based app directory.</value>
@@ -381,6 +396,12 @@
   <data name="RemainingArguments" xml:space="preserve">
     <value>Remaining arguments: {remainingArguments}.</value>
   </data>
+  <data name="RuntimeConfigDescription" xml:space="preserve">
+    <value>The runtime config of the startup project. (Used internally.)</value>
+  </data>
+  <data name="RuntimeFrameworkVersionDescription" xml:space="preserve">
+    <value>The shared-framework version of the startup project. (Used internally.)</value>
+  </data>
   <data name="RootNamespaceDescription" xml:space="preserve">
     <value>The root namespace. Defaults to the target assembly name.</value>
   </data>
@@ -392,6 +413,9 @@
   </data>
   <data name="StartupAssemblyDescription" xml:space="preserve">
     <value>The startup assembly to use. Defaults to the target assembly.</value>
+  </data>
+  <data name="StartupFrameworkDescription" xml:space="preserve">
+    <value>The target framework of the startup project. Defaults to the value of --framework.</value>
   </data>
   <data name="StartupProjectDescription" xml:space="preserve">
     <value>The path to the project file.</value>
@@ -446,5 +470,8 @@
   </data>
   <data name="WildcardNotSupported" xml:space="preserve">
     <value>The wildcard '*' is not supported for this command.</value>
+  </data>
+  <data name="BundleContextDiscoveryFailed" xml:space="preserve">
+    <value>Could not determine the DbContext type for the bundle.</value>
   </data>
 </root>

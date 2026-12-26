@@ -43,6 +43,7 @@ public class SqlServerDateTimeMethodTranslator(
                 nameof(DateTime.AddMinutes) => "minute",
                 nameof(DateTime.AddSeconds) => "second",
                 nameof(DateTime.AddMilliseconds) => "millisecond",
+                nameof(DateTime.AddMicroseconds) => "microsecond",
                 _ => null
             };
 
@@ -54,11 +55,18 @@ public class SqlServerDateTimeMethodTranslator(
                     return null;
                 }
 
-                // DATEADD defaults to interpreting its last argument as datetime, not datetime2.
-                // Our default mapping for DateTime is datetime2, so we force constants to be datetime instead here.
-                if (instance is SqlConstantExpression instanceConstant)
+                // DATEADD interprets a string literal as datetime, which has a smaller range and less precision than datetime2
+                // and no offset, so constants are explicitly converted to the default store type (datetime2 or datetimeoffset).
+                // The microsecond datepart isn't supported over datetime, smalldatetime or date either, so such columns are
+                // converted as well.
+                var storeType = instance.TypeMapping?.StoreTypeNameBase;
+                if (instance is SqlConstantExpression
+                    || (datePart is "microsecond"
+                        && (string.Equals(storeType, "datetime", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(storeType, "smalldatetime", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(storeType, "date", StringComparison.OrdinalIgnoreCase))))
                 {
-                    instance = instanceConstant.ApplyTypeMapping(typeMappingSource.FindMapping(typeof(DateTime), "datetime"));
+                    instance = sqlExpressionFactory.Convert(instance, instance.Type, typeMappingSource.FindMapping(instance.Type));
                 }
 
                 return sqlExpressionFactory.Function(
@@ -116,9 +124,11 @@ public class SqlServerDateTimeMethodTranslator(
             {
                 resultTypeMapping = operandTypeMapping.StoreTypeNameBase switch
                 {
-                    "datetimeoffset"
+                    var storeType when storeType.Equals("datetimeoffset", StringComparison.OrdinalIgnoreCase)
                         => operandTypeMapping,
-                    "datetime" or "datetime2" or "smalldatetime"
+                    var storeType when storeType.Equals("datetime", StringComparison.OrdinalIgnoreCase)
+                        || storeType.Equals("datetime2", StringComparison.OrdinalIgnoreCase)
+                        || storeType.Equals("smalldatetime", StringComparison.OrdinalIgnoreCase)
                         => typeMappingSource.FindMapping(
                             typeof(DateTimeOffset), "datetimeoffset", precision: operandTypeMapping.Precision),
                     _ => null

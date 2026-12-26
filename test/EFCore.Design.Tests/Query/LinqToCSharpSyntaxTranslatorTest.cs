@@ -53,6 +53,14 @@ public class LinqToCSharpSyntaxTranslatorTest(ITestOutputHelper testOutputHelper
     public void Enum_with_unknown_value()
         => AssertExpression(Constant((SomeEnum)1000), "(LinqToCSharpSyntaxTranslatorTest.SomeEnum)1000L");
 
+    [Fact]
+    public void Enum_with_unknown_negative_value()
+        => AssertExpression(Constant((SomeEnum)(-1000)), "(LinqToCSharpSyntaxTranslatorTest.SomeEnum)(-1000L)");
+
+    [Fact]
+    public void Enum_with_unknown_value_of_unsigned_underlying_type()
+        => AssertExpression(Constant((UnsignedEnum)ulong.MaxValue), "(LinqToCSharpSyntaxTranslatorTest.UnsignedEnum)18446744073709551615UL");
+
     [Theory, InlineData(ExpressionType.Add, "+"), InlineData(ExpressionType.Subtract, "-"), InlineData(ExpressionType.Assign, "="),
      InlineData(ExpressionType.AddAssign, "+="), InlineData(ExpressionType.AddAssignChecked, "+="),
      InlineData(ExpressionType.MultiplyAssign, "*="), InlineData(ExpressionType.MultiplyAssignChecked, "*="),
@@ -270,6 +278,22 @@ private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query
                     ignoreLineEndingDifferences: true));
 
     [Fact]
+    public void Private_instance_field_read_globally_qualified()
+        => AssertExpression(
+            Field(
+                Parameter(typeof(Blog), "blog"),
+                "_privateField"),
+            "UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Get(blog)", unsafeAccessorsAsserter: accessors =>
+                Assert.Equal(
+                    """
+[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Field, Name = "_privateField")]
+private static extern int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Get(global::Microsoft.EntityFrameworkCore.Query.LinqToCSharpSyntaxTranslatorTest.Blog instance);
+""",
+                    Assert.Single(accessors),
+                    ignoreLineEndingDifferences: true),
+            globallyQualified: true);
+
+    [Fact]
     public void Private_instance_field_read_with_updated_memory_safety_rules()
     {
         var (translator, _) = CreateTranslator(useUpdatedMemorySafetyRules: true);
@@ -336,6 +360,69 @@ new LinqToCSharpSyntaxTranslatorTest.Blog("foo")
     PublicField = 9
 }
 """);
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void MemberInit_with_required_properties(bool constructorArgument)
+        => AssertExpression(
+            MemberInit(
+                constructorArgument
+                    ? New(typeof(BlogWithRequiredProperties).GetConstructor([typeof(string)])!, Constant("original"))
+                    : New(typeof(BlogWithRequiredProperties).GetConstructor([])!),
+                Bind(typeof(BlogWithRequiredProperties).GetProperty(nameof(BlogWithRequiredProperties.Name))!, Constant("foo")),
+                Bind(typeof(BlogWithRequiredProperties).GetProperty(nameof(BlogWithRequiredProperties.Rating))!, Constant(8))),
+            $$"""
+new LinqToCSharpSyntaxTranslatorTest.BlogWithRequiredProperties({{(constructorArgument ? "\"original\"" : "")}})
+{
+    Name = "foo",
+    Rating = 8
+}
+""");
+
+    [Fact]
+    public void MemberInit_with_inherited_required_field_and_init_only_property()
+        => AssertExpression(
+            (Expression<Func<RequiredBlog>>)(() => new RequiredBlog { Name = "foo", Details = new BlogDetails { Foo = 8 } }),
+            """
+LinqToCSharpSyntaxTranslatorTest.RequiredBlog () => new LinqToCSharpSyntaxTranslatorTest.RequiredBlog()
+{
+    Name = "foo",
+    Details = new LinqToCSharpSyntaxTranslatorTest.BlogDetails()
+    {
+        Foo = 8
+    }
+}
+""");
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void MemberInit_with_non_public_required_property(bool initializeRequiredProperty)
+    {
+        var expression = MemberInit(
+            New(typeof(BlogWithNonPublicRequiredProperty)),
+            initializeRequiredProperty
+                ? [Bind(
+                    typeof(BlogWithNonPublicRequiredProperty).GetProperty(
+                        nameof(BlogWithNonPublicRequiredProperty.Name), BindingFlags.Instance | BindingFlags.NonPublic)!,
+                    Constant("foo"))]
+                : []);
+
+        if (initializeRequiredProperty)
+        {
+            AssertExpression(
+                expression,
+                """
+new LinqToCSharpSyntaxTranslatorTest.BlogWithNonPublicRequiredProperty()
+{
+    Name = "foo"
+}
+""");
+        }
+        else
+        {
+            Assert.Equal(
+                "MemberInit: constructor requires an unsafe accessor",
+                Assert.Throws<NotSupportedException>(() => AssertExpression(expression, "")).Message);
+        }
+    }
 
     [Fact]
     public void MemberInit_with_MemberListBinding()
@@ -497,6 +584,48 @@ new LinqToCSharpSyntaxTranslatorTest.Blog("foo")
 }
 """);
     }
+
+    [Fact]
+    public void Method_call_with_temporary_in_argument()
+    {
+        var outParam = Parameter(typeof(int), "outParam");
+        var refParam = Parameter(typeof(int), "refParam");
+
+        AssertStatement(
+            Block(
+                variables: [outParam, refParam],
+                Call(WithInOutRefParameterMethod, [Constant(8), outParam, refParam])),
+            """
+{
+    int outParam = default(int);
+    int refParam = default(int);
+    LinqToCSharpSyntaxTranslatorTest.WithInOutRefParameter(8, out outParam, ref refParam);
+}
+""");
+    }
+
+    [Fact]
+    public void Method_call_with_temporary_in_argument_does_not_bind_to_by_value_overload()
+    {
+        var (translator, _) = CreateTranslator();
+
+        Assert.Equal(
+            "A temporary 'in' argument on an overloaded member cannot be translated.",
+            Assert.Throws<NotSupportedException>(() => translator.TranslateExpression(
+                Call(
+                    typeof(LinqToCSharpSyntaxTranslatorTest).GetMethod(
+                        nameof(OverloadedInParameter), [typeof(int).MakeByRefType()])!,
+                    Constant(8)),
+                null,
+                new HashSet<string>(),
+                new HashSet<MethodDeclarationSyntax>())).Message);
+    }
+
+    [Fact]
+    public void Method_call_with_in_attribute_on_by_value_parameter()
+        => AssertExpression(
+            Call(typeof(LinqToCSharpSyntaxTranslatorTest).GetMethod(nameof(WithInAttribute))!, Constant(8)),
+            "LinqToCSharpSyntaxTranslatorTest.WithInAttribute(8)");
 
     [Fact]
     public void Instantiation()
@@ -2457,15 +2586,20 @@ catch
         Dictionary<object, string>? constantReplacements = null,
         Dictionary<MemberInfo, QualifiedName>? memberAccessReplacements = null,
         Action<IReadOnlySet<string>>? unsafeAccessorsAsserter = null)
-        => AssertCore(expected, isStatement: true, expression, constantReplacements, memberAccessReplacements, unsafeAccessorsAsserter);
+        => AssertCore(
+            expected, isStatement: true, expression, constantReplacements, memberAccessReplacements, unsafeAccessorsAsserter,
+            globallyQualified: false);
 
     private void AssertExpression(
         Expression expression,
         string expected,
         Dictionary<object, string>? constantReplacements = null,
         Dictionary<MemberInfo, QualifiedName>? memberAccessReplacements = null,
-        Action<IReadOnlySet<string>>? unsafeAccessorsAsserter = null)
-        => AssertCore(expected, isStatement: false, expression, constantReplacements, memberAccessReplacements, unsafeAccessorsAsserter);
+        Action<IReadOnlySet<string>>? unsafeAccessorsAsserter = null,
+        bool globallyQualified = false)
+        => AssertCore(
+            expected, isStatement: false, expression, constantReplacements, memberAccessReplacements, unsafeAccessorsAsserter,
+            globallyQualified);
 
     private void AssertCore(
         string expected,
@@ -2473,7 +2607,8 @@ catch
         Expression expression,
         Dictionary<object, string>? constantReplacements,
         Dictionary<MemberInfo, QualifiedName>? memberAccessReplacements,
-        Action<IReadOnlySet<string>>? unsafeAccessorsAsserter)
+        Action<IReadOnlySet<string>>? unsafeAccessorsAsserter,
+        bool globallyQualified)
     {
         var typeMappingSource = new SqlServerTypeMappingSource(
             TestServiceFactory.Instance.Create<TypeMappingSourceDependencies>(),
@@ -2483,9 +2618,13 @@ catch
         var translator = new CSharpHelper(typeMappingSource);
         var namespaces = new HashSet<string>();
         var unsafeAccessors = new HashSet<string>();
-        var actual = isStatement
-            ? translator.Statement(expression, namespaces, unsafeAccessors, constantReplacements, memberAccessReplacements)
-            : translator.Expression(expression, namespaces, unsafeAccessors, constantReplacements, memberAccessReplacements);
+        string actual;
+        using (CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = globallyQualified }))
+        {
+            actual = isStatement
+                ? translator.Statement(expression, namespaces, unsafeAccessors, constantReplacements, memberAccessReplacements)
+                : translator.Expression(expression, namespaces, unsafeAccessors, constantReplacements, memberAccessReplacements);
+        }
 
         if (_outputExpressionTrees)
         {
@@ -2524,7 +2663,8 @@ catch
         }
     }
 
-    private (LinqToCSharpSyntaxTranslator, AdhocWorkspace) CreateTranslator(bool useUpdatedMemorySafetyRules = false)
+    private (LinqToCSharpSyntaxTranslator Translator, AdhocWorkspace Workspace) CreateTranslator(
+        bool useUpdatedMemorySafetyRules = false)
     {
         var workspace = new AdhocWorkspace();
         var syntaxGenerator = SyntaxGenerator.GetGenerator(workspace, LanguageNames.CSharp);
@@ -2548,6 +2688,15 @@ catch
 
     public static void WithInOutRefParameter(in int inParam, out int outParam, ref int refParam)
         => outParam = 8;
+
+    public static int OverloadedInParameter(in int value)
+        => value;
+
+    public static int OverloadedInParameter(int value)
+        => value + 1;
+
+    public static int WithInAttribute([System.Runtime.InteropServices.In] int value)
+        => value;
 
     private static readonly MethodInfo GenericMethod
         = typeof(LinqToCSharpSyntaxTranslatorTest).GetMethods().Single(m => m.Name == nameof(GenericMethodImplementation));
@@ -2640,11 +2789,33 @@ catch
         }
     }
 
+    public class RequiredBlogBase
+    {
+        public required string Name;
+    }
+
+    public class RequiredBlog : RequiredBlogBase
+    {
+        public required BlogDetails Details { get; init; }
+    }
+
+    internal class BlogWithNonPublicRequiredProperty
+    {
+        internal required string Name { get; init; }
+
+        public BlogWithNonPublicRequiredProperty() { }
+    }
+
     [Flags]
     public enum SomeEnum
     {
         One = 1,
         Two = 2
+    }
+
+    public enum UnsignedEnum : ulong
+    {
+        One = 1
     }
 
     // ReSharper restore UnusedMember.Local

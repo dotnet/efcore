@@ -19,6 +19,12 @@ namespace Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
 /// </summary>
 public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQueryableMethodTranslatingExpressionVisitor
 {
+    private static readonly HashSet<string> JsonContainsSupportedStoreTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bigint", "int", "smallint", "tinyint", "decimal", "numeric", "float", "real", "money", "smallmoney",
+        "bit", "char", "varchar", "nchar", "nvarchar"
+    };
+
     private readonly SqlServerQueryCompilationContext _queryCompilationContext;
     private readonly IRelationalTypeMappingSource _typeMappingSource;
     private readonly ISqlExpressionFactory _sqlExpressionFactory;
@@ -61,6 +67,27 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         _sqlServerSingletonOptions = parentVisitor._sqlServerSingletonOptions;
     }
 
+    /// <inheritdoc />
+    protected override bool SupportsGroupingSets
+        => true;
+
+    /// <inheritdoc />
+    protected override bool EmptyGroupingSetReturnsRowForEmptySource
+        => false;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override SqlExpression CreateGroupingId(IReadOnlyList<SqlExpression> columns)
+        => _sqlExpressionFactory.Function("GROUPING_ID", columns, nullable: false, columns.Select(_ => false), typeof(int));
+
+    /// <inheritdoc />
+    protected override bool SupportsExtremalKeyLookup
+        => true;
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -76,17 +103,30 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+    protected override Expression VisitMethodCall(MethodCallExpression node)
     {
-        var method = methodCallExpression.Method;
+        var method = node.Method;
+
+        // A temporal operator normally executes while the query is being built, returning a
+        // temporal query root. Inside EF.CompileQuery/CompileAsyncQuery it is never executed -- the
+        // lambda is only an expression tree -- so the call reaches translation intact. It cannot be
+        // honoured here: the point-in-time is emitted into the SQL as a literal
+        // (SqlServerQuerySqlGenerator, GenerateSqlLiteral), and a compiled query caches one SQL
+        // string across invocations, so a value that varies per invocation has nowhere to go.
+        // Report that rather than letting it fall through to a generic "could not be translated".
+        if (method.DeclaringType == typeof(SqlServerDbSetExtensions))
+        {
+            throw new InvalidOperationException(
+                SqlServerStrings.TemporalOperatorRequiresConstantArgumentInCompiledQuery(method.Name));
+        }
 
         if (method.DeclaringType == typeof(SqlServerQueryableExtensions)
-            && Visit(methodCallExpression.Arguments[0]) is ShapedQueryExpression source)
+            && Visit(node.Arguments[0]) is ShapedQueryExpression source)
         {
             switch (method.Name)
             {
                 case nameof(SqlServerQueryableExtensions.VectorSearch)
-                    when methodCallExpression.Arguments is
+                    when node.Arguments is
                     [
                         _, // source, translated above
                         UnaryExpression { NodeType: ExpressionType.Quote, Operand: LambdaExpression vectorPropertySelector },
@@ -141,7 +181,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
                     select.SetTables([vectorSearchFunction]);
 #pragma warning restore EF1001 // Internal EF Core API usage.
 
-                    var resultType = methodCallExpression.Method.ReturnType.GetSequenceType();
+                    var resultType = node.Method.ReturnType.GetSequenceType();
                     var entityProjection = select.GetProjection(projectionBinding);
                     var valueProjectionMember = new ProjectionMember().Append(resultType.GetProperty(nameof(VectorSearchResult<>.Value))!);
                     var distanceProjectionMember =
@@ -185,12 +225,12 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
                         ShaperExpression: StructuralTypeShaperExpression
                     }:
                 {
-                    return TranslateFullTextTableFunction(methodCallExpression, source, select, table);
+                    return TranslateFullTextTableFunction(node, source, select, table);
                 }
             }
         }
 
-        return base.VisitMethodCall(methodCallExpression);
+        return base.VisitMethodCall(node);
     }
 
     private Expression TranslateFullTextTableFunction(
@@ -348,9 +388,9 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitExtension(Expression extensionExpression)
+    protected override Expression VisitExtension(Expression node)
     {
-        if (extensionExpression is TemporalQueryRootExpression queryRootExpression)
+        if (node is TemporalQueryRootExpression queryRootExpression)
         {
             var selectExpression = CreateSelect(queryRootExpression.EntityType);
             Func<TableExpression, TableExpressionBase> annotationApplyingFunc = queryRootExpression switch
@@ -378,18 +418,38 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
             selectExpression = (SelectExpression)new TemporalAnnotationApplyingExpressionVisitor(annotationApplyingFunc)
                 .Visit(selectExpression);
 
+            var projectionBindingExpression = new ProjectionBindingExpression(
+                selectExpression,
+                new ProjectionMember(),
+                typeof(ValueBuffer));
+
+            // A range operation returns every version of a row, so the key alone no longer identifies a row; the period does.
+            if (queryRootExpression is not TemporalAsOfQueryRootExpression)
+            {
+                var temporalEntityType = queryRootExpression.EntityType.GetRootType();
+                var projection = (StructuralTypeProjectionExpression)selectExpression.GetProjection(projectionBindingExpression);
+                foreach (var periodPropertyName in new[]
+                         {
+                             temporalEntityType.GetPeriodStartPropertyName()!, temporalEntityType.GetPeriodEndPropertyName()!
+                         })
+                {
+                    var periodProperty = temporalEntityType.GetProperty(periodPropertyName);
+#pragma warning disable EF1001 // AddToIdentifier() is pubternal
+                    selectExpression.AddToIdentifier(
+                        (ColumnExpression)projection.BindProperty(periodProperty), periodProperty.GetKeyValueComparer());
+#pragma warning restore EF1001
+                }
+            }
+
             return new ShapedQueryExpression(
                 selectExpression,
                 new RelationalStructuralTypeShaperExpression(
                     queryRootExpression.EntityType,
-                    new ProjectionBindingExpression(
-                        selectExpression,
-                        new ProjectionMember(),
-                        typeof(ValueBuffer)),
+                    projectionBindingExpression,
                     false));
         }
 
-        return base.VisitExtension(extensionExpression);
+        return base.VisitExtension(node);
     }
 
     /// <summary>
@@ -573,6 +633,19 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
                 });
         }
 
+        // The [key] column of OPENJSON (the index of the element in the array, which orders the elements) is referenced by name next to
+        // the WITH columns, so a JSON property named "key" needs another column name (see GetJsonElementColumnName).
+        if (columnInfos.FindIndex(c => c.Name == "key") is var keyColumnIndex and >= 0)
+        {
+            var columnName = "key";
+            for (var i = 0; columnInfos.Any(c => string.Equals(c.Name, columnName, StringComparison.OrdinalIgnoreCase)); i++)
+            {
+                columnName = "key" + i;
+            }
+
+            columnInfos[keyColumnIndex] = columnInfos[keyColumnIndex] with { Name = columnName };
+        }
+
         var openJsonExpression = new SqlServerOpenJsonExpression(
             tableAlias, jsonQueryExpression.JsonColumn, jsonQueryExpression.Path, columnInfos);
 
@@ -616,6 +689,15 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    protected override string GetJsonElementColumnName(TableExpressionBase tableExpressionBase, string jsonPropertyName)
+        => tableExpressionBase is SqlServerOpenJsonExpression { ColumnInfos: { } columnInfos } && columnInfos.FirstOrDefault(c => c.Path is [{ PropertyName: var propertyName }] && propertyName == jsonPropertyName) is { Name: { } columnName } ? columnName : jsonPropertyName;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override ShapedQueryExpression? TranslateContains(ShapedQueryExpression source, Expression item)
     {
         // Attempt to translate to JSON_CONTAINS for SQL Server 2025+ (compatibility level 170+).
@@ -631,7 +713,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
                     // JSON_CONTAINS() is only supported over json, not nvarchar
                     Json: { TypeMapping: SqlServerJsonTypeMapping } json,
                     Path: null,
-                    ColumnInfos: [{ Name: "value" }]
+                    ColumnInfos: [{ Name: "value", TypeMapping: { Converter: null } elementTypeMapping }]
                 }
                 ],
                 Predicate: null,
@@ -642,6 +724,13 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
                 Offset: null
             }
             && TranslateExpression(item, applyDefaultTypeMapping: false) is { } translatedItem
+            // JSON_CONTAINS only accepts numeric, character and bit SQL values, and the item must use the same
+            // representation as the collection elements.
+            && _sqlExpressionFactory.ApplyDefaultTypeMapping(translatedItem) is
+            { TypeMapping: { } itemTypeMapping } mappedItem
+            && JsonContainsSupportedStoreTypes.Contains(itemTypeMapping.StoreTypeNameBase)
+            && string.Equals(
+                mappedItem.TypeMapping!.StoreTypeNameBase, elementTypeMapping.StoreTypeNameBase, StringComparison.OrdinalIgnoreCase)
             // Literal untyped NULL not supported as item by JSON_CONTAINS().
             // For any other nullable item, SqlServerNullabilityProcessor will add a null check around the JSON_CONTAINS call.
             // TODO: reverify this once JSON_CONTAINS comes out of preview, #37715
@@ -658,7 +747,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
             var jsonContains = _sqlExpressionFactory.Equal(
                 _sqlExpressionFactory.Function(
                     "JSON_CONTAINS",
-                    [json, translatedItem],
+                    [json, mappedItem],
                     nullable: true,
                     argumentsPropagateNullability: [true, false],
                     typeof(int)),
@@ -875,7 +964,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
     /// </summary>
     protected override bool IsValidSelectExpressionForExecuteUpdate(
         SelectExpression selectExpression,
-        TableExpressionBase table,
+        TableExpressionBase targetTable,
         [NotNullWhen(true)] out TableExpression? tableExpression)
     {
         if (selectExpression is
@@ -887,12 +976,12 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
                 Orderings: []
             })
         {
-            if (selectExpression.Tables.Count > 1 && table is JoinExpressionBase joinExpressionBase)
+            if (selectExpression.Tables.Count > 1 && targetTable is JoinExpressionBase joinExpressionBase)
             {
-                table = joinExpressionBase.Table;
+                targetTable = joinExpressionBase.Table;
             }
 
-            if (table is TableExpression te)
+            if (targetTable is TableExpression te)
             {
                 tableExpression = te;
                 return true;
@@ -954,6 +1043,13 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
             return true;
         }
 #pragma warning restore EF9002
+
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        if (!HaveCompatibleJsonRepresentations(target.TypeMapping!, value))
+        {
+            return false;
+        }
+#pragma warning restore EF1001
 
         // geometry/geography are "user-defined types" and therefore not supported by JSON_OBJECT(), which we
         // use below for serializing arbitrary relational expressions to JSON. Special-case them and serialize
@@ -1017,7 +1113,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         // To work around this limitation, we do a first translation pass which may generate multiple modify invocations on the same JSON column (and
         // which would fail if sent to SQL Server); we then detect this case in TranslateExecuteUpdate, populate _columnsWithMultipleSetters with the
         // problematic columns, and then retranslate, using the less efficient JSON_MODIFY() instead for those columns.
-        if (jsonColumn.TypeMapping!.StoreType is "json"
+        if (jsonColumn.TypeMapping!.StoreType.Equals("json", StringComparison.OrdinalIgnoreCase)
             && (_columnsWithMultipleSetters is null || !_columnsWithMultipleSetters.Contains(jsonColumn)))
         {
             // UPDATE ... SET [x].modify('$.a.b', 'foo')
@@ -1108,10 +1204,10 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
     private sealed class TemporalAnnotationApplyingExpressionVisitor(Func<TableExpression, TableExpressionBase> annotationApplyingFunc)
         : ExpressionVisitor
     {
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
-            => expression is TableExpression tableExpression
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+            => node is TableExpression tableExpression
                 ? annotationApplyingFunc(tableExpression)
-                : base.Visit(expression);
+                : base.Visit(node);
     }
 }

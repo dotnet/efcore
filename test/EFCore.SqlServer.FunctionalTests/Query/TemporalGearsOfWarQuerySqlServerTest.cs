@@ -384,6 +384,115 @@ WHERE [g0].[Discriminator] = N'Officer'
         AssertSql();
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Compiled_query_TemporalAsOf_with_parameter_reports_guided_error(bool async)
+    {
+        using var ctx = CreateContext();
+        var date = new DateTime(2015, 1, 1);
+
+        var message = async
+            ? (await Assert.ThrowsAsync<InvalidOperationException>(
+                async () => await EF.CompileAsyncQuery(
+                    (GearsOfWarContext c, DateTime d) => c.Cities.TemporalAsOf(d).Select(x => x.Name))(ctx, date).ToListAsync())).Message
+            : Assert.Throws<InvalidOperationException>(
+                () => EF.CompileQuery(
+                    (GearsOfWarContext c, DateTime d) => c.Cities.TemporalAsOf(d).Select(x => x.Name))(ctx, date).ToList()).Message;
+
+        Assert.Equal(
+            SqlServerStrings.TemporalOperatorRequiresConstantArgumentInCompiledQuery(nameof(SqlServerDbSetExtensions.TemporalAsOf)),
+            message);
+
+        AssertSql();
+    }
+
+    public static readonly IEnumerable<object[]> TemporalRangeOperatorData =
+    [
+        [nameof(SqlServerDbSetExtensions.TemporalFromTo), false],
+        [nameof(SqlServerDbSetExtensions.TemporalFromTo), true],
+        [nameof(SqlServerDbSetExtensions.TemporalBetween), false],
+        [nameof(SqlServerDbSetExtensions.TemporalBetween), true],
+        [nameof(SqlServerDbSetExtensions.TemporalContainedIn), false],
+        [nameof(SqlServerDbSetExtensions.TemporalContainedIn), true],
+    ];
+
+    [Theory, MemberData(nameof(TemporalRangeOperatorData))]
+    public virtual async Task Compiled_query_temporal_range_operator_with_parameters_reports_guided_error(string operatorName, bool async)
+    {
+        using var ctx = CreateContext();
+        var from = new DateTime(2015, 1, 1);
+        var to = new DateTime(2018, 1, 1);
+
+        Expression<Func<GearsOfWarContext, DateTime, DateTime, IQueryable<string>>> query = operatorName switch
+        {
+            nameof(SqlServerDbSetExtensions.TemporalFromTo) => (c, f, t) => c.Cities.TemporalFromTo(f, t).Select(x => x.Name),
+            nameof(SqlServerDbSetExtensions.TemporalBetween) => (c, f, t) => c.Cities.TemporalBetween(f, t).Select(x => x.Name),
+            nameof(SqlServerDbSetExtensions.TemporalContainedIn) => (c, f, t) => c.Cities.TemporalContainedIn(f, t).Select(x => x.Name),
+            _ => throw new ArgumentOutOfRangeException(nameof(operatorName)),
+        };
+
+        var message = async
+            ? (await Assert.ThrowsAsync<InvalidOperationException>(
+                async () => await EF.CompileAsyncQuery(query)(ctx, from, to).ToListAsync())).Message
+            : Assert.Throws<InvalidOperationException>(() => EF.CompileQuery(query)(ctx, from, to).ToList()).Message;
+
+        Assert.Equal(SqlServerStrings.TemporalOperatorRequiresConstantArgumentInCompiledQuery(operatorName), message);
+
+        AssertSql();
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Compiled_query_TemporalAsOf_with_constant(bool async)
+    {
+        using var ctx = CreateContext();
+
+        _ = async
+            ? await EF.CompileAsyncQuery(
+                (GearsOfWarContext c) => c.Cities.TemporalAsOf(new DateTime(2015, 1, 1)).Select(x => x.Name))(ctx).ToListAsync()
+            : EF.CompileQuery(
+                (GearsOfWarContext c) => c.Cities.TemporalAsOf(new DateTime(2015, 1, 1)).Select(x => x.Name))(ctx).ToList();
+
+        AssertSql(
+            """
+SELECT [c].[Name]
+FROM [Cities] FOR SYSTEM_TIME AS OF '2015-01-01T00:00:00.0000000' AS [c]
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Compiled_query_TemporalAsOf_with_captured_variable(bool async)
+    {
+        using var ctx = CreateContext();
+        var date = new DateTime(2015, 1, 1);
+
+        _ = async
+            ? await EF.CompileAsyncQuery(
+                (GearsOfWarContext c) => c.Cities.TemporalAsOf(date).Select(x => x.Name))(ctx).ToListAsync()
+            : EF.CompileQuery(
+                (GearsOfWarContext c) => c.Cities.TemporalAsOf(date).Select(x => x.Name))(ctx).ToList();
+
+        AssertSql(
+            """
+SELECT [c].[Name]
+FROM [Cities] FOR SYSTEM_TIME AS OF '2015-01-01T00:00:00.0000000' AS [c]
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Compiled_query_TemporalAll(bool async)
+    {
+        using var ctx = CreateContext();
+
+        _ = async
+            ? await EF.CompileAsyncQuery((GearsOfWarContext c) => c.Cities.TemporalAll().Select(x => x.Name))(ctx).ToListAsync()
+            : EF.CompileQuery((GearsOfWarContext c) => c.Cities.TemporalAll().Select(x => x.Name))(ctx).ToList();
+
+        AssertSql(
+            """
+SELECT [c].[Name]
+FROM [Cities] FOR SYSTEM_TIME ALL AS [c]
+""");
+    }
+
     public override async Task Include_on_GroupJoin_SelectMany_DefaultIfEmpty_with_inheritance_and_coalesce_result(bool async)
     {
         await base.Include_on_GroupJoin_SelectMany_DefaultIfEmpty_with_inheritance_and_coalesce_result(async);
@@ -749,9 +858,9 @@ INNER JOIN [Cities] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [c] O
 """);
     }
 
-    public override async Task Conditional_expression_with_test_being_simplified_to_constant_simple(bool async)
+    public override async Task Conditional_expression_with_test_being_simplified_to_constant_simple(bool isAsync)
     {
-        await base.Conditional_expression_with_test_being_simplified_to_constant_simple(async);
+        await base.Conditional_expression_with_test_being_simplified_to_constant_simple(isAsync);
 
         AssertSql(
             """
@@ -1007,9 +1116,9 @@ ORDER BY [g].[Nickname]
 """);
     }
 
-    public override async Task Conditional_expression_with_test_being_simplified_to_constant_complex(bool async)
+    public override async Task Conditional_expression_with_test_being_simplified_to_constant_complex(bool isAsync)
     {
-        await base.Conditional_expression_with_test_being_simplified_to_constant_complex(async);
+        await base.Conditional_expression_with_test_being_simplified_to_constant_complex(isAsync);
 
         AssertSql(
             """
@@ -6380,9 +6489,9 @@ WHERE [w].[Id] = 0
 """);
     }
 
-    public override async Task Checked_context_with_cast_does_not_fail(bool async)
+    public override async Task Checked_context_with_cast_does_not_fail(bool isAsync)
     {
-        await base.Checked_context_with_cast_does_not_fail(async);
+        await base.Checked_context_with_cast_does_not_fail(isAsync);
 
         AssertSql(
             """
@@ -6744,9 +6853,9 @@ WHERE 'Unknown' = [c].[Location]
 """);
     }
 
-    public override async Task Checked_context_with_addition_does_not_fail(bool async)
+    public override async Task Checked_context_with_addition_does_not_fail(bool isAsync)
     {
-        await base.Checked_context_with_addition_does_not_fail(async);
+        await base.Checked_context_with_addition_does_not_fail(isAsync);
 
         AssertSql(
             """
@@ -7492,7 +7601,7 @@ ORDER BY [g].[Nickname], [g].[SquadId]
 
         AssertSql(
             """
-SELECT N'HasSoulPatch ' + CAST([g].[HasSoulPatch] AS nvarchar(max)) + N' HasSoulPatch' AS [HasSoulPatch], N'Rank ' + CAST([g].[Rank] AS nvarchar(max)) + N' Rank' AS [Rank], N'SquadId ' + CAST([g].[SquadId] AS nvarchar(max)) + N' SquadId' AS [SquadId], N'Rating ' + ISNULL(CAST([m].[Rating] AS nvarchar(max)), N'') + N' Rating' AS [Rating], N'Timeline ' + CAST([m].[Timeline] AS nvarchar(max)) + N' Timeline' AS [Timeline]
+SELECT N'HasSoulPatch ' + CAST([g].[HasSoulPatch] AS nvarchar(max)) + N' HasSoulPatch' AS [HasSoulPatch], N'Rank ' + CAST([g].[Rank] AS nvarchar(max)) + N' Rank' AS [Rank], N'SquadId ' + CAST([g].[SquadId] AS nvarchar(max)) + N' SquadId' AS [SquadId], N'Rating ' + COALESCE(CAST([m].[Rating] AS nvarchar(max)), N'') + N' Rating' AS [Rating], N'Timeline ' + CAST([m].[Timeline] AS nvarchar(max)) + N' Timeline' AS [Timeline]
 FROM [Gears] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [g]
 CROSS JOIN [Missions] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [m]
 ORDER BY [g].[Nickname], [m].[Id]
@@ -7844,7 +7953,7 @@ ORDER BY [g].[Nickname], [g].[SquadId]
 
         AssertSql(
             """
-SELECT [g].[FullName] + N'' + COALESCE([g].[LeaderNickname], N'') + N''
+SELECT [g].[FullName] + N'' + ISNULL([g].[LeaderNickname], N'') + N''
 FROM [Gears] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [g]
 """);
     }
@@ -7855,7 +7964,7 @@ FROM [Gears] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [g]
 
         AssertSql(
             """
-SELECT COALESCE([c].[Location], 'Unknown')
+SELECT ISNULL([c].[Location], 'Unknown')
 FROM [Cities] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [c]
 """);
     }
@@ -7866,7 +7975,7 @@ FROM [Cities] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [c]
 
         AssertSql(
             """
-SELECT COALESCE([g].[LeaderNickname], N'') + COALESCE([g].[LeaderNickname], N'')
+SELECT ISNULL([g].[LeaderNickname], N'') + ISNULL([g].[LeaderNickname], N'')
 FROM [Gears] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [g]
 """);
     }
@@ -8572,9 +8681,9 @@ ORDER BY [g].[Nickname], [g].[SquadId]
         AssertSql();
     }
 
-    public override async Task Checked_context_throws_on_client_evaluation(bool async)
+    public override async Task Checked_context_throws_on_client_evaluation(bool isAsync)
     {
-        await base.Checked_context_throws_on_client_evaluation(async);
+        await base.Checked_context_throws_on_client_evaluation(isAsync);
 
         AssertSql();
     }

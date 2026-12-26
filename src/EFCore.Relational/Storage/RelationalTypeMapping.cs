@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Data;
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 
@@ -41,6 +42,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         /// <param name="fixedLength">A value indicating whether the type is constrained to fixed-length data.</param>
         /// <param name="precision">The precision of data the property is configured to store, or null if no size is configured.</param>
         /// <param name="scale">The scale of data the property is configured to store, or null if no size is configured.</param>
+        /// <param name="json">Whether values are bound using their JSON representation.</param>
         public RelationalTypeMappingParameters(
             CoreTypeMappingParameters coreParameters,
             string storeType,
@@ -50,7 +52,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
             int? size = null,
             bool fixedLength = false,
             int? precision = null,
-            int? scale = null)
+            int? scale = null,
+            bool json = false)
         {
             var converterHints = coreParameters.Converter?.MappingHints;
 
@@ -63,6 +66,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
             Precision = precision ?? converterHints?.Precision;
             Scale = scale ?? converterHints?.Scale;
             FixedLength = fixedLength;
+            IsJson = json;
         }
 
         /// <summary>
@@ -111,6 +115,11 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         public StoreTypePostfix StoreTypePostfix { get; }
 
         /// <summary>
+        ///     Whether values are bound using their JSON representation.
+        /// </summary>
+        public bool IsJson { get; }
+
+        /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
         ///     core parameters.
         /// </summary>
@@ -126,7 +135,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 Precision,
-                Scale);
+                Scale,
+                IsJson);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
@@ -147,7 +157,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 mappingInfo.Size ?? Size,
                 mappingInfo.IsFixedLength ?? FixedLength,
                 mappingInfo.Precision ?? Precision,
-                mappingInfo.Scale ?? Scale);
+                mappingInfo.Scale ?? Scale,
+                mappingInfo.IsJson ?? IsJson);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
@@ -170,7 +181,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 size,
                 FixedLength,
                 Precision,
-                Scale);
+                Scale,
+                IsJson);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given precision and scale
@@ -190,7 +202,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 precision,
-                scale);
+                scale,
+                IsJson);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given precision.
@@ -207,7 +220,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 precision,
-                Scale);
+                Scale,
+                IsJson);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given scale.
@@ -224,7 +238,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 Precision,
-                scale);
+                scale,
+                IsJson);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
@@ -251,7 +266,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 Precision,
-                Scale);
+                Scale,
+                IsJson);
     }
 
     private static readonly MethodInfo GetFieldValueMethod
@@ -396,6 +412,15 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         => Parameters.FixedLength;
 
     /// <summary>
+    ///     Gets a value indicating whether values are bound using their JSON representation.
+    /// </summary>
+    public virtual bool IsJson
+        => Parameters.IsJson;
+
+    private bool UsesJsonSerialization
+        => IsJson && JsonValueReaderWriter is not null && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]);
+
+    /// <summary>
     ///     Gets the string format to be used to generate SQL literals of this type.
     /// </summary>
     protected virtual string SqlLiteralFormatString
@@ -457,6 +482,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
             && (mappingInfo.IsFixedLength == null || mappingInfo.IsFixedLength == IsFixedLength)
             && (mappingInfo.Precision == null || mappingInfo.Precision == Precision)
             && (mappingInfo.Scale == null || mappingInfo.Scale == Scale)
+            && (mappingInfo.IsJson == null || mappingInfo.IsJson == IsJson)
                 ? this
                 : Clone(Parameters.WithTypeMappingInfo(mappingInfo));
 
@@ -558,25 +584,36 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
     /// <param name="value">The value to be assigned to the parameter.</param>
     /// <param name="nullable">A value indicating whether the parameter should be a nullable type.</param>
     /// <param name="direction">The direction of the parameter.</param>
+    /// <param name="context">The context to use for value conversion, if available.</param>
     /// <returns>The newly created parameter.</returns>
     public virtual DbParameter CreateParameter(
         DbCommand command,
         string name,
         object? value,
         bool? nullable = null,
-        ParameterDirection direction = ParameterDirection.Input)
+        ParameterDirection direction = ParameterDirection.Input,
+        DbContext? context = null)
     {
+        var json = UsesJsonSerialization;
+        if (json)
+        {
+            value = SerializeJson(value, context);
+        }
+
         var parameter = command.CreateParameter();
         parameter.Direction = direction;
         parameter.ParameterName = name;
 
         if (direction.HasFlag(ParameterDirection.Input))
         {
-            value = NormalizeEnumValue(value);
-
-            if (Converter != null)
+            if (!json)
             {
-                value = Converter.ConvertToProvider(value);
+                value = NormalizeEnumValue(value);
+
+                if (Converter != null)
+                {
+                    value = Converter.ConvertToProvider(value, context);
+                }
             }
 
             parameter.Value = value ?? DBNull.Value;
@@ -587,12 +624,24 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
             parameter.IsNullable = nullable.Value;
         }
 
-        if (DbType.HasValue)
+        if (json)
         {
-            parameter.DbType = DbType.Value;
+            parameter.DbType = value switch
+            {
+                null or string => System.Data.DbType.String,
+                double => System.Data.DbType.Double,
+                _ => System.Data.DbType.Int64
+            };
         }
+        else
+        {
+            if (DbType.HasValue)
+            {
+                parameter.DbType = DbType.Value;
+            }
 
-        ConfigureParameter(parameter);
+            ConfigureParameter(parameter);
+        }
 
         return parameter;
     }
@@ -628,19 +677,69 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
     ///     Generates the SQL representation of a literal value.
     /// </summary>
     /// <param name="value">The literal value.</param>
-    /// <returns>
-    ///     The generated string.
-    /// </returns>
-    public virtual string GenerateSqlLiteral(object? value)
+    /// <param name="context">The context to use for value conversion, if available.</param>
+    /// <returns>The generated string.</returns>
+    public virtual string GenerateSqlLiteral(object? value, DbContext? context = null)
     {
+        if (UsesJsonSerialization)
+        {
+            var scalar = SerializeJson(value, context);
+            return scalar switch
+            {
+                null => "NULL",
+                string when (Converter?.ProviderClrType ?? ClrType) == typeof(string)
+                    => GenerateProviderValueSqlLiteral(scalar),
+                string => StringTypeMapping.Default.GenerateProviderValueSqlLiteral(scalar),
+                double => DoubleTypeMapping.Default.GenerateProviderValueSqlLiteral(scalar),
+                _ => string.Format(CultureInfo.InvariantCulture, "{0}", scalar)
+            };
+        }
+
         value = NormalizeEnumValue(value);
 
         if (Converter != null)
         {
-            value = Converter.ConvertToProvider(value);
+            value = Converter.ConvertToProvider(value, context);
         }
 
         return GenerateProviderValueSqlLiteral(value);
+    }
+
+    private object? SerializeJson(object? value, DbContext? context)
+    {
+        var readerWriter = JsonValueReaderWriter!;
+        if (value is null && !readerWriter.HandlesNullWrites)
+        {
+            return null;
+        }
+
+        if (value is not null && !ClrType.IsInstanceOfType(value))
+        {
+            if (Converter is null
+                && ClrType != typeof(char)
+                && ClrType.IsInteger()
+                && value.GetType().IsInteger())
+            {
+                return value;
+            }
+
+            value = ClrType.IsEnum
+                ? Enum.ToObject(ClrType, value)
+                : Convert.ChangeType(value, ClrType.UnwrapNullableType(), CultureInfo.InvariantCulture);
+        }
+
+        using var document = JsonDocument.Parse(readerWriter.ToJsonString(value, context));
+        var element = document.RootElement;
+        return element.ValueKind switch
+        {
+            JsonValueKind.Null => null,
+            JsonValueKind.String => element.GetString(),
+            JsonValueKind.Number when element.TryGetInt64(out var number) => number,
+            JsonValueKind.Number => element.GetDouble(),
+            JsonValueKind.True => 1L,
+            JsonValueKind.False => 0L,
+            _ => element.GetRawText()
+        };
     }
 
     /// <summary>

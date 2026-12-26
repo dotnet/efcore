@@ -66,6 +66,7 @@ public partial class FullTextEntityEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.IdentityColumn);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("FullTextEntityUnsafeAccessors.Id", "TestNamespace") });
 
         var title = runtimeEntityType.AddProperty(
             "Title",
@@ -106,6 +107,7 @@ public partial class FullTextEntityEntityType
                 unicode: true,
                 dbType: System.Data.DbType.String));
         title.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        title.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("FullTextEntityUnsafeAccessors.Title", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

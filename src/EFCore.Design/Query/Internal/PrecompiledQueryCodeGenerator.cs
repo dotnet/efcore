@@ -96,14 +96,16 @@ public class PrecompiledQueryCodeGenerator : IPrecompiledQueryCodeGenerator
         IReadOnlyDictionary<MemberInfo, QualifiedName> memberAccessReplacements,
         List<QueryPrecompilationError> precompilationErrors,
         ISet<string> generatedFileNames,
-        Assembly? additionalAssembly = null,
+        Assembly? assembly = null,
         string? suffix = null,
         CancellationToken cancellationToken = default)
     {
         _queryLocator.Initialize(compilation);
         _symbols = Symbols.Load(compilation);
         _g = syntaxGenerator;
-        _linqToCSharpTranslator = new RuntimeModelLinqToCSharpSyntaxTranslator(_g, compilation.UseUpdatedMemorySafetyRules());
+        _linqToCSharpTranslator = new RuntimeModelLinqToCSharpSyntaxTranslator(
+            _g, compilation.UseUpdatedMemorySafetyRules(), dbContext.Model,
+            dbContext.GetService<ITypeMappingSource>() as IRelationalTypeMappingSource);
         _memberAccessReplacements = memberAccessReplacements;
         _liftableConstantProcessor = new LiftableConstantProcessor(null!);
         _constantReplacements.Clear();
@@ -120,7 +122,7 @@ public class PrecompiledQueryCodeGenerator : IPrecompiledQueryCodeGenerator
             dbContext.GetService<IDiagnosticsLogger<DbLoggerCategory.Query>>());
 
         // This must be done after we complete generating the final compilation above
-        _csharpToLinqTranslator.Load(compilation, dbContext, additionalAssembly);
+        _csharpToLinqTranslator.Load(compilation, dbContext, assembly);
 
         // TODO: Ignore our auto-generated code! Also compiled model, generated code (comment, filename...?).
         var generatedFiles = new List<ScaffoldedFile>();
@@ -170,6 +172,7 @@ public class PrecompiledQueryCodeGenerator : IPrecompiledQueryCodeGenerator
         _code
             .AppendLine()
             .AppendLine("#pragma warning disable EF9100 // Precompiled query is experimental")
+            .AppendLine("#pragma warning disable EF9001 // The query may use experimental APIs, e.g. window functions")
             // Auto-generated code has the nullable context disabled, but the interceptor signatures contain nullable annotations
             .AppendLine("#nullable enable annotations")
             .AppendLine()
@@ -548,7 +551,7 @@ namespace System.Runtime.CompilerServices
             ? (reducedOperatorSymbol.Parameters[0].Name, reducedOperatorSymbol.Parameters[0].Type)
             : ("source", reducedOperatorSymbol.ReceiverType!);
 
-        if (sourceTypeSymbol is not INamedTypeSymbol { TypeArguments: [var sourceElementTypeSymbol] })
+        if (sourceTypeSymbol is not INamedTypeSymbol { TypeArguments: [var sourceElementTypeSymbol, ..] })
         {
             throw new UnreachableException($"Non-IQueryable first parameter in LINQ operator '{operatorSymbol.Name}'");
         }

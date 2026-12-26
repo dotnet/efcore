@@ -2672,6 +2672,236 @@ END
 """);
     }
 
+    public override async Task Compare_simple_expression(bool async)
+    {
+        await base.Compare_simple_expression(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id]
+FROM [Entities1] AS [e]
+WHERE [e].[NullableIntA] + [e].[IntB] <> [e].[IntC] OR [e].[NullableIntA] IS NULL
+""");
+    }
+
+    public override async Task Compare_complex_expression_null_checks_propagated(bool async)
+    {
+        await base.Compare_complex_expression_null_checks_propagated(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id]
+FROM [Entities1] AS [e]
+WHERE [e].[NullableIntA] + [e].[NullableIntB] <> [e].[IntC] OR [e].[NullableIntA] IS NULL OR [e].[NullableIntB] IS NULL
+""");
+    }
+
+    public override async Task Compare_nullable_subquery_not_equal(bool async)
+    {
+        await base.Compare_nullable_subquery_not_equal(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id]
+FROM [Entities1] AS [e]
+WHERE CASE
+    WHEN (
+        SELECT TOP(1) [e0].[NullableIntA]
+        FROM [Entities2] AS [e0]
+        WHERE [e0].[Id] = [e].[Id] AND [e0].[NullableIntB] IS NOT NULL) = [e].[IntB] THEN CAST(0 AS bit)
+    ELSE CAST(1 AS bit)
+END = CAST(1 AS bit)
+""");
+    }
+
+    public override async Task Compare_nullable_subquery_not_equal_reversed(bool async)
+    {
+        await base.Compare_nullable_subquery_not_equal_reversed(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id]
+FROM [Entities1] AS [e]
+WHERE CASE
+    WHEN [e].[IntB] = (
+        SELECT TOP(1) [e0].[NullableIntA]
+        FROM [Entities2] AS [e0]
+        WHERE [e0].[Id] = [e].[Id]) THEN CAST(0 AS bit)
+    ELSE CAST(1 AS bit)
+END = CAST(1 AS bit)
+""");
+    }
+
+    public override async Task Project_nullable_subquery_not_equal(bool async)
+    {
+        await base.Project_nullable_subquery_not_equal(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN (
+        SELECT TOP(1) [e0].[NullableIntA]
+        FROM [Entities2] AS [e0]
+        WHERE [e0].[Id] = [e].[Id]) = [e].[IntB] THEN CAST(0 AS bit)
+    ELSE CAST(1 AS bit)
+END
+FROM [Entities1] AS [e]
+ORDER BY [e].[Id]
+""");
+    }
+
+    public override async Task Project_nullable_subquery_equal(bool async)
+    {
+        await base.Project_nullable_subquery_equal(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN (
+        SELECT TOP(1) [e0].[NullableIntA]
+        FROM [Entities2] AS [e0]
+        WHERE [e0].[Id] = [e].[Id]) = [e].[IntB] AND (
+        SELECT TOP(1) [e0].[NullableIntA]
+        FROM [Entities2] AS [e0]
+        WHERE [e0].[Id] = [e].[Id]) IS NOT NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [Entities1] AS [e]
+ORDER BY [e].[Id]
+""");
+    }
+
+    public override async Task Project_nullable_subquery_equal_constant(bool async)
+    {
+        await base.Project_nullable_subquery_equal_constant(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN (
+        SELECT TOP(1) [e0].[NullableIntA]
+        FROM [Entities2] AS [e0]
+        WHERE [e0].[Id] = [e].[Id]) = 1 THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [Entities1] AS [e]
+ORDER BY [e].[Id]
+""");
+    }
+
+    public override async Task Project_negated_nullable_bool_subquery_equal(bool async)
+    {
+        await base.Project_negated_nullable_bool_subquery_equal(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN (
+        SELECT TOP(1) [e0].[NullableBoolA]
+        FROM [Entities2] AS [e0]
+        WHERE [e0].[Id] = [e].[Id]) <> [e].[BoolB] THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [Entities1] AS [e]
+ORDER BY [e].[Id]
+""");
+    }
+
+    public override async Task Project_negated_nullable_bool_subquery_not_equal_parameter(bool async)
+    {
+        await base.Project_negated_nullable_bool_subquery_not_equal_parameter(async);
+
+        AssertSql(
+            """
+@value='True' (Nullable = true)
+
+SELECT CASE
+    WHEN (
+        SELECT TOP(1) [e0].[NullableBoolA]
+        FROM [Entities2] AS [e0]
+        WHERE [e0].[Id] = [e].[Id] AND [e0].[NullableBoolB] IS NOT NULL) <> @value THEN CAST(0 AS bit)
+    ELSE CAST(1 AS bit)
+END
+FROM [Entities1] AS [e]
+ORDER BY [e].[Id]
+""");
+    }
+
+    public override async Task Compare_negated_nullable_bool_subquery_not_equal_column(bool async)
+    {
+        await base.Compare_negated_nullable_bool_subquery_not_equal_column(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id]
+FROM [Entities1] AS [e]
+WHERE (
+    SELECT TOP(1) [e0].[NullableBoolA]
+    FROM [Entities2] AS [e0]
+    WHERE [e0].[Id] = [e].[Id] AND [e0].[NullableBoolB] IS NOT NULL) = [e].[BoolB] OR (
+    SELECT TOP(1) [e0].[NullableBoolA]
+    FROM [Entities2] AS [e0]
+    WHERE [e0].[Id] = [e].[Id] AND [e0].[NullableBoolB] IS NOT NULL) IS NULL
+""");
+    }
+
+    public override async Task Project_nullable_subquery_equal_parameter(bool async)
+    {
+        await base.Project_nullable_subquery_equal_parameter(async);
+
+        AssertSql(
+            """
+@value='1' (Nullable = true)
+
+SELECT CASE
+    WHEN (
+        SELECT TOP(1) [e0].[NullableIntA]
+        FROM [Entities2] AS [e0]
+        WHERE [e0].[Id] = [e].[Id]) = @value THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [Entities1] AS [e]
+ORDER BY [e].[Id]
+""");
+    }
+
+    public override async Task Compare_nullable_subquery_with_relational_nulls(bool async)
+    {
+        await base.Compare_nullable_subquery_with_relational_nulls(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id]
+FROM [Entities1] AS [e]
+WHERE (
+    SELECT TOP(1) [e0].[NullableIntA]
+    FROM [Entities2] AS [e0]
+    WHERE [e0].[Id] = [e].[Id]) <> [e].[IntB]
+ORDER BY [e].[Id]
+""");
+    }
+
+    public override async Task Compare_two_nullable_expressions_not_equal(bool async)
+    {
+        await base.Compare_two_nullable_expressions_not_equal(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id]
+FROM [Entities1] AS [e]
+WHERE ((
+    SELECT TOP(1) [e0].[NullableIntA]
+    FROM [Entities2] AS [e0]
+    WHERE [e0].[Id] = [e].[Id]) <> [e].[NullableIntB] OR (
+    SELECT TOP(1) [e0].[NullableIntA]
+    FROM [Entities2] AS [e0]
+    WHERE [e0].[Id] = [e].[Id]) IS NULL OR [e].[NullableIntB] IS NULL) AND ((
+    SELECT TOP(1) [e0].[NullableIntA]
+    FROM [Entities2] AS [e0]
+    WHERE [e0].[Id] = [e].[Id]) IS NOT NULL OR [e].[NullableIntB] IS NOT NULL)
+""");
+    }
+
     public override async Task Compare_nullable_with_null_parameter_equal(bool async)
     {
         await base.Compare_nullable_with_null_parameter_equal(async);
@@ -2993,7 +3223,7 @@ WHERE [e].[NullableStringA] IS NOT NULL
             """
 SELECT [e].[Id]
 FROM [Entities1] AS [e]
-WHERE ISNULL([e].[NullableStringA], [e].[NullableStringB]) = [e].[NullableStringC] OR ([e].[NullableStringA] IS NULL AND [e].[NullableStringB] IS NULL AND [e].[NullableStringC] IS NULL)
+WHERE COALESCE([e].[NullableStringA], [e].[NullableStringB]) = [e].[NullableStringC] OR ([e].[NullableStringA] IS NULL AND [e].[NullableStringB] IS NULL AND [e].[NullableStringC] IS NULL)
 """);
     }
 
@@ -3005,7 +3235,7 @@ WHERE ISNULL([e].[NullableStringA], [e].[NullableStringB]) = [e].[NullableString
             """
 SELECT [e].[Id]
 FROM [Entities1] AS [e]
-WHERE (ISNULL([e].[NullableStringA], [e].[NullableStringB]) <> [e].[NullableStringC] OR ([e].[NullableStringA] IS NULL AND [e].[NullableStringB] IS NULL) OR [e].[NullableStringC] IS NULL) AND ([e].[NullableStringA] IS NOT NULL OR [e].[NullableStringB] IS NOT NULL OR [e].[NullableStringC] IS NOT NULL)
+WHERE (COALESCE([e].[NullableStringA], [e].[NullableStringB]) <> [e].[NullableStringC] OR ([e].[NullableStringA] IS NULL AND [e].[NullableStringB] IS NULL) OR [e].[NullableStringC] IS NULL) AND ([e].[NullableStringA] IS NOT NULL OR [e].[NullableStringB] IS NOT NULL OR [e].[NullableStringC] IS NOT NULL)
 """);
     }
 
@@ -3017,7 +3247,7 @@ WHERE (ISNULL([e].[NullableStringA], [e].[NullableStringB]) <> [e].[NullableStri
             """
 SELECT [e].[Id]
 FROM [Entities1] AS [e]
-WHERE ISNULL([e].[NullableStringA], [e].[NullableStringB]) = ISNULL([e].[NullableStringC], [e].[StringA])
+WHERE COALESCE([e].[NullableStringA], [e].[NullableStringB]) = COALESCE([e].[NullableStringC], [e].[StringA])
 """);
     }
 
@@ -3178,6 +3408,45 @@ WHERE [e].[StringA] LIKE N'B%'
             """
 SELECT [e].[Id]
 FROM [Entities1] AS [e]
+""");
+    }
+
+    public override async Task Correlated_collection_uses_csharp_semantics(bool async)
+    {
+        await base.Correlated_collection_uses_csharp_semantics(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id], [e0].[Id]
+FROM [Entities1] AS [e]
+LEFT JOIN [Entities2] AS [e0] ON [e].[NullableIntA] = [e0].[NullableIntB] OR ([e].[NullableIntA] IS NULL AND [e0].[NullableIntB] IS NULL)
+ORDER BY [e].[Id]
+""");
+    }
+
+    public override async Task Correlated_collection_uses_csharp_semantics_with_composite_correlation(bool async)
+    {
+        await base.Correlated_collection_uses_csharp_semantics_with_composite_correlation(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id], [e0].[Id]
+FROM [Entities1] AS [e]
+LEFT JOIN [Entities2] AS [e0] ON ([e].[NullableIntA] = [e0].[NullableIntB] OR ([e].[NullableIntA] IS NULL AND [e0].[NullableIntB] IS NULL)) AND ([e].[NullableStringA] = [e0].[NullableStringB] OR ([e].[NullableStringA] IS NULL AND [e0].[NullableStringB] IS NULL))
+ORDER BY [e].[Id]
+""");
+    }
+
+    public override void Correlated_collection_using_relational_null_semantics()
+    {
+        base.Correlated_collection_using_relational_null_semantics();
+
+        AssertSql(
+            """
+SELECT [e].[NullableIntA], [e].[Id], [e0].[Id]
+FROM [Entities1] AS [e]
+LEFT JOIN [Entities2] AS [e0] ON [e].[NullableIntA] = [e0].[NullableIntB]
+ORDER BY [e].[Id]
 """);
     }
 
@@ -4520,6 +4789,56 @@ FROM [Entities1] AS [e]
 """);
     }
 
+    public override async Task Nullable_column_info_propagates_to_else_of_conditional(bool async)
+    {
+        await base.Nullable_column_info_propagates_to_else_of_conditional(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN [e].[NullableStringA] IS NULL THEN [e].[BoolA]
+    WHEN [e].[NullableStringA] <> [e].[StringA] THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [Entities1] AS [e]
+""");
+    }
+
+    public override async Task Nullable_column_info_propagates_to_else_of_conditional_in_predicate(bool async)
+    {
+        await base.Nullable_column_info_propagates_to_else_of_conditional_in_predicate(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id], [e].[BoolA], [e].[BoolB], [e].[BoolC], [e].[IntA], [e].[IntB], [e].[IntC], [e].[NullableBoolA], [e].[NullableBoolB], [e].[NullableBoolC], [e].[NullableIntA], [e].[NullableIntB], [e].[NullableIntC], [e].[NullableStringA], [e].[NullableStringB], [e].[NullableStringC], [e].[StringA], [e].[StringB], [e].[StringC]
+FROM [Entities1] AS [e]
+WHERE CASE
+    WHEN [e].[NullableIntA] IS NULL THEN CASE
+        WHEN [e].[IntB] = [e].[NullableIntB] THEN CAST(1 AS bit)
+        ELSE CAST(0 AS bit)
+    END
+    WHEN [e].[NullableIntC] = [e].[NullableIntA] THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END = CAST(1 AS bit)
+""");
+    }
+
+    public override async Task Nullable_column_info_propagates_to_later_clauses_of_conditional(bool async)
+    {
+        await base.Nullable_column_info_propagates_to_later_clauses_of_conditional(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN [e].[NullableIntA] IS NULL THEN 0
+    WHEN [e].[NullableIntB] IS NULL THEN 1
+    WHEN [e].[NullableIntA] = [e].[NullableIntB] THEN 2
+    ELSE 3
+END
+FROM [Entities1] AS [e]
+""");
+    }
+
     public override async Task Nullable_column_info_doesnt_propagate_between_projections(bool async)
     {
         await base.Nullable_column_info_doesnt_propagate_between_projections(async);
@@ -5115,6 +5434,30 @@ END
 """);
     }
 
+    public override async Task Is_null_on_binary_with_is_not_null_operand(bool async)
+    {
+        await base.Is_null_on_binary_with_is_not_null_operand(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id], [e].[BoolA], [e].[BoolB], [e].[BoolC], [e].[IntA], [e].[IntB], [e].[IntC], [e].[NullableBoolA], [e].[NullableBoolB], [e].[NullableBoolC], [e].[NullableIntA], [e].[NullableIntB], [e].[NullableIntC], [e].[NullableStringA], [e].[NullableStringB], [e].[NullableStringC], [e].[StringA], [e].[StringB], [e].[StringC]
+FROM [Entities1] AS [e]
+WHERE [e].[NullableBoolB] IS NULL
+""");
+    }
+
+    public override async Task Is_not_null_on_binary_with_is_null_operand(bool async)
+    {
+        await base.Is_not_null_on_binary_with_is_null_operand(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id], [e].[BoolA], [e].[BoolB], [e].[BoolC], [e].[IntA], [e].[IntB], [e].[IntC], [e].[NullableBoolA], [e].[NullableBoolB], [e].[NullableBoolC], [e].[NullableIntA], [e].[NullableIntB], [e].[NullableIntC], [e].[NullableStringA], [e].[NullableStringB], [e].[NullableStringC], [e].[StringA], [e].[StringB], [e].[StringC]
+FROM [Entities1] AS [e]
+WHERE [e].[NullableBoolB] IS NOT NULL
+""");
+    }
+
     public override async Task Is_null_on_column_followed_by_OrElse_optimizes_nullability_simple(bool async)
     {
         await base.Is_null_on_column_followed_by_OrElse_optimizes_nullability_simple(async);
@@ -5177,7 +5520,7 @@ WHERE CASE
         WHEN ([e].[NullableStringA] <> [e].[NullableStringB] OR [e].[NullableStringA] IS NULL OR [e].[NullableStringB] IS NULL) AND ([e].[NullableStringA] IS NOT NULL OR [e].[NullableStringB] IS NOT NULL) THEN CAST(1 AS bit)
         ELSE CAST(0 AS bit)
     END
-    WHEN ([e].[NullableStringA] <> [e].[NullableStringC] OR [e].[NullableStringA] IS NULL OR [e].[NullableStringC] IS NULL) AND ([e].[NullableStringA] IS NOT NULL OR [e].[NullableStringC] IS NOT NULL) THEN CAST(1 AS bit)
+    WHEN [e].[NullableStringA] <> [e].[NullableStringC] OR [e].[NullableStringC] IS NULL THEN CAST(1 AS bit)
     ELSE CAST(0 AS bit)
 END = CAST(1 AS bit)
 """);
@@ -5197,7 +5540,7 @@ WHERE CASE
         WHEN [e].[NullableStringA] = [e].[NullableStringB] OR ([e].[NullableStringA] IS NULL AND [e].[NullableStringB] IS NULL) THEN CAST(1 AS bit)
         ELSE CAST(0 AS bit)
     END
-    WHEN ([e].[NullableStringA] <> [e].[NullableStringB] OR [e].[NullableStringA] IS NULL OR [e].[NullableStringB] IS NULL) AND ([e].[NullableStringA] IS NOT NULL OR [e].[NullableStringB] IS NOT NULL) THEN CAST(1 AS bit)
+    WHEN [e].[NullableStringA] <> [e].[NullableStringB] THEN CAST(1 AS bit)
     ELSE CAST(0 AS bit)
 END = CAST(1 AS bit)
 """);
@@ -5236,8 +5579,7 @@ WHERE [e].[NullableBoolA] IS NULL OR CASE
         WHEN [e].[NullableBoolB] <> [e].[NullableBoolA] OR [e].[NullableBoolB] IS NULL THEN CAST(1 AS bit)
         ELSE CAST(0 AS bit)
     END
-    WHEN [e].[NullableBoolA] <> [e].[NullableBoolB] OR [e].[NullableBoolB] IS NULL THEN CAST(1 AS bit)
-    ELSE CAST(0 AS bit)
+    ELSE [e].[NullableBoolA] ^ [e].[NullableBoolB]
 END = CAST(1 AS bit)
 """);
     }
@@ -5257,10 +5599,10 @@ WHERE CASE
         ELSE CAST(0 AS bit)
     END
     WHEN [e].[NullableBoolC] IS NULL THEN CASE
-        WHEN ([e].[NullableBoolA] <> [e].[NullableBoolC] OR [e].[NullableBoolA] IS NULL OR [e].[NullableBoolC] IS NULL) AND ([e].[NullableBoolA] IS NOT NULL OR [e].[NullableBoolC] IS NOT NULL) THEN CAST(1 AS bit)
+        WHEN [e].[NullableBoolA] <> [e].[NullableBoolC] OR [e].[NullableBoolC] IS NULL THEN CAST(1 AS bit)
         ELSE CAST(0 AS bit)
     END
-    WHEN ([e].[NullableBoolC] <> [e].[NullableBoolA] OR [e].[NullableBoolC] IS NULL OR [e].[NullableBoolA] IS NULL) AND ([e].[NullableBoolC] IS NOT NULL OR [e].[NullableBoolA] IS NOT NULL) THEN CAST(1 AS bit)
+    WHEN [e].[NullableBoolC] <> [e].[NullableBoolA] THEN CAST(1 AS bit)
     ELSE CAST(0 AS bit)
 END = CAST(1 AS bit)
 """);

@@ -80,6 +80,42 @@ WHERE DATEPART(year, DATEADD(year, CAST(1 AS int), [b].[DateTime])) = 1999
 """);
     }
 
+    public override async Task AddMicroseconds()
+    {
+        await base.AddMicroseconds();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE DATEPART(millisecond, DATEADD(microsecond, CAST(500000.0E0 AS int), [b].[DateTime])) = 623
+""");
+    }
+
+    public override async Task AddMonths_past_end_of_month_gives_last_day_of_month()
+    {
+        await base.AddMonths_past_end_of_month_gives_last_day_of_month();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE DATEADD(month, CAST(1 AS int), DATEADD(day, CAST(27.0E0 AS int), [b].[DateTime])) = '1998-06-30T15:30:10.0000000'
+""");
+    }
+
+    public override async Task AddYears_from_leap_day_gives_last_day_of_February()
+    {
+        await base.AddYears_from_leap_day_gives_last_day_of_February();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE DATEADD(year, CAST(1 AS int), DATEADD(day, CAST(666.0E0 AS int), [b].[DateTime])) = '2001-02-28T15:30:10.0000000'
+""");
+    }
+
     public override async Task Year()
     {
         await base.Year();
@@ -173,6 +209,20 @@ WHERE DATEPART(second, [b].[DateTime]) = 10
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
 WHERE DATEPART(millisecond, [b].[DateTime]) = 123
+""");
+    }
+
+    public override async Task Ticks()
+    {
+        await base.Ticks();
+
+        AssertSql(
+            """
+@ticks='630298926101234960'
+
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE CAST(DATEDIFF(day, '0001-01-01T00:00:00.0000000', [b].[DateTime]) AS bigint) * CAST(864000000000 AS bigint) + CAST(DATEDIFF(second, CONVERT(date, [b].[DateTime]), [b].[DateTime]) AS bigint) * CAST(10000000 AS bigint) + CAST(DATEPART(nanosecond, [b].[DateTime]) / 100 AS bigint) = @ticks
 """);
     }
 
@@ -294,6 +344,32 @@ FROM [BasicTypesEntities] AS [b]
         AssertSql(
             """
 SELECT DATETRUNC(hour, [b].[DateTime])
+FROM [BasicTypesEntities] AS [b]
+""");
+    }
+
+    [Fact]
+    public virtual async Task Add_to_constant_outside_the_datetime_range()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<BasicTypesEntity>().Select(b => new DateTime(1, 1, 2).AddDays(b.Id)));
+
+        AssertSql(
+            """
+SELECT DATEADD(day, CAST(CAST([b].[Id] AS float) AS int), CAST('0001-01-02T00:00:00.0000000' AS datetime2))
+FROM [BasicTypesEntities] AS [b]
+""");
+    }
+
+    [Fact]
+    public virtual async Task Add_to_constant_with_sub_second_precision()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<BasicTypesEntity>().Select(b => new DateTime(2020, 1, 1, 12, 30, 45).AddTicks(1234567).AddDays(b.Id)));
+
+        AssertSql(
+            """
+SELECT DATEADD(day, CAST(CAST([b].[Id] AS float) AS int), CAST('2020-01-01T12:30:45.1234567' AS datetime2))
 FROM [BasicTypesEntities] AS [b]
 """);
     }

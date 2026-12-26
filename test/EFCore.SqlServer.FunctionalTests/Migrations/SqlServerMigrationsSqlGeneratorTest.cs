@@ -97,6 +97,45 @@ ALTER TABLE [People] ADD [Id] int NOT NULL DEFAULT N'';
     }
 
     [Fact]
+    public virtual void AddColumnOperation_default_constraint_name_with_closing_bracket()
+    {
+        Generate(
+            new AddColumnOperation
+            {
+                Table = "People",
+                Name = "Age",
+                ClrType = typeof(int),
+                ColumnType = "int",
+                DefaultValue = 0,
+                IsNullable = false,
+                [RelationalAnnotationNames.DefaultConstraintName] = "DF_People]Age"
+            });
+
+        AssertSql(
+            """
+ALTER TABLE [People] ADD [Age] int NOT NULL CONSTRAINT [DF_People]]Age] DEFAULT 0;
+""");
+    }
+
+    [Fact]
+    public virtual void DropColumnOperation_default_constraint_name_with_closing_bracket()
+    {
+        Generate(
+            new DropColumnOperation
+            {
+                Table = "People",
+                Name = "Age",
+                [RelationalAnnotationNames.DefaultConstraintName] = "DF_People]Age"
+            });
+
+        AssertSql(
+            """
+ALTER TABLE [People] DROP CONSTRAINT [DF_People]]Age];
+ALTER TABLE [People] DROP COLUMN [Age];
+""");
+    }
+
+    [Fact]
     public virtual void AddColumnOperation_identity_legacy()
     {
         Generate(
@@ -220,7 +259,7 @@ ALTER TABLE [CustomersHistory] ADD [Number] int NOT NULL DEFAULT 0;
 GO
 
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomersHistory]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomersHistory]))')
 """);
     }
 
@@ -286,7 +325,7 @@ ALTER TABLE [CustomersHistory] ALTER COLUMN [Number] int NOT NULL;
 GO
 
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomersHistory]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomersHistory]))')
 """);
     }
 
@@ -360,7 +399,7 @@ ALTER TABLE [CustomersHistory] ADD DEFAULT 0 FOR [Number];
 GO
 
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomersHistory]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomersHistory]))')
 """);
     }
 
@@ -549,6 +588,33 @@ ALTER TABLE [People] ALTER COLUMN [LuckyNumber] int NOT NULL;
             """
 ALTER TABLE [People] ADD FOREIGN KEY ([SpouseId]) REFERENCES [People];
 """);
+    }
+
+    public override void CreateTableOperation_with_foreign_key_on_update()
+    {
+        base.CreateTableOperation_with_foreign_key_on_update();
+
+        AssertSql(
+            """
+CREATE TABLE [People] (
+    [Id] int NOT NULL,
+    [SpouseId] int NULL,
+    CONSTRAINT [PK_People] PRIMARY KEY ([Id]),
+    CONSTRAINT [FK_People_People_SpouseId] FOREIGN KEY ([SpouseId]) REFERENCES [People] ([Id]) ON UPDATE NO ACTION ON DELETE SET NULL
+);
+""");
+    }
+
+    public override void CreateTableOperation_with_deferrable_initially_deferred_foreign_key()
+    {
+        var ex = Assert.Throws<NotSupportedException>(base.CreateTableOperation_with_deferrable_initially_deferred_foreign_key);
+        Assert.Equal(SqlServerStrings.DeferrableConstraintsNotSupported("FK_People_People_SpouseId", "People"), ex.Message);
+    }
+
+    public override void CreateTableOperation_with_deferrable_initially_immediate_foreign_key()
+    {
+        var ex = Assert.Throws<NotSupportedException>(base.CreateTableOperation_with_deferrable_initially_immediate_foreign_key);
+        Assert.Equal(SqlServerStrings.DeferrableConstraintsNotSupported("FK_People_People_SpouseId", "People"), ex.Message);
     }
 
     [Fact]

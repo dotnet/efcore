@@ -2,8 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Query.Internal;
 
@@ -21,6 +24,41 @@ public static class RelationalJsonUtilities
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+#pragma warning disable EF1001 // Internal EF Core API usage.
+    public static object? ReadJsonScalar(JsonElement element, object? value, JsonValueReaderWriter readerWriter, DbContext? context = null)
+        => element.ValueKind switch
+        {
+            JsonValueKind.Null => null,
+            JsonValueKind.String => element.GetString(),
+            JsonValueKind.Number => (readerWriter is IJsonConvertedValueReaderWriter converted
+                ? converted.Converter.ConvertToProvider(value, context)
+                : value is Enum
+                    ? Convert.ToDecimal(value, CultureInfo.InvariantCulture)
+                    : value) ?? ReadNumber(element, readerWriter),
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => element.GetRawText()
+        };
+
+    private static object ReadNumber(JsonElement element, JsonValueReaderWriter readerWriter)
+    {
+        var providerType = readerWriter is IJsonConvertedValueReaderWriter converted
+            ? converted.Converter.ProviderClrType
+            : readerWriter.ValueType;
+        return providerType.UnwrapNullableType() == typeof(decimal)
+            ? element.GetDecimal()
+            : element.TryGetInt64(out var number)
+                ? number
+                : (object)element.GetDouble();
+    }
+#pragma warning restore EF1001
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public static readonly MethodInfo SerializeComplexTypeToJsonMethod =
         typeof(RelationalJsonUtilities).GetTypeInfo().GetDeclaredMethod(nameof(SerializeComplexTypeToJson))!;
 
@@ -30,7 +68,8 @@ public static class RelationalJsonUtilities
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static string? SerializeComplexTypeToJson(IComplexType complexType, object? value, bool collection)
+    public static string? SerializeComplexTypeToJson(
+        IComplexType complexType, object? value, bool collection, DbContext? context = null)
     {
         // Note that we treat toplevel null differently: we return a relational NULL for that case. For nested nulls,
         // we return JSON null string (so you get { "foo": null })
@@ -89,7 +128,7 @@ public static class RelationalJsonUtilities
                 Check.DebugAssert(jsonPropertyName is not null);
                 writer.WritePropertyName(jsonPropertyName);
 
-                var jsonValueReaderWriter = property.GetJsonValueReaderWriter() ?? property.GetTypeMapping().JsonValueReaderWriter;
+                var jsonValueReaderWriter = property.GetTypeMapping().JsonValueReaderWriter;
 
                 var propertyValue = property.GetGetter().GetClrValue(objectValue);
                 if (propertyValue is null && jsonValueReaderWriter?.HandlesNullWrites != true)
@@ -104,7 +143,7 @@ public static class RelationalJsonUtilities
                 else
                 {
                     Check.DebugAssert(jsonValueReaderWriter is not null, "Missing JsonValueReaderWriter on JSON property");
-                    jsonValueReaderWriter.ToJson(writer, propertyValue);
+                    jsonValueReaderWriter.ToJson(writer, propertyValue, context);
                 }
             }
 
@@ -127,4 +166,5 @@ public static class RelationalJsonUtilities
             writer.WriteEndObject();
         }
     }
+
 }

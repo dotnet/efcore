@@ -51,7 +51,7 @@ public class SqlServerDatabaseModelFactory(
     /// </summary>
     public override DatabaseModel Create(string connectionString, DatabaseModelFactoryOptions options)
     {
-        using var connection = new SqlConnection(connectionString);
+        using var connection = new SqlConnection(connectionString) { RegisteredApplication = RegisteredApplication.EntityFrameworkCore };
         return Create(connection, options);
     }
 
@@ -321,10 +321,10 @@ WHERE name = '{connection.Database}';
     private static string EscapeLiteral(string s)
         => $"N'{s.Replace("'", "''")}'";
 
-    private IReadOnlyDictionary<string, (string, string)> GetTypeAliases(DbConnection connection)
+    private IReadOnlyDictionary<string, (string StoreType, string SystemType)> GetTypeAliases(DbConnection connection)
     {
         using var command = connection.CreateCommand();
-        var typeAliasMap = new Dictionary<string, (string, string)>(StringComparer.OrdinalIgnoreCase);
+        var typeAliasMap = new Dictionary<string, (string StoreType, string SystemType)>(StringComparer.OrdinalIgnoreCase);
 
         command.CommandText =
             """
@@ -364,7 +364,7 @@ WHERE [t].[is_user_defined] = 1 OR [t].[system_type_id] <> [t].[user_type_id];
         DbConnection connection,
         DatabaseModel databaseModel,
         Func<string, string>? schemaFilter,
-        IReadOnlyDictionary<string, (string storeType, string)> typeAliases)
+        IReadOnlyDictionary<string, (string StoreType, string SystemType)> typeAliases)
     {
         using var command = connection.CreateCommand();
         command.CommandText =
@@ -424,7 +424,7 @@ WHERE "
             // Swap store type if type alias is used
             if (typeAliases.TryGetValue($"[{storeTypeSchema}].[{storeType}]", out var value))
             {
-                storeType = value.storeType;
+                storeType = value.StoreType;
             }
 
             storeType = GetStoreType(storeType, maxLength: 0, precision, scale, vectorDimensions: 0);
@@ -474,7 +474,7 @@ WHERE "
         DbConnection connection,
         DatabaseModel databaseModel,
         Func<string, string, string>? tableFilter,
-        IReadOnlyDictionary<string, (string, string)> typeAliases,
+        IReadOnlyDictionary<string, (string StoreType, string SystemType)> typeAliases,
         string? databaseCollation)
     {
         using var command = connection.CreateCommand();
@@ -684,7 +684,7 @@ AND [v].[is_date_correlation_view] = 0
         IReadOnlyList<DatabaseTable> tables,
         string tableFilter,
         string? viewFilter,
-        IReadOnlyDictionary<string, (string storeType, string typeName)> typeAliases,
+        IReadOnlyDictionary<string, (string StoreType, string TypeName)> typeAliases,
         string? databaseCollation)
     {
         // The vector type is available under all database compatibility levels, so check whether the server knows
@@ -707,6 +707,10 @@ SELECT
     {(supportsVectorType ? "[c].[vector_dimensions]" : "NULL as [vector_dimensions]")},
     [c].[is_nullable],
     [c].[is_identity],
+    CAST(CASE
+        WHEN ([c].[default_object_id] <> 0 AND [dc].[object_id] IS NULL)
+          OR ([c].[default_object_id] = 0 AND [tp].[default_object_id] <> 0)
+        THEN 1 ELSE 0 END AS bit) AS [has_bound_default],
     [dc].[definition] AS [default_sql],
     [dc].[name] AS [default_constraint_name],
     [dc].[is_system_named] AS [default_constraint_is_system_named],
@@ -756,13 +760,13 @@ LEFT JOIN [sys].[default_constraints] AS [dc] ON [c].[object_id] = [dc].[parent_
 
         using var reader = command.ExecuteReader();
         var tableColumnGroups = reader.Cast<DbDataRecord>()
-            .GroupBy(ddr => (tableSchema: ddr.GetValueOrDefault<string>("table_schema"),
-                tableName: ddr.GetFieldValue<string>("table_name")));
+            .GroupBy(ddr => (TableSchema: ddr.GetValueOrDefault<string>("table_schema"),
+                TableName: ddr.GetFieldValue<string>("table_name")));
 
         foreach (var tableColumnGroup in tableColumnGroups)
         {
-            var tableSchema = tableColumnGroup.Key.tableSchema;
-            var tableName = tableColumnGroup.Key.tableName;
+            var tableSchema = tableColumnGroup.Key.TableSchema;
+            var tableName = tableColumnGroup.Key.TableName;
 
             var table = tables.Single(t => t.Schema == tableSchema && t.Name == tableName);
 
@@ -778,6 +782,7 @@ LEFT JOIN [sys].[default_constraints] AS [dc] ON [c].[object_id] = [dc].[parent_
                 var vectorDimensions = dataRecord.GetValueOrDefault<int>("vector_dimensions");
                 var nullable = dataRecord.GetValueOrDefault<bool>("is_nullable");
                 var isIdentity = dataRecord.GetValueOrDefault<bool>("is_identity");
+                var hasBoundDefault = dataRecord.GetValueOrDefault<bool>("has_bound_default");
                 var defaultValueSql = dataRecord.GetValueOrDefault<string>("default_sql");
                 var defaultConstraintName = dataRecord.GetValueOrDefault<string>("default_constraint_name");
                 var defaultConstraintIsSystemNamed = dataRecord.GetValueOrDefault<bool>("default_constraint_is_system_named");
@@ -817,8 +822,8 @@ LEFT JOIN [sys].[default_constraints] AS [dc] ON [c].[object_id] = [dc].[parent_
                 if (fullQualifiedTypeName is not "[sys].[vector]"
                     && typeAliases.TryGetValue(fullQualifiedTypeName, out var value))
                 {
-                    storeType = value.storeType;
-                    systemTypeName = value.typeName;
+                    storeType = value.StoreType;
+                    systemTypeName = value.TypeName;
                 }
                 else
                 {
@@ -838,7 +843,7 @@ LEFT JOIN [sys].[default_constraints] AS [dc] ON [c].[object_id] = [dc].[parent_
                     IsStored = computedIsPersisted,
                     Comment = comment,
                     Collation = collation == databaseCollation ? null : collation,
-                    ValueGenerated = isIdentity
+                    ValueGenerated = isIdentity || hasBoundDefault
                         ? ValueGenerated.OnAdd
                         : storeType == "rowversion"
                             ? ValueGenerated.OnAddOrUpdate
@@ -1049,6 +1054,7 @@ JOIN [TablesAndViews] AS [t] ON [i].[object_id] = [t].[object_id]
 JOIN [sys].[index_columns] AS [ic] ON [i].[object_id] = [ic].[object_id] AND [i].[index_id] = [ic].[index_id]
 JOIN [sys].[columns] AS [c] ON [ic].[object_id] = [c].[object_id] AND [ic].[column_id] = [c].[column_id]
 WHERE [i].[is_hypothetical] = 0
+    AND [i].[index_id] > 0
     AND {tableFilter}
 """;
 
@@ -1078,8 +1084,8 @@ ORDER BY [table_schema], [table_name], [index_name], [ic].[key_ordinal];
         using var reader = command.ExecuteReader();
         var tableGroups = reader.Cast<DbDataRecord>()
             .GroupBy(r => (
-                tableSchema: r.GetValueOrDefault<string>("table_schema"),
-                tableName: r.GetFieldValue<string>("table_name")))
+                TableSchema: r.GetValueOrDefault<string>("table_schema"),
+                TableName: r.GetFieldValue<string>("table_name")))
             .ToDictionary(g => g.Key, g => g.ToList());
 
         foreach (var ((tableSchema, tableName), tableGroup) in tableGroups)
@@ -1314,9 +1320,9 @@ ORDER BY [table_schema], [table_name], [index_name], [jip].[path];
         using var reader = command.ExecuteReader();
         var indexGroups = reader.Cast<DbDataRecord>()
             .GroupBy(r => (
-                tableSchema: r.GetValueOrDefault<string>("table_schema"),
-                tableName: r.GetFieldValue<string>("table_name"),
-                indexName: r.GetFieldValue<string>("index_name")))
+                TableSchema: r.GetValueOrDefault<string>("table_schema"),
+                TableName: r.GetFieldValue<string>("table_name"),
+                IndexName: r.GetFieldValue<string>("index_name")))
             .ToDictionary(g => g.Key, g => g.ToList());
 
         foreach (var ((tableSchema, tableName, indexName), records) in indexGroups)
@@ -1400,8 +1406,8 @@ ORDER BY [table_schema], [table_name], [fic].[column_id];
         using var reader = command.ExecuteReader();
         var tableGroups = reader.Cast<DbDataRecord>()
             .GroupBy(r => (
-                tableSchema: r.GetValueOrDefault<string>("table_schema"),
-                tableName: r.GetFieldValue<string>("table_name")))
+                TableSchema: r.GetValueOrDefault<string>("table_schema"),
+                TableName: r.GetFieldValue<string>("table_name")))
             .ToDictionary(g => g.Key, g => g.ToList());
 
         foreach (var ((tableSchema, tableName), records) in tableGroups)
@@ -1490,6 +1496,9 @@ SELECT
 	SCHEMA_NAME(tab2.[schema_id]) AS [principal_table_schema],
 	[tab2].name AS [principal_table_name],
 	[f].[delete_referential_action_desc],
+	[f].[update_referential_action_desc],
+    [f].[is_disabled],
+	[f].[is_not_trusted],
     [col1].[name] AS [column_name],
     [col2].[name] AS [referenced_column_name]
 FROM [sys].[foreign_keys] AS [f]
@@ -1504,13 +1513,13 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
 
         using var reader = command.ExecuteReader();
         var tableForeignKeyGroups = reader.Cast<DbDataRecord>()
-            .GroupBy(ddr => (tableSchema: ddr.GetValueOrDefault<string>("table_schema"),
-                tableName: ddr.GetFieldValue<string>("table_name")));
+            .GroupBy(ddr => (TableSchema: ddr.GetValueOrDefault<string>("table_schema"),
+                TableName: ddr.GetFieldValue<string>("table_name")));
 
         foreach (var tableForeignKeyGroup in tableForeignKeyGroups)
         {
-            var tableSchema = tableForeignKeyGroup.Key.tableSchema;
-            var tableName = tableForeignKeyGroup.Key.tableName;
+            var tableSchema = tableForeignKeyGroup.Key.TableSchema;
+            var tableName = tableForeignKeyGroup.Key.TableName;
 
             var table = tables.Single(t => t.Schema == tableSchema && t.Name == tableName);
 
@@ -1518,7 +1527,12 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
                 .GroupBy(c => (Name: c.GetValueOrDefault<string>("name"),
                     PrincipalTableSchema: c.GetValueOrDefault<string>("principal_table_schema"),
                     PrincipalTableName: c.GetValueOrDefault<string>("principal_table_name"),
-                    OnDeleteAction: c.GetValueOrDefault<string>("delete_referential_action_desc")));
+                    OnDeleteAction: c.GetValueOrDefault<string>("delete_referential_action_desc"),
+                    OnUpdateAction: c.GetValueOrDefault<string>("update_referential_action_desc"),
+                    IsDisabled: c.GetFieldValue<bool>("is_disabled"),
+                    IsNotTrusted: c.GetFieldValue<bool>("is_not_trusted")))
+                .OrderBy(g => g.Key.IsDisabled)
+                .ThenBy(g => g.Key.IsNotTrusted);
 
             foreach (var foreignKeyGroup in foreignKeyGroups)
             {
@@ -1526,6 +1540,7 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
                 var principalTableSchema = foreignKeyGroup.Key.PrincipalTableSchema;
                 var principalTableName = foreignKeyGroup.Key.PrincipalTableName;
                 var onDeleteAction = foreignKeyGroup.Key.OnDeleteAction;
+                var onUpdateAction = foreignKeyGroup.Key.OnUpdateAction;
 
                 if (principalTableName == null)
                 {
@@ -1562,7 +1577,9 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
                     Table = table,
                     Name = fkName,
                     PrincipalTable = principalTable,
-                    OnDelete = ConvertToReferentialAction(onDeleteAction)
+                    OnDelete = ConvertToReferentialAction(onDeleteAction),
+                    OnUpdate = ConvertToReferentialAction(onUpdateAction),
+                    IsConstrained = !foreignKeyGroup.Key.IsDisabled && !foreignKeyGroup.Key.IsNotTrusted
                 };
 
                 var invalid = false;
@@ -1656,13 +1673,13 @@ ORDER BY [table_schema], [table_name], [tr].[name];
 
         using var reader = command.ExecuteReader();
         var tableGroups = reader.Cast<DbDataRecord>()
-            .GroupBy(ddr => (tableSchema: ddr.GetValueOrDefault<string>("table_schema"),
-                tableName: ddr.GetFieldValue<string>("table_name")));
+            .GroupBy(ddr => (TableSchema: ddr.GetValueOrDefault<string>("table_schema"),
+                TableName: ddr.GetFieldValue<string>("table_name")));
 
         foreach (var tableGroup in tableGroups)
         {
-            var tableSchema = tableGroup.Key.tableSchema;
-            var tableName = tableGroup.Key.tableName;
+            var tableSchema = tableGroup.Key.TableSchema;
+            var tableName = tableGroup.Key.TableName;
 
             var table = tables.Single(t => t.Schema == tableSchema && t.Name == tableName);
 
@@ -1709,8 +1726,8 @@ ORDER BY [table_schema], [table_name], [tr].[name];
     private static string DisplayName(string? schema, string name)
         => (!string.IsNullOrEmpty(schema) ? schema + "." : "") + name;
 
-    private static ReferentialAction? ConvertToReferentialAction(string? onDeleteAction)
-        => onDeleteAction switch
+    private static ReferentialAction? ConvertToReferentialAction(string? referentialAction)
+        => referentialAction switch
         {
             "NO_ACTION" => ReferentialAction.NoAction,
             "CASCADE" => ReferentialAction.Cascade,

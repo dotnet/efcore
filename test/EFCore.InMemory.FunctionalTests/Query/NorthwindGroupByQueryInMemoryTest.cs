@@ -103,6 +103,15 @@ public class NorthwindGroupByQueryInMemoryTest(NorthwindQueryInMemoryFixture<Noo
             () => base.Final_GroupBy_nullable_value_type_key_as_object(async),
             InMemoryStrings.NonComposedGroupByNotSupported);
 
+    // The in-memory provider can't apply a set operation to groupings whose elements are still projected, as string.Join needs.
+    [Theory(Skip = "Set operation over an unflattened GroupBy")]
+    public override Task Concat_of_projected_groupings_with_different_aggregate_arguments(bool async)
+        => base.Concat_of_projected_groupings_with_different_aggregate_arguments(async);
+
+    [Theory(Skip = "Set operation over an unflattened GroupBy")]
+    public override Task Concat_of_projected_groupings_with_string_aggregate(bool async)
+        => base.Concat_of_projected_groupings_with_string_aggregate(async);
+
     // The in-memory provider doesn't implement joining on a client-evaluated GroupBy result
     // (InMemoryQueryExpression.AddJoin throws NotImplementedException); unrelated to the fold under test.
     [Theory(Skip = "Issue#31209")]
@@ -169,6 +178,24 @@ public class NorthwindGroupByQueryInMemoryTest(NorthwindQueryInMemoryFixture<Noo
     public override Task GroupBy_Select_First_ordered_composed(bool async)
         => base.GroupBy_Select_First_ordered_composed(async);
 
+    // The in-memory provider doesn't support composing LINQ operators over an inline collection.
+    public override Task GroupBy_aggregate_as_element_of_inline_collection_composed_over(bool async)
+        => AssertTranslationFailed(() => base.GroupBy_aggregate_as_element_of_inline_collection_composed_over(async));
+
     public override Task SelectMany_correlated_GroupBy_Select_First_ordered(bool async)
         => Assert.ThrowsAsync<NotImplementedException>(() => base.SelectMany_correlated_GroupBy_Select_First_ordered(async));
+
+    // The in-memory provider can't translate a navigation on the result of a FirstOrDefault() subquery in a grouping's
+    // projection.
+    public override Task GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(bool async)
+        => AssertUnableToTranslateEFProperty(
+            () => base.GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(async));
+
+    public override Task GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(bool async)
+        => AssertUnableToTranslateEFProperty(
+            () => base.GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(async));
+
+    public override Task GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(bool async)
+        => AssertUnableToTranslateEFProperty(
+            () => base.GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(async));
 }

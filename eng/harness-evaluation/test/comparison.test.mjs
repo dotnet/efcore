@@ -188,7 +188,7 @@ for (const [stimulusName, paths] of [
     'proposed/test/EFCore.SqlServer.FunctionalTests/Query/OwnedEntityQuerySqlServerTest.cs',
     'proposed/test/EFCore.Sqlite.FunctionalTests/Query/OwnedEntityQuerySqliteTest.cs',
   ]],
-  ['review-single-result-subquery-lifting-addition', ['proposed-optimization.cs', 'regression-tests.cs']],
+  ['review-single-result-subquery-lifting-addition', ['analysis.md', 'regression-tests.cs']],
   ['review-split-query-completion-change', ['split-enumerables.cs', 'completion-tests.cs']],
 ]) {
   test(`${stimulusName} code artifacts reach the comparison judge in either answer order`, async () => {
@@ -198,7 +198,8 @@ for (const [stimulusName, paths] of [
       .map((grader) => grader.config.path).sort(), [...paths].sort());
     const reports = requestedOutputPaths(stimulus);
     const createdPaths = new Set(['regression-tests.cs', 'completion-tests.cs']);
-    const artifacts = paths.map((path, index) => ({ path, content: `public class EvidenceSentinel${index} { }` }));
+    const artifacts = paths.filter((path) => !reports.includes(path))
+      .map((path, index) => ({ path, content: `public class EvidenceSentinel${index} { }` }));
     const patches = artifacts.map(({ path, content }) => createdPaths.has(path)
       ? newFilePatch(path, content)
       : `diff --git a/${path} b/${path}\nindex 1234567..abcdef0 100644\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-original declaration\n+${content}\n`);

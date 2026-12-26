@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal;
@@ -17,6 +18,8 @@ namespace Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
 ///     * When the column type in the WITH clause is a SQL Server "CLR type" - these are incompatible with WITH (e.g. hierarchy id).
 ///     2. Rewrite JsonScalarExpression (JSON_VALUE()) to OPENJSON for when JSON_VALUE() isn't compatible with the type (e.g. binary data
 ///     which needs to be base64-decoded).
+///     3. Restore native json inputs to JSON operations when OPENJSON's WITH clause only supports nvarchar(max).
+///     4. Cast JSON_CONTAINS document arguments to json when OPENJSON actually returns text.
 /// </summary>
 /// <remarks>
 ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -32,8 +35,10 @@ public sealed class SqlServerJsonPostprocessor(
 {
     private readonly List<OuterApplyExpression> _openjsonOuterAppliesToAdd = [];
     private readonly Dictionary<(string, string), ColumnInfo> _columnsToRewrite = [];
-
-    private RelationalTypeMapping? _nvarcharMaxTypeMapping;
+    private readonly Dictionary<string, TableExpressionBase> _tables = [];
+    private readonly HashSet<(string, string)> _jsonColumnsToCast = [];
+    private bool _supportsJsonTypeInOpenJson;
+    private readonly RelationalTypeMapping _nvarcharMaxTypeMapping = typeMappingSource.FindMapping("nvarchar(max)")!;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -42,8 +47,20 @@ public sealed class SqlServerJsonPostprocessor(
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public Expression Process(Expression expression)
+        => Process(expression, supportsJsonTypeInOpenJson: true);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public Expression Process(Expression expression, bool supportsJsonTypeInOpenJson)
     {
         _columnsToRewrite.Clear();
+        _tables.Clear();
+        _jsonColumnsToCast.Clear();
+        _supportsJsonTypeInOpenJson = supportsJsonTypeInOpenJson;
 
         return Visit(expression);
     }
@@ -54,9 +71,9 @@ public sealed class SqlServerJsonPostprocessor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitExtension(Expression expression)
+    protected override Expression VisitExtension(Expression node)
     {
-        switch (expression)
+        switch (node)
         {
             case ShapedQueryExpression shapedQueryExpression:
                 shapedQueryExpression = shapedQueryExpression
@@ -67,12 +84,30 @@ public sealed class SqlServerJsonPostprocessor(
 
             case SelectExpression selectExpression:
             {
+                foreach (var unwrappedTable in selectExpression.Tables.Select(t => t.UnwrapJoin()))
+                {
+                    _tables[unwrappedTable.Alias!] = unwrappedTable;
+                }
+
                 TableExpressionBase[]? newTables = null;
                 Dictionary<(string, string), ColumnInfo>? columnsToRewrite = null;
 
                 for (var i = 0; i < selectExpression.Tables.Count; i++)
                 {
                     var table = selectExpression.Tables[i];
+
+                    if (!_supportsJsonTypeInOpenJson
+                        && table.UnwrapJoin() is SqlServerOpenJsonExpression { ColumnInfos: { } jsonColumnInfos } jsonTable)
+                    {
+                        foreach (var columnInfo in jsonColumnInfos)
+                        {
+                            if (columnInfo.AsJson
+                                && columnInfo.TypeMapping.StoreType.Equals("json", StringComparison.OrdinalIgnoreCase))
+                            {
+                                _jsonColumnsToCast.Add((jsonTable.Alias, columnInfo.Name));
+                            }
+                        }
+                    }
 
                     if (table.UnwrapJoin() is SqlServerOpenJsonExpression { ColumnInfos: { } columnInfos } openJsonExpression
                         // Condition 1: an ordering/projection still refers to the OPENJSON's [key] column - it needs to be preserved.
@@ -82,13 +117,14 @@ public sealed class SqlServerJsonPostprocessor(
                             ||
                             // Condition 2: a column type in the WITH clause is a SQL Server "CLR type" (e.g. hierarchy id).
                             // These are not supported by OPENJSON with WITH.
-                            columnInfos.Any(c => c.TypeMapping.StoreType is "hierarchyid")))
+                            columnInfos.Any(c => c.TypeMapping.StoreType.Equals("hierarchyid", StringComparison.OrdinalIgnoreCase))))
                     {
                         // Remove the WITH clause from the OPENJSON expression
                         var newOpenJsonExpression = openJsonExpression.Update(
                             openJsonExpression.Json,
                             openJsonExpression.Path,
                             columnInfos: null);
+                        _tables[newOpenJsonExpression.Alias] = newOpenJsonExpression;
 
                         table = table switch
                         {
@@ -172,7 +208,41 @@ public sealed class SqlServerJsonPostprocessor(
                     _openjsonOuterAppliesToAdd.Clear();
                 }
 
+                if (result.Alias is { } alias)
+                {
+                    _tables[alias] = result;
+                }
+
+                if (!_supportsJsonTypeInOpenJson
+                    && result.Alias is { } selectAlias)
+                {
+                    foreach (var projection in result.Projection)
+                    {
+                        if (projection.Expression is ColumnExpression column
+                            && _jsonColumnsToCast.Contains((column.TableAlias, column.Name)))
+                        {
+                            _jsonColumnsToCast.Add((selectAlias, projection.Alias));
+                        }
+                    }
+                }
+
                 return result;
+            }
+
+            case SqlFunctionExpression { IsBuiltIn: true, Name: "JSON_CONTAINS", Arguments: [_, _, ..] } jsonContains:
+            {
+                jsonContains = (SqlFunctionExpression)base.VisitExtension(jsonContains);
+                var arguments = jsonContains.Arguments!.ToArray();
+                var json = arguments[0];
+
+                // OPENJSON/WITH on Azure SQL and OPENJSON without WITH return text even when the model uses json.
+                if (RequiresJsonCast(json))
+                {
+                    arguments[0] = sqlExpressionFactory.Convert(json, json.Type, SqlServerJsonTypeMapping.Default);
+                    return jsonContains.Update(jsonContains.Instance, arguments);
+                }
+
+                return jsonContains;
             }
 
             case ColumnExpression columnExpression
@@ -221,7 +291,9 @@ public sealed class SqlServerJsonPostprocessor(
             // decoding.
             // So here we identify problematic JsonScalarExpressions (which translate to JSON_VALUE), and transform them to OUTER APPLY:
             // JSON_VALUE([b].[Json], '$.Foo.Bar') -> CROSS APPLY OPENJSON([b].[Json]) WITH ([Bar] int '$.Foo.Bar') AS [b].
-            case JsonScalarExpression { TypeMapping.StoreTypeNameBase: "varbinary" or "binary" } jsonScalar:
+            case JsonScalarExpression { TypeMapping.StoreTypeNameBase: var storeType } jsonScalar
+                when storeType.Equals("varbinary", StringComparison.OrdinalIgnoreCase)
+                || storeType.Equals("binary", StringComparison.OrdinalIgnoreCase):
             {
                 var name = jsonScalar.Path.LastOrDefault(ps => ps.PropertyName is not null).PropertyName
                     ?? (jsonScalar.Json as ColumnExpression)?.Name
@@ -252,19 +324,44 @@ public sealed class SqlServerJsonPostprocessor(
                     jsonScalar.IsNullable);
             }
 
+            case JsonScalarExpression
+            {
+                Json: ColumnExpression { TypeMapping: { } jsonTypeMapping } columnExpression,
+                Path.Count: > 0
+            } jsonScalar
+                when jsonTypeMapping.StoreType.Equals("json", StringComparison.OrdinalIgnoreCase)
+                && jsonScalar.TypeMapping is not SqlServerStructuralJsonTypeMapping
+                && jsonScalar.TypeMapping?.ElementTypeMapping is null
+                && _jsonColumnsToCast.Contains((columnExpression.TableAlias, columnExpression.Name)):
+            {
+                var visited = (JsonScalarExpression)base.VisitExtension(jsonScalar);
+
+                return visited.Update(sqlExpressionFactory.Convert(
+                    columnExpression.ApplyTypeMapping(jsonTypeMapping.WithStoreTypeAndSize("nvarchar(max)", null)),
+                    columnExpression.Type,
+                    jsonTypeMapping));
+            }
+
             // The SQL Server json type cannot be compared ("The JSON data type cannot be compared or sorted, except when using the
             // IS NULL operator"). So we find comparisons that involve the json type, and apply a conversion to string (nvarchar(max))
             // to both sides. We exempt this when one of the sides is a constant null (not required).
             case SqlBinaryExpression
             {
-                OperatorType: ExpressionType.Equal or ExpressionType.NotEqual,
-                Left: var left,
-                Right: var right
-            } comparison
-                when (left.TypeMapping?.StoreType is "json" || right.TypeMapping?.StoreType is "json")
-                && left is not SqlConstantExpression { Value: null }
-                && right is not SqlConstantExpression { Value: null }:
+                OperatorType: ExpressionType.Equal or ExpressionType.NotEqual
+            } comparison:
             {
+                comparison = (SqlBinaryExpression)base.VisitExtension(comparison);
+                var left = comparison.Left;
+                var right = comparison.Right;
+
+                if ((!string.Equals(left.TypeMapping?.StoreType, "json", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(right.TypeMapping?.StoreType, "json", StringComparison.OrdinalIgnoreCase))
+                    || left is SqlConstantExpression { Value: null }
+                    || right is SqlConstantExpression { Value: null })
+                {
+                    return comparison;
+                }
+
                 var stringTypeMapping = typeMappingSource.FindMapping(typeof(string))!;
 
                 return comparison.Update(ConvertToString(left), ConvertToString(right));
@@ -288,7 +385,7 @@ public sealed class SqlServerJsonPostprocessor(
             }
 
             default:
-                return base.VisitExtension(expression);
+                return base.VisitExtension(node);
         }
 
         static bool IsKeyColumn(SqlExpression sqlExpression, string openJsonTableAlias)
@@ -299,6 +396,45 @@ public sealed class SqlServerJsonPostprocessor(
                     Operand: var operand
                 }
                     && IsKeyColumn(operand, openJsonTableAlias));
+
+        bool RequiresJsonCast(SqlExpression json)
+        {
+            if (!string.Equals(json.TypeMapping?.StoreType, "json", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return json switch
+            {
+                JsonScalarExpression scalar => RequiresJsonCast(scalar.Json),
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                ClrTypeChangeExpression clrTypeChange => RequiresJsonCast(clrTypeChange.Operand),
+#pragma warning restore EF1001
+                CollateExpression collate => RequiresJsonCast(collate.Operand),
+                ScalarSubqueryExpression subquery => RequiresJsonCast(subquery.Subquery.Projection[0].Expression),
+                CaseExpression caseExpression
+                    => caseExpression.WhenClauses.Any(c => RequiresJsonCast(c.Result))
+                        || (caseExpression.ElseResult is { } elseResult && RequiresJsonCast(elseResult)),
+                SqlFunctionExpression { IsBuiltIn: true, Name: "COALESCE", Arguments: { } arguments }
+                    => arguments.Any(RequiresJsonCast),
+                SqlConstantExpression or SqlParameterExpression or SqlUnaryExpression { OperatorType: ExpressionType.Convert } => false,
+                ColumnExpression column when _tables.TryGetValue(column.TableAlias, out var table) => table switch
+                {
+                    TableExpression => false,
+                    SqlServerOpenJsonExpression { ColumnInfos: null } => true,
+                    SqlServerOpenJsonExpression { ColumnInfos: { } columns }
+                        when columns.Any(c => c.Name == column.Name && c.AsJson)
+                        => !_supportsJsonTypeInOpenJson,
+                    SelectExpression subquery
+                        => RequiresJsonCast(subquery.Projection.Single(p => p.Alias == column.Name).Expression),
+                    SetOperationBase setOperation
+                        => RequiresJsonCast(setOperation.Source1.Projection.Single(p => p.Alias == column.Name).Expression)
+                            || RequiresJsonCast(setOperation.Source2.Projection.Single(p => p.Alias == column.Name).Expression),
+                    _ => true
+                },
+                _ => true
+            };
+        }
 
         SqlExpression RewriteOpenJsonColumn(ColumnExpression columnExpression, ColumnInfo columnInfo)
         {
@@ -315,7 +451,13 @@ public sealed class SqlServerJsonPostprocessor(
             // The new OPENJSON (without WITH) always projects a `value` column, instead of a properly named column for individual
             // values inside; create a new ColumnExpression with that name.
             SqlExpression rewrittenColumn = new ColumnExpression(
-                "value", columnExpression.TableAlias, columnExpression.Type, _nvarcharMaxTypeMapping, columnExpression.IsNullable);
+                "value",
+                columnExpression.TableAlias,
+                columnExpression.Type,
+                columnInfo.TypeMapping.StoreType.Equals("nvarchar(max)", StringComparison.OrdinalIgnoreCase)
+                    ? columnInfo.TypeMapping
+                    : _nvarcharMaxTypeMapping,
+                columnExpression.IsNullable);
 
             Check.DebugAssert(columnInfo.Path is not null, "Path shouldn't be null in OPENJSON WITH");
             //Check.DebugAssert(
@@ -327,10 +469,8 @@ public sealed class SqlServerJsonPostprocessor(
             {
                 // OPENJSON with WITH specified the store type in the WITH, but the version without just always projects
                 // nvarchar(max); add a CAST to convert.
-                if (columnInfo.TypeMapping.StoreType != "nvarchar(max)")
+                if (!columnInfo.TypeMapping.StoreType.Equals("nvarchar(max)", StringComparison.OrdinalIgnoreCase))
                 {
-                    _nvarcharMaxTypeMapping ??= typeMappingSource.FindMapping("nvarchar(max)");
-
                     rewrittenColumn = sqlExpressionFactory.Convert(
                         rewrittenColumn,
                         columnExpression.Type,

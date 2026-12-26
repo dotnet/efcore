@@ -32,6 +32,7 @@ public class DbContextOperations
     private readonly string[] _args;
     private readonly AppServiceProviderFactory _appServicesFactory;
     private readonly DesignTimeServicesBuilder _servicesBuilder;
+    private readonly string? _targetFramework;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -48,7 +49,8 @@ public class DbContextOperations
         string? rootNamespace,
         string? language,
         bool nullable,
-        string[]? args)
+        string[]? args,
+        string? targetFramework = null)
         : this(
             reporter,
             assembly,
@@ -59,7 +61,8 @@ public class DbContextOperations
             language,
             nullable,
             args,
-            new AppServiceProviderFactory(startupAssembly, reporter))
+            new AppServiceProviderFactory(startupAssembly, reporter),
+            targetFramework)
     {
     }
 
@@ -79,7 +82,8 @@ public class DbContextOperations
         string? language,
         bool nullable,
         string[]? args,
-        AppServiceProviderFactory appServicesFactory)
+        AppServiceProviderFactory appServicesFactory,
+        string? targetFramework = null)
     {
         _reporter = reporter;
         _assembly = assembly;
@@ -92,6 +96,7 @@ public class DbContextOperations
         _args = args ?? [];
         _appServicesFactory = appServicesFactory;
         _servicesBuilder = new DesignTimeServicesBuilder(assembly, startupAssembly, reporter, _args);
+        _targetFramework = targetFramework;
     }
 
     /// <summary>
@@ -168,7 +173,8 @@ public class DbContextOperations
         bool scaffoldModel,
         bool precompileQueries,
         bool nativeAot,
-        string? langVersion = null)
+        string? langVersion = null,
+        bool fullyQualifyTypes = false)
     {
         var optimizeAllInAssembly = contextTypeName == "*";
         var contexts = optimizeAllInAssembly ? CreateAllContexts() : [CreateContext(contextTypeName)];
@@ -190,6 +196,7 @@ public class DbContextOperations
                     optimizeAllInAssembly,
                     nativeAot,
                     langVersion,
+                    fullyQualifyTypes,
                     generatedFiles,
                     generatedFileNames);
                 contextOptimized = true;
@@ -222,6 +229,7 @@ public class DbContextOperations
         bool optimizeAllInAssembly,
         bool nativeAot,
         string? langVersion,
+        bool fullyQualifyTypes,
         List<string> generatedFiles,
         HashSet<string> generatedFileNames)
     {
@@ -233,9 +241,13 @@ public class DbContextOperations
         if (scaffoldModel
             && (!optimizeAllInAssembly || contextType.Assembly == _assembly))
         {
-            generatedFiles.AddRange(
-                ScaffoldCompiledModel(
-                    outputDir, modelNamespace, context, suffix, nativeAot, langVersion, services, generatedFileNames));
+            using (CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = fullyQualifyTypes }))
+            {
+                generatedFiles.AddRange(
+                    ScaffoldCompiledModel(
+                        outputDir, modelNamespace, context, suffix, nativeAot, langVersion, services, generatedFileNames));
+            }
+
             if (precompileQueries)
             {
                 memberAccessReplacements = ((IRuntimeModel)context.GetService<IDesignTimeModel>().Model).GetUnsafeAccessors();
@@ -289,8 +301,9 @@ public class DbContextOperations
 
         var scaffolder = services.GetRequiredService<ICompiledModelScaffolder>();
         var databaseProvider = context.GetService<IDatabaseProvider>();
+        var code = services.GetRequiredService<ICSharpHelper>();
 
-        var finalModelNamespace = modelNamespace ?? GetNamespaceFromOutputPath(outputDir) ?? "";
+        var finalModelNamespace = modelNamespace ?? GetNamespaceFromOutputPath(outputDir, code) ?? "";
 
         var scaffoldedFiles = scaffolder.ScaffoldModel(
             context.GetService<IDesignTimeModel>().Model,
@@ -344,7 +357,7 @@ public class DbContextOperations
             // Set _EFGenerationStage to a non-empty value so that the design-time build performed by
             // OpenProjectAsync below doesn't re-trigger the EF file generation targets. Otherwise the
             // generation targets would invoke this operation again, resulting in a fork bomb.
-            workspace = MSBuildWorkspace.Create(new Dictionary<string, string> { ["_EFGenerationStage"] = "build" });
+            workspace = MSBuildWorkspace.Create(CreateMSBuildWorkspaceProperties(_targetFramework));
             workspace.LoadMetadataForReferencedProjects = true;
 #pragma warning disable CS0618 // Obsolete
             workspace.WorkspaceFailed += (_, e)
@@ -418,9 +431,20 @@ public class DbContextOperations
         return CompiledModelScaffolder.WriteFiles(generatedFiles, outputDir);
     }
 
-    private string? GetNamespaceFromOutputPath(string directoryPath)
+    internal static Dictionary<string, string> CreateMSBuildWorkspaceProperties(string? targetFramework)
     {
-        var subNamespace = SubnamespaceFromOutputPath(_projectDir, directoryPath);
+        var properties = new Dictionary<string, string> { ["_EFGenerationStage"] = "build" };
+        if (!string.IsNullOrEmpty(targetFramework))
+        {
+            properties["TargetFramework"] = targetFramework;
+        }
+
+        return properties;
+    }
+
+    private string? GetNamespaceFromOutputPath(string directoryPath, ICSharpHelper code)
+    {
+        var subNamespace = SubnamespaceFromOutputPath(_projectDir, directoryPath, code);
         return string.IsNullOrEmpty(subNamespace)
             ? _rootNamespace
             : string.IsNullOrEmpty(_rootNamespace)
@@ -431,7 +455,7 @@ public class DbContextOperations
     // if outputDir is a subfolder of projectDir, then use each subfolder as a sub-namespace
     // --output-dir $(projectFolder)/A/B/C
     // => "namespace $(rootnamespace).A.B.C"
-    private static string? SubnamespaceFromOutputPath(string projectDir, string outputDir)
+    private static string? SubnamespaceFromOutputPath(string projectDir, string outputDir, ICSharpHelper code)
     {
         if (!outputDir.StartsWith(projectDir, StringComparison.Ordinal))
         {
@@ -441,8 +465,7 @@ public class DbContextOperations
         var subPath = outputDir[projectDir.Length..];
 
         return !string.IsNullOrWhiteSpace(subPath)
-            ? string.Join(
-                ".",
+            ? code.Namespace(
                 subPath.Split(
                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
             : null;
@@ -653,20 +676,37 @@ public class DbContextOperations
                 return contexts!;
             }
 
-            // Look for DbContext classes registered in the service provider
-            var appServices = _appServicesFactory.Create(_args);
-            foreach (var options in appServices.GetServices<DbContextOptions>())
+            // Look for DbContext classes registered in the service provider.
+            // If every context found so far can be created without the service provider, then the service provider
+            // is only used to look for additional contexts, so failures here must not prevent using the ones we have.
+            var serviceProviderIsOptional = contexts.Count > 0 && contexts.Values.All(f => f != null);
+            IServiceProvider? appServices = null;
+            try
             {
-                var context = options.ContextType;
-                if (contexts.ContainsKey(context))
+                appServices = _appServicesFactory.Create(_args);
+                foreach (var options in appServices.GetServices<DbContextOptions>())
                 {
-                    continue;
+                    var context = options.ContextType;
+                    if (contexts.ContainsKey(context))
+                    {
+                        continue;
+                    }
+
+                    _reporter.WriteVerbose(DesignStrings.FoundDbContext(context.ShortDisplayName()));
+                    contexts.Add(
+                        context,
+                        FindContextFactory(context));
+                }
+            }
+            catch (Exception ex) when (serviceProviderIsOptional)
+            {
+                if (ex is TargetInvocationException)
+                {
+                    ex = ex.InnerException!;
                 }
 
-                _reporter.WriteVerbose(DesignStrings.FoundDbContext(context.ShortDisplayName()));
-                contexts.Add(
-                    context,
-                    FindContextFactory(context));
+                _reporter.WriteVerbose(ex.ToString());
+                _reporter.WriteWarning(DesignStrings.ServiceProviderContextDiscoveryFailed(ex.Message));
             }
 
             if (!string.IsNullOrEmpty(name))
@@ -679,7 +719,7 @@ public class DbContextOperations
                 if (contextPair.Value == null)
                 {
                     var context = contextPair.Key;
-                    contexts[context] = CreateContextFromServiceProvider(appServices, context);
+                    contexts[context] = CreateContextFromServiceProvider(appServices!, context);
                 }
             }
         }

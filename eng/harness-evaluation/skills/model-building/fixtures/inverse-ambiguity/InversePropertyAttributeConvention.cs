@@ -78,4 +78,15 @@ public class InversePropertyAttributeConvention : NavigationAttributeConventionB
         inverseTuple.References.Add((navigation, entityType));
         return inverseTuple.References;
     }
+
+    private static Dictionary<string, (MemberInfo Navigation, List<(MemberInfo Navigation, IConventionEntityType EntityType)> References)>?
+        GetInverseNavigations(
+            IConventionAnnotatable entityType)
+        => entityType.FindAnnotation(CoreAnnotationNames.InverseNavigations)?.Value
+            as Dictionary<string, (MemberInfo Navigation, List<(MemberInfo Navigation, IConventionEntityType EntityType)> References)>;
+
+    private static void SetInverseNavigations(
+        IConventionAnnotatableBuilder entityTypeBuilder,
+        Dictionary<string, (MemberInfo Navigation, List<(MemberInfo Navigation, IConventionEntityType EntityType)> References)> inverseNavigations)
+        => entityTypeBuilder.HasAnnotation(CoreAnnotationNames.InverseNavigations, inverseNavigations);
 }

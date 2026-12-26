@@ -14,6 +14,48 @@ namespace Microsoft.EntityFrameworkCore.Infrastructure;
 
 public class SqlServerModelValidatorTest : RelationalModelValidatorTest
 {
+    [Fact] // Issue #39600
+    public void Scalar_collection_warning_identifies_the_configuration_before_contains_translation_fails()
+    {
+        var options = new DbContextOptionsBuilder()
+            .UseSqlServer()
+            .UseLoggerFactory(LoggerFactory)
+            .Options;
+        var id = Guid.NewGuid();
+
+        using (var context = new ScalarCollectionQueryContext(options))
+        {
+            Assert.Throws<InvalidOperationException>(
+                () => context.Set<CollectionQueryRoom>().Where(r => r.Required.Contains(id)).ToQueryString());
+            var warning = Assert.Single(LoggerFactory.Log, e => e.Id == CoreEventId.AccidentalScalarCollection);
+            Assert.Contains("PrimitiveCollection()", warning.Message);
+        }
+
+        LoggerFactory.Clear();
+        using var collectionContext = new PrimitiveCollectionQueryContext(options);
+        var sql = collectionContext.Set<CollectionQueryRoom>().Where(r => r.Required.Contains(id)).ToQueryString();
+        Assert.Contains("OPENJSON", sql);
+        Assert.DoesNotContain(LoggerFactory.Log, e => e.Id == CoreEventId.AccidentalScalarCollection);
+    }
+
+    private class CollectionQueryRoom
+    {
+        public int Id { get; set; }
+        public Guid[] Required { get; set; } = [];
+    }
+
+    private class ScalarCollectionQueryContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<CollectionQueryRoom>().Property(r => r.Required).IsRequired();
+    }
+
+    private class PrimitiveCollectionQueryContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<CollectionQueryRoom>().PrimitiveCollection(r => r.Required).IsRequired();
+    }
+
     [Fact] // Issue #34324
     public virtual void Throws_for_nested_primitive_collections()
     {
@@ -95,6 +137,47 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
         var keyProperty = modelBuilder.Model.FindEntityType(typeof(Animal))!.FindProperty(nameof(Animal.Id))!;
         Assert.Equal(ValueGenerated.OnAdd, keyProperty.ValueGenerated);
         Assert.Equal(SqlServerValueGenerationStrategy.Sequence, keyProperty.GetValueGenerationStrategy());
+    }
+
+    [Theory]
+    [InlineData(ConstraintDeferrability.InitiallyImmediate)]
+    [InlineData(ConstraintDeferrability.InitiallyDeferred)]
+    public virtual void Throws_for_deferrable_foreign_key(ConstraintDeferrability deferrability)
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>();
+        modelBuilder.Entity<Cat>().HasOne<Person>().WithMany().HasForeignKey(c => c.Name).HasPrincipalKey(p => p.Name)
+            .HasDeferrability(deferrability);
+
+        VerifyError(
+            SqlServerStrings.DeferrableForeignKeysNotSupported("{'" + nameof(Cat.Name) + "'}", nameof(Cat)),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Passes_for_foreign_key_not_deferrable()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>();
+        modelBuilder.Entity<Cat>().HasOne<Person>().WithMany().HasForeignKey(c => c.Name).HasPrincipalKey(p => p.Name)
+            .HasDeferrability(ConstraintDeferrability.NotDeferrable);
+        modelBuilder.Entity<Dog>().HasOne<Person>().WithMany().HasForeignKey(d => d.Name).HasPrincipalKey(p => p.Name);
+
+        Validate(modelBuilder);
+    }
+
+    public override void Detects_duplicate_foreignKey_names_within_hierarchy_with_different_deferrability()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>();
+        modelBuilder.Entity<Cat>().HasOne<Person>().WithMany().HasForeignKey(c => c.Name).HasPrincipalKey(p => p.Name)
+            .HasConstraintName("FK_Animal_Person_Name").HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
+        modelBuilder.Entity<Dog>().HasOne<Person>().WithMany().HasForeignKey(d => d.Name).HasPrincipalKey(p => p.Name)
+            .HasConstraintName("FK_Animal_Person_Name");
+
+        VerifyError(
+            SqlServerStrings.DeferrableForeignKeysNotSupported("{'" + nameof(Cat.Name) + "'}", nameof(Cat)),
+            modelBuilder);
     }
 
     [Fact]
@@ -1226,6 +1309,56 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
     }
 
     [Fact]
+    public void Temporal_default_period_property_must_be_non_nullable_datetime_when_CLR_property_has_the_same_name()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<OwnerWithDateOnlyPeriodNames>(b =>
+        {
+            b.Ignore(e => e.Owned);
+            b.ToTable(tb => tb.IsTemporal());
+        });
+
+        VerifyError(
+            SqlServerStrings.TemporalPeriodPropertyMustBeNonNullableDateTime(
+                nameof(OwnerWithDateOnlyPeriodNames), "PeriodStart", nameof(DateTime)), modelBuilder);
+    }
+
+    [Fact]
+    public void Temporal_default_period_property_is_not_found_when_CLR_property_with_the_same_name_is_ignored()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<OwnerWithDateOnlyPeriodNames>(b =>
+        {
+            b.Ignore(e => e.Owned);
+            b.Ignore(e => e.PeriodStart);
+            b.ToTable(tb => tb.IsTemporal());
+        });
+
+        VerifyError(
+            SqlServerStrings.TemporalExpectedPeriodPropertyNotFound(nameof(OwnerWithDateOnlyPeriodNames), "PeriodStart"),
+            modelBuilder);
+    }
+
+    [Fact]
+    public void Temporal_period_property_explicitly_mapped_to_non_DateTime_CLR_property_throws()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<OwnerWithDateOnlyPeriodNames>(b =>
+        {
+            b.Ignore(e => e.Owned);
+            b.ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("PeriodStart");
+                ttb.HasPeriodEnd("ValidTo");
+            }));
+        });
+
+        VerifyError(
+            SqlServerStrings.TemporalPeriodPropertyMustBeNonNullableDateTime(
+                nameof(OwnerWithDateOnlyPeriodNames), "PeriodStart", nameof(DateTime)), modelBuilder);
+    }
+
+    [Fact]
     public void Temporal_period_property_must_be_mapped_to_datetime2()
     {
         var modelBuilder = CreateConventionModelBuilder();
@@ -1338,6 +1471,55 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
         Assert.Equal(2, ownerEntity.FindProperty("End")!.GetPrecision());
         Assert.Equal(2, ownedEntity.FindProperty("Start")!.GetPrecision());
         Assert.Equal(2, ownedEntity.FindProperty("End")!.GetPrecision());
+    }
+
+    [Fact]
+    public void Temporal_table_with_owned_type_with_non_DateTime_CLR_properties_named_like_default_periods_passes_validation()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<OwnerWithDateOnlyPeriodNames>(b =>
+        {
+            b.ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom").HasColumnName("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo").HasColumnName("ValidTo");
+            }));
+            b.OwnsOne(x => x.Owned).ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom").HasColumnName("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo").HasColumnName("ValidTo");
+            }));
+        });
+
+        Validate(modelBuilder);
+
+        foreach (var entityType in new[]
+                 {
+                     modelBuilder.Model.FindEntityType(typeof(OwnerWithDateOnlyPeriodNames))!,
+                     modelBuilder.Model.FindEntityType(typeof(OwnedWithDateOnlyPeriodNames))!
+                 })
+        {
+            Assert.True(entityType.IsTemporal());
+            Assert.Equal("ValidFrom", entityType.GetPeriodStartPropertyName());
+            Assert.Equal("ValidTo", entityType.GetPeriodEndPropertyName());
+
+            foreach (var periodName in new[] { "ValidFrom", "ValidTo" })
+            {
+                var periodProperty = entityType.FindProperty(periodName)!;
+                Assert.True(periodProperty.IsShadowProperty());
+                Assert.Equal(typeof(DateTime), periodProperty.ClrType);
+                Assert.Equal(ValueGenerated.OnAddOrUpdate, periodProperty.ValueGenerated);
+                Assert.Equal(periodName, periodProperty.GetColumnName());
+            }
+
+            foreach (var clrName in new[] { "PeriodStart", "PeriodEnd" })
+            {
+                var clrProperty = entityType.FindProperty(clrName)!;
+                Assert.False(clrProperty.IsShadowProperty());
+                Assert.Equal(typeof(DateOnly), clrProperty.ClrType);
+                Assert.Equal(ValueGenerated.Never, clrProperty.ValueGenerated);
+            }
+        }
     }
 
     #endregion Temporal tables
@@ -1582,22 +1764,37 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
             modelBuilder);
     }
 
-    [Fact]
-    public virtual void Does_not_throw_for_full_text_index_on_string_column()
+    [Theory]
+    [InlineData("nvarchar(max)")]
+    [InlineData("NVARCHAR(max)")]
+    [InlineData("VarCHaR(max)")]
+    public virtual void Does_not_throw_for_full_text_index_on_string_column(string storeType)
     {
         var modelBuilder = CreateConventionModelBuilder();
 
-        modelBuilder.Entity<FullTextEntityValid>(b => b.HasFullTextIndex(e => e.Title).UseKeyIndex("PK_FullTextEntityValid"));
+        modelBuilder.Entity<FullTextEntityValid>(b =>
+        {
+            b.Property(e => e.Title).HasColumnType(storeType);
+            b.HasFullTextIndex(e => e.Title).UseKeyIndex("PK_FullTextEntityValid");
+        });
 
         Validate(modelBuilder);
     }
 
-    [Fact]
-    public virtual void Does_not_throw_for_full_text_index_on_byte_array_column()
+    [Theory]
+    [InlineData("varbinary(max)")]
+    [InlineData("VARBINARY(max)")]
+    [InlineData("binary(32)")]
+    [InlineData("BINARY(32)")]
+    public virtual void Does_not_throw_for_full_text_index_on_byte_array_column(string storeType)
     {
         var modelBuilder = CreateConventionModelBuilder();
 
-        modelBuilder.Entity<FullTextEntityWithBinary>(b => b.HasFullTextIndex(e => e.Document).UseKeyIndex("PK_FullTextEntityWithBinary"));
+        modelBuilder.Entity<FullTextEntityWithBinary>(b =>
+        {
+            b.Property(e => e.Document).HasColumnType(storeType);
+            b.HasFullTextIndex(e => e.Document).UseKeyIndex("PK_FullTextEntityWithBinary");
+        });
 
         Validate(modelBuilder);
     }
@@ -1693,6 +1890,21 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
     {
         public int Id { get; set; }
         public DateTime DateOfBirth { get; set; }
+    }
+
+    public class OwnerWithDateOnlyPeriodNames
+    {
+        public int Id { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
+        public OwnedWithDateOnlyPeriodNames? Owned { get; set; }
+    }
+
+    public class OwnedWithDateOnlyPeriodNames
+    {
+        public string? Note { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
     }
 
     public class Splitting1

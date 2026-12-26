@@ -5,7 +5,6 @@ using System.Collections;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using System.Security;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -201,9 +200,25 @@ public class CSharpHelper : ICSharpHelper
     /// </summary>
     public virtual string Reference(Type type, bool? fullName = null)
     {
+        if (FullyQualifyTypes)
+        {
+            return type.DisplayName(fullName: true, compilable: true, globallyQualified: true);
+        }
+
         fullName ??= type.IsNested ? ShouldUseFullName(type.DeclaringType!) : ShouldUseFullName(type);
 
         return type.DisplayName(fullName.Value, compilable: true);
+    }
+
+    private static bool FullyQualifyTypes
+        => CSharpCodeGenerationOptions.Current?.FullyQualifyTypes == true;
+
+    // Name of a non-generic type or generic type definition for code that writes the type arguments itself.
+    private static string TypeName(Type type)
+    {
+        var name = type.IsGenericTypeDefinition ? type.Name[..type.Name.IndexOf('`')] : type.Name;
+
+        return FullyQualifyTypes ? $"global::{type.Namespace}.{name}" : name;
     }
 
     /// <summary>
@@ -421,7 +436,8 @@ public class CSharpHelper : ICSharpHelper
     public virtual string Literal(DateOnly value)
         => string.Format(
             CultureInfo.InvariantCulture,
-            "new DateOnly({0}, {1}, {2})",
+            "new {0}({1}, {2}, {3})",
+            TypeName(typeof(DateOnly)),
             value.Year,
             value.Month,
             value.Day);
@@ -435,7 +451,8 @@ public class CSharpHelper : ICSharpHelper
     public virtual string Literal(DateTime value)
         => string.Format(
                 CultureInfo.InvariantCulture,
-                "new DateTime({0}, {1}, {2}, {3}, {4}, {5}, {6}, DateTimeKind.{7})",
+                "new {0}({1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}.{9})",
+                TypeName(typeof(DateTime)),
                 value.Year,
                 value.Month,
                 value.Day,
@@ -443,6 +460,7 @@ public class CSharpHelper : ICSharpHelper
                 value.Minute,
                 value.Second,
                 value.Millisecond,
+                TypeName(typeof(DateTimeKind)),
                 value.Kind)
             + (value.Ticks % 10000 == 0
                 ? ""
@@ -458,7 +476,7 @@ public class CSharpHelper : ICSharpHelper
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual string Literal(DateTimeOffset value)
-        => "new DateTimeOffset(" + Literal(value.DateTime) + ", " + Literal(value.Offset) + ")";
+        => "new " + TypeName(typeof(DateTimeOffset)) + "(" + Literal(value.DateTime) + ", " + Literal(value.Offset) + ")";
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -528,7 +546,7 @@ public class CSharpHelper : ICSharpHelper
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual string Literal(Guid value)
-        => "new Guid(\"" + value + "\")";
+        => "new " + TypeName(typeof(Guid)) + "(\"" + value + "\")";
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -576,16 +594,18 @@ public class CSharpHelper : ICSharpHelper
     {
         var result = value.Millisecond == 0
             ? string.Format(
-                CultureInfo.InvariantCulture, "new TimeOnly({0}, {1}, {2})", value.Hour, value.Minute, value.Second)
+                CultureInfo.InvariantCulture, "new {0}({1}, {2}, {3})", TypeName(typeof(TimeOnly)), value.Hour, value.Minute,
+                value.Second)
             : string.Format(
-                CultureInfo.InvariantCulture, "new TimeOnly({0}, {1}, {2}, {3})", value.Hour, value.Minute, value.Second,
-                value.Millisecond);
+                CultureInfo.InvariantCulture, "new {0}({1}, {2}, {3}, {4})", TypeName(typeof(TimeOnly)), value.Hour, value.Minute,
+                value.Second, value.Millisecond);
 
         if (value.Ticks % 10000 > 0)
         {
             result += string.Format(
                 CultureInfo.InvariantCulture,
-                ".Add(TimeSpan.FromTicks({0}))",
+                ".Add({0}.FromTicks({1}))",
+                TypeName(typeof(TimeSpan)),
                 value.Ticks % 10000);
         }
 
@@ -602,7 +622,8 @@ public class CSharpHelper : ICSharpHelper
         => value.Ticks % 10000 == 0
             ? string.Format(
                 CultureInfo.InvariantCulture,
-                "new TimeSpan({0}, {1}, {2}, {3}, {4})",
+                "new {0}({1}, {2}, {3}, {4}, {5})",
+                TypeName(typeof(TimeSpan)),
                 value.Days,
                 value.Hours,
                 value.Minutes,
@@ -610,7 +631,8 @@ public class CSharpHelper : ICSharpHelper
                 value.Milliseconds)
             : string.Format(
                 CultureInfo.InvariantCulture,
-                "new TimeSpan({0})",
+                "new {0}({1})",
+                TypeName(typeof(TimeSpan)),
                 value.Ticks);
 
     /// <summary>
@@ -647,7 +669,7 @@ public class CSharpHelper : ICSharpHelper
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual string Literal(BigInteger value)
-        => $"BigInteger.Parse(\"{value.ToString(NumberFormatInfo.InvariantInfo)}\", NumberFormatInfo.InvariantInfo)";
+        => $"{TypeName(typeof(BigInteger))}.Parse(\"{value.ToString(NumberFormatInfo.InvariantInfo)}\", {TypeName(typeof(NumberFormatInfo))}.InvariantInfo)";
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -655,8 +677,8 @@ public class CSharpHelper : ICSharpHelper
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual string Literal(Type value, bool? useFullName = null)
-        => $"typeof({Reference(value, useFullName)})";
+    public virtual string Literal(Type value, bool? fullName = null)
+        => $"typeof({Reference(value, fullName)})";
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -783,7 +805,7 @@ public class CSharpHelper : ICSharpHelper
 
         if (tuple.Length == 1)
         {
-            builder.Append("ValueTuple.Create(");
+            builder.Append(TypeName(typeof(ValueTuple))).Append(".Create(");
             AppendItem(tuple[i]);
             builder.Append(')');
 
@@ -883,7 +905,7 @@ public class CSharpHelper : ICSharpHelper
     {
         var builder = new IndentedStringBuilder();
 
-        builder.Append("new List<")
+        builder.Append("new ").Append(TypeName(typeof(List<>))).Append('<')
             .Append(Reference(type))
             .Append(">");
 
@@ -897,15 +919,15 @@ public class CSharpHelper : ICSharpHelper
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual string Literal<TKey, TValue>(Dictionary<TKey, TValue> dict, bool vertical = false)
+    public virtual string Literal<TKey, TValue>(Dictionary<TKey, TValue> values, bool vertical = false)
         where TKey : notnull
-        => Dictionary(typeof(TKey), typeof(TValue), dict, vertical);
+        => Dictionary(typeof(TKey), typeof(TValue), values, vertical);
 
     private string Dictionary(Type keyType, Type valueType, IDictionary dict, bool vertical = false)
     {
         var builder = new IndentedStringBuilder();
 
-        builder.Append("new Dictionary<")
+        builder.Append("new ").Append(TypeName(typeof(Dictionary<,>))).Append('<')
             .Append(Reference(keyType))
             .Append(", ")
             .Append(Reference(valueType))
@@ -1041,16 +1063,34 @@ public class CSharpHelper : ICSharpHelper
             }
         }
 
-        return allValues.Aggregate(
-                (string?)null,
-                (previous, current) =>
-                    previous == null
-                        ? GetSimpleEnumValue(type, Enum.GetName(type, current)!, fullName)
-                        : previous + " | " + GetSimpleEnumValue(type, Enum.GetName(type, current)!, fullName))
-            ?? GetUnnamedEnumValue(type, flags);
+        var composite = allValues.Aggregate(
+            (string?)null,
+            (previous, current) =>
+                previous == null
+                    ? GetSimpleEnumValue(type, Enum.GetName(type, current)!, fullName)
+                    : previous + " | " + GetSimpleEnumValue(type, Enum.GetName(type, current)!, fullName));
+        if (composite == null)
+        {
+            return GetUnnamedEnumValue(type, flags);
+        }
+
+        // Bits that don't correspond to any named flag must still be emitted, otherwise the generated value would differ
+        var unnamedBits = ToUInt64(flags) & ~allValues.Aggregate(0UL, (bits, current) => bits | ToUInt64(current));
+
+        return unnamedBits == 0
+            ? composite
+            : composite + " | " + GetUnnamedEnumValue(type, (Enum)Enum.ToObject(type, unnamedBits));
+
+        static ulong ToUInt64(Enum value)
+            => Type.GetTypeCode(Enum.GetUnderlyingType(value.GetType())) switch
+            {
+                TypeCode.SByte or TypeCode.Int16 or TypeCode.Int32 or TypeCode.Int64
+                    => unchecked((ulong)Convert.ToInt64(value, CultureInfo.InvariantCulture)),
+                _ => Convert.ToUInt64(value, CultureInfo.InvariantCulture)
+            };
     }
 
-    internal static IReadOnlyCollection<Enum> GetFlags(Enum flags)
+    private static IReadOnlyCollection<Enum> GetFlags(Enum flags)
     {
         var values = new List<Enum>();
         var type = flags.GetType();
@@ -1296,7 +1336,7 @@ public class CSharpHelper : ICSharpHelper
 
         if (typeQualified)
         {
-            if (instanceIdentifier is null || fragment.DeclaringType is null || fragment.ChainedCall is not null)
+            if (instanceIdentifier is null || fragment.DeclaringType is null)
             {
                 throw new ArgumentException(DesignStrings.CannotGenerateTypeQualifiedMethodCall);
             }
@@ -1322,7 +1362,8 @@ public class CSharpHelper : ICSharpHelper
                 }
             }
 
-            builder.Append(')');
+            builder.Append(')')
+                .Append(Fragment(fragment.ChainedCall, indent: 1));
 
             return builder.ToString();
         }
@@ -1555,7 +1596,12 @@ public class CSharpHelper : ICSharpHelper
                 first = false;
             }
 
-            builder.Append(SecurityElement.Escape(line));
+            // Only escape the characters that are markup in XML text, so that quotes and apostrophes stay readable (#34714).
+            builder.Append(
+                line
+                    .Replace("&", "&amp;")
+                    .Replace("<", "&lt;")
+                    .Replace(">", "&gt;"));
         }
 
         return builder.ToString();
