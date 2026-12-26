@@ -1963,6 +1963,48 @@ WHERE ((c["$type"] = "Order") AND ARRAY_CONTAINS(@orderIds, c["OrderID"]))
         AssertSql();
     }
 
+    public override async Task FirstOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await AssertTranslationFailed(() => base.FirstOrDefault_over_queryable_projection_compared_to_null(async));
+
+        AssertSql();
+    }
+
+    public override async Task Where_FirstOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await AssertTranslationFailed(() => base.Where_FirstOrDefault_over_queryable_projection_compared_to_null(async));
+
+        AssertSql();
+    }
+
+    public override async Task SingleOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await AssertTranslationFailed(() => base.SingleOrDefault_over_queryable_projection_compared_to_null(async));
+
+        AssertSql();
+    }
+
+    public override async Task LastOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await AssertTranslationFailed(() => base.LastOrDefault_over_queryable_projection_compared_to_null(async));
+
+        AssertSql();
+    }
+
+    public override async Task ElementAtOrDefault_zero_over_queryable_projection_compared_to_null(bool async)
+    {
+        await AssertTranslationFailed(() => base.ElementAtOrDefault_zero_over_queryable_projection_compared_to_null(async));
+
+        AssertSql();
+    }
+
+    public override async Task ElementAtOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await AssertTranslationFailed(() => base.ElementAtOrDefault_over_queryable_projection_compared_to_null(async));
+
+        AssertSql();
+    }
+
     public override async Task FirstOrDefault_over_custom_projection_compared_to_null(bool async)
     {
         // Cosmos client evaluation. Issue #17246.
