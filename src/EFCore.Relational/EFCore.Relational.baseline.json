@@ -12195,6 +12195,9 @@
           "Member": "static readonly Microsoft.Extensions.Logging.EventId BoolWithDefaultWarning"
         },
         {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId BulkImportFallback"
+        },
+        {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId ColumnOrderIgnoredWarning"
         },
         {
@@ -13021,6 +13024,9 @@
         },
         {
           "Member": "static void BatchExecutorFailedToReleaseSavepoint(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Update> diagnostics, System.Type contextType, System.Exception exception);"
+        },
+        {
+          "Member": "static void BulkImportFallback(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Database.Command> diagnostics, string entityType);"
         },
         {
           "Member": "static void BatchExecutorFailedToRollbackToSavepoint(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Update> diagnostics, System.Type contextType, System.Exception exception);"
