@@ -238,7 +238,7 @@ public sealed class EntityDataReader<TEntity> : DbDataReader
             {
                 if (mapping.Converter != null)
                 {
-                    val = mapping.Converter.ConvertToProvider(val);
+                    val = mapping.Converter.ConvertToProvider(val, null);
                 }
 
                 _rowValues[ordinal] = val ?? DBNull.Value;
