@@ -239,6 +239,13 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         SelectExpression select,
         TableExpression table)
     {
+        if (source.ShaperExpression is StructuralTypeShaperExpression { StructuralType: IEntityType entityType }
+            && entityType.FindDiscriminatorProperty() != null
+            && (entityType.BaseType != null || !entityType.GetIsDiscriminatorMappingComplete()))
+        {
+            return base.VisitMethodCall(methodCallExpression);
+        }
+
         var method = methodCallExpression.Method;
         var functionName = method.Name switch
         {
@@ -291,6 +298,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
 
 #pragma warning disable EF1001 // Internal EF Core API usage.
         select.SetTables([fullTextTableFunction]);
+        select.ClearPredicate();
 #pragma warning restore EF1001 // Internal EF Core API usage.
 
         var keyProjectionMember = new ProjectionMember().Append(resultType.GetProperty(nameof(FullTextSearchResult<int>.Key))!);
