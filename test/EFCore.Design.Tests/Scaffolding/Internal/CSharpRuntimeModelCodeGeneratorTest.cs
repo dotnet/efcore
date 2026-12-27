@@ -112,7 +112,7 @@ public class CSharpRuntimeModelCodeGeneratorTest
             .Property(e => e.Value)
             .HasJsonValueReaderWriter<SingletonReaderWriter>();
 
-        var compiledType = CompileModel(builder.FinalizeModel(designTime: true));
+        var compiledType = CompileModel(builder.FinalizeModel(designTime: true), nativeAot: false);
         var compiledModel = (IModel)compiledType.GetProperty("Instance")!.GetValue(null)!;
 
         using var runtimeServices = new ServiceCollection().AddEntityFrameworkSqlite().BuildServiceProvider();
