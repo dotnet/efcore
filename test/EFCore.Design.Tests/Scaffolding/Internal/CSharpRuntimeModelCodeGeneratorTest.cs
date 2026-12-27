@@ -105,6 +105,25 @@ public class CSharpRuntimeModelCodeGeneratorTest
     }
 
     [Fact]
+    public void Compiled_model_uses_instance_for_public_nested_json_reader_writer()
+    {
+        var builder = SqliteTestHelpers.Instance.CreateConventionBuilder();
+        builder.Entity<PrivateSetterEntity>()
+            .Property(e => e.Value)
+            .HasJsonValueReaderWriter<SingletonReaderWriter>();
+
+        var compiledType = CompileModel(builder.FinalizeModel(designTime: true));
+        var compiledModel = (IModel)compiledType.GetProperty("Instance")!.GetValue(null)!;
+
+        using var runtimeServices = new ServiceCollection().AddEntityFrameworkSqlite().BuildServiceProvider();
+        runtimeServices.GetRequiredService<IModelRuntimeInitializer>().Initialize(compiledModel);
+        var compiledProperty = compiledModel.FindEntityType(typeof(PrivateSetterEntity))!
+            .FindProperty(nameof(PrivateSetterEntity.Value))!;
+
+        Assert.Same(SingletonReaderWriter.Instance, compiledProperty.GetJsonValueReaderWriter());
+    }
+
+    [Fact]
     public void Compiled_model_can_be_generated_multiple_times_for_the_same_model()
     {
         var modelBuilder = SqliteTestHelpers.Instance.CreateConventionBuilder();
