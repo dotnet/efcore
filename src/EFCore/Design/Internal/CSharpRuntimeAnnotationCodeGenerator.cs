@@ -635,7 +635,7 @@ public class CSharpRuntimeAnnotationCodeGenerator(CSharpRuntimeAnnotationCodeGen
             && instanceProperty.IsStatic()
             && instanceProperty.GetMethod?.IsPublic == true
             && jsonValueReaderWriterType.IsAssignableFrom(instanceProperty.PropertyType)
-            && jsonValueReaderWriterType.IsPublic)
+            && jsonValueReaderWriterType.IsVisible)
         {
             mainBuilder
                 .Append(codeHelper.Reference(jsonValueReaderWriterType))
