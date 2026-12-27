@@ -108,8 +108,8 @@ public class CSharpRuntimeModelCodeGeneratorTest
     public void Compiled_model_uses_instance_for_public_nested_json_reader_writer()
     {
         var builder = SqliteTestHelpers.Instance.CreateConventionBuilder();
-        builder.Entity<PrivateSetterEntity>()
-            .Property(e => e.Value)
+        builder.Entity<CollectionOwner>()
+            .PrimitiveCollection(e => e.Strings).ElementType()
             .HasJsonValueReaderWriter<SingletonReaderWriter>();
 
         var compiledType = CompileModel(builder.FinalizeModel(designTime: true), nativeAot: false);
@@ -117,10 +117,10 @@ public class CSharpRuntimeModelCodeGeneratorTest
 
         using var runtimeServices = new ServiceCollection().AddEntityFrameworkSqlite().BuildServiceProvider();
         runtimeServices.GetRequiredService<IModelRuntimeInitializer>().Initialize(compiledModel);
-        var compiledProperty = compiledModel.FindEntityType(typeof(PrivateSetterEntity))!
-            .FindProperty(nameof(PrivateSetterEntity.Value))!;
+        var compiledProperty = compiledModel.FindEntityType(typeof(CollectionOwner))!
+            .FindProperty(nameof(CollectionOwner.Strings))!;
 
-        Assert.Same(SingletonReaderWriter.Instance, compiledProperty.GetJsonValueReaderWriter());
+        Assert.Same(SingletonReaderWriter.Instance, compiledProperty.GetElementType()!.GetJsonValueReaderWriter());
     }
 
     [Fact]
@@ -197,6 +197,7 @@ public class CSharpRuntimeModelCodeGeneratorTest
     {
         public int Id { get; set; }
         public List<int> Values { get; set; } = [];
+        public List<string> Strings { get; set; } = [];
     }
 
     public class PrivateSetterEntity
