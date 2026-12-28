@@ -456,6 +456,25 @@ FROM [Blogs] AS [b]
 """);
     }
 
+    public override async Task Update_optional_owned_properties_sharing_columns(bool async)
+    {
+        await base.Update_optional_owned_properties_sharing_columns(async);
+
+        AssertSql(
+            """
+@p='EUR' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [p]
+SET [p].[Currency] = @p,
+    [p].[City] = COALESCE(CASE
+        WHEN [p].[Details_Weight] IS NOT NULL THEN [p].[City]
+    END, N'') + N'!'
+FROM [Product] AS [p]
+WHERE [p].[Details_Weight] IS NOT NULL
+""");
+    }
+
     public override async Task ExecuteUpdate_complex_property_of_owned_reference()
     {
         await base.ExecuteUpdate_complex_property_of_owned_reference();

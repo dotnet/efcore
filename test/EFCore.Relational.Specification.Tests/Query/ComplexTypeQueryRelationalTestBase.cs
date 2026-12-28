@@ -1,11 +1,95 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.TestModels.ComplexTypeModel;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 public abstract class ComplexTypeQueryRelationalTestBase<TFixture>(TFixture fixture) : ComplexTypeQueryTestBase<TFixture>(fixture)
     where TFixture : ComplexTypeQueryRelationalFixtureBase, new()
 {
+    // FirstOrDefault over an empty source returns the default of a non-nullable struct, not null, so a type test on it is true
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Type_test_on_default_complex_struct_from_empty_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<ValuedCustomer>().Where(c => (object)ss.Set<ValuedCustomer>()
+                .Where(other => other.Id == c.Id && other.Id < 0)
+                .Select(other => other.ShippingAddress)
+                .FirstOrDefault() is AddressStruct));
+
+    // DefaultIfEmpty over an empty source returns the default of a non-nullable struct, not null, so a type test on it is true
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Type_test_on_default_complex_struct_from_DefaultIfEmpty(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<ValuedCustomer>()
+                .Where(c => c.Id < 0)
+                .Select(c => c.ShippingAddress)
+                .DefaultIfEmpty()
+                .Select(a => (object)a is AddressStruct));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Type_test_on_default_complex_struct_from_DefaultIfEmpty_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<ValuedCustomer>().Where(c => (object)ss.Set<ValuedCustomer>()
+                .Where(other => other.Id == c.Id && other.Id < 0)
+                .Select(other => other.ShippingAddress)
+                .DefaultIfEmpty()
+                .OrderBy(a => a.ZipCode)
+                .FirstOrDefault() is AddressStruct));
+
+    // Boxing an optional struct keeps it nullable, so a type test on it checks that it's present. Converting it to the struct itself doesn't.
+    [Fact]
+    public virtual async Task Type_test_on_converted_optional_complex_struct()
+    {
+        var contextFactory = await InitializeNonSharedTest<OptionalStructContext>(seed: c => c.SeedAsync());
+        await using var context = contextFactory.CreateDbContext();
+
+        var boxed = await context.Set<OptionalStructContext.Holder>()
+            .OrderBy(e => e.Id)
+            .Select(e => (object?)e.Optional is OptionalStructContext.Value)
+            .ToListAsync();
+#pragma warning disable CS0183 // The expression is always of the provided type
+        var unwrapped = await context.Set<OptionalStructContext.Holder>()
+            .Where(e => e.Optional != null && (OptionalStructContext.Value)e.Optional is OptionalStructContext.Value)
+            .Select(e => e.Id)
+            .ToListAsync();
+#pragma warning restore CS0183
+
+        Assert.Equal([true, false], boxed);
+        Assert.Equal(1, Assert.Single(unwrapped));
+    }
+
+    protected class OptionalStructContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Holder>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.ComplexProperty(e => e.Optional);
+            });
+
+        public Task SeedAsync()
+        {
+            AddRange(new Holder { Id = 1, Optional = new Value { Number = 1 } }, new Holder { Id = 2 });
+
+            return SaveChangesAsync();
+        }
+
+        public class Holder
+        {
+            public int Id { get; set; }
+            public Value? Optional { get; set; }
+        }
+
+        public struct Value
+        {
+            public int Number { get; set; }
+        }
+    }
+
     public override async Task Subquery_over_complex_type(bool async)
     {
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => base.Subquery_over_complex_type(async));

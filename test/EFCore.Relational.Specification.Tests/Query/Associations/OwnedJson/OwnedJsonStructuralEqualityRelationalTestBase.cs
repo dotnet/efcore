@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.EntityFrameworkCore.Query.Associations.OwnedNavigations;
-using Xunit.Sdk;
 
 namespace Microsoft.EntityFrameworkCore.Query.Associations.OwnedJson;
 
@@ -15,10 +14,6 @@ public abstract class OwnedJsonStructuralEqualityRelationalTestBase<TFixture> : 
         Fixture.TestSqlLoggerFactory.Clear();
         Fixture.TestSqlLoggerFactory.SetTestOutputHelper(testOutputHelper);
     }
-
-    // #36401
-    public override Task Associate_with_parameter_null()
-        => Assert.ThrowsAsync<EqualException>(base.Associate_with_parameter_null);
 
     #region Contains
 

@@ -71,6 +71,45 @@ WHERE (c["RequiredAssociate"]["RequiredNestedAssociate"]["Int"] = 8)
 
     #endregion GroupBy
 
+    #region GroupBy element
+
+    public override Task Where_on_root_property_on_GroupBy_First()
+        => AssertTranslationFailed(base.Where_on_root_property_on_GroupBy_First);
+
+    public override Task Where_on_associate_scalar_property_on_GroupBy_First()
+        => AssertTranslationFailed(base.Where_on_associate_scalar_property_on_GroupBy_First);
+
+    public override Task Where_on_nested_associate_scalar_property_on_GroupBy_First()
+        => AssertTranslationFailed(base.Where_on_nested_associate_scalar_property_on_GroupBy_First);
+
+    public override Task Select_multiple_associates_on_GroupBy_OrderByDescending_First()
+        => AssertTranslationFailed(base.Select_multiple_associates_on_GroupBy_OrderByDescending_First);
+
+    public override Task Select_multiple_associates_on_GroupBy_MaxBy()
+        => AssertTranslationFailed(base.Select_multiple_associates_on_GroupBy_MaxBy);
+    public override async Task Where_type_test_on_optional_associate()
+    {
+        await base.Where_type_test_on_optional_associate();
+
+        AssertSql(
+            """
+SELECT VALUE c
+FROM root c
+WHERE ((c["OptionalAssociate"] != null) ?? false)
+""");
+    }
+
+    public override Task Where_type_test_on_optional_associate_on_GroupBy_First()
+        => AssertTranslationFailed(base.Where_type_test_on_optional_associate_on_GroupBy_First);
+
+    public override Task Where_optional_associate_is_null_on_GroupBy_First()
+        => AssertTranslationFailed(base.Where_optional_associate_is_null_on_GroupBy_First);
+
+    public override Task OrderBy_associate_scalar_property_on_GroupBy_First()
+        => AssertTranslationFailed(base.OrderBy_associate_scalar_property_on_GroupBy_First);
+
+    #endregion GroupBy element
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());

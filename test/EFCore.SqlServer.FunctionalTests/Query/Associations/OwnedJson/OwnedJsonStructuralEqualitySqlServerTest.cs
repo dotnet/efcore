@@ -64,7 +64,9 @@ WHERE [r].[OptionalAssociate] IS NULL
             """
 SELECT [r].[Id], [r].[Name], [r].[AssociateCollection], [r].[OptionalAssociate], [r].[RequiredAssociate]
 FROM [RootEntity] AS [r]
-WHERE 0 = 1
+WHERE CASE
+    WHEN [r].[OptionalAssociate] IS NOT NULL THEN [r].[Id]
+END IS NULL
 """);
     }
 

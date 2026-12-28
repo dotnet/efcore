@@ -91,17 +91,91 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     }
 
     private SqlExpression CreateJsonNullComparison(ExpressionType nodeType, JsonQueryExpression jsonQueryExpression)
-    {
-        var jsonScalarExpression = new JsonScalarExpression(
+        => CreateJsonNullComparison(nodeType, BindJsonDocument(jsonQueryExpression));
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    // A JSON document is null exactly when the structural type mapped to it is; the document can be bound over a subquery
+    [EntityFrameworkInternal]
+    protected virtual SqlExpression CreateJsonNullComparison(ExpressionType nodeType, SqlExpression jsonDocument)
+        => nodeType == ExpressionType.Equal
+            ? _sqlExpressionFactory.IsNull(jsonDocument)
+            : _sqlExpressionFactory.IsNotNull(jsonDocument);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    // The JSON document of an owned JSON entity or a JSON complex type, which is null exactly when the entity or complex type is. This is
+    // the representation of a JSON structural type in the SQL tree (as opposed to in the shaper), see #36392.
+    [EntityFrameworkInternal]
+    protected virtual JsonScalarExpression BindJsonDocument(JsonQueryExpression jsonQueryExpression, Type? type = null)
+        => new(
             jsonQueryExpression.JsonColumn,
             jsonQueryExpression.Path,
-            jsonQueryExpression.JsonColumn.Type,
-            jsonQueryExpression.JsonColumn.TypeMapping!,
+            type ?? jsonQueryExpression.JsonColumn.Type,
+            jsonQueryExpression.JsonColumn.TypeMapping,
             jsonQueryExpression.IsNullable);
 
-        return nodeType == ExpressionType.Equal
-            ? _sqlExpressionFactory.IsNull(jsonScalarExpression)
-            : _sqlExpressionFactory.IsNotNull(jsonScalarExpression);
+    // A structural type on the row of a single-result subquery compared to null is checked in a copy of the subquery, rather than
+    // comparing its properties, which would repeat the subquery for each of them
+    private bool TryRewriteSubqueryNullComparison(
+        ExpressionType nodeType,
+        Expression left,
+        Expression right,
+        [NotNullWhen(true)] out SqlExpression? result)
+    {
+        var (reference, nullConstant) = (left, right) switch
+        {
+            (StructuralTypeReferenceExpression { Subquery: not null } r, SqlConstantExpression { Value: null } c) => (r, c),
+            (SqlConstantExpression { Value: null } c, StructuralTypeReferenceExpression { Subquery: not null } r) => (r, c),
+            _ => default
+        };
+
+        if (reference is not { Subquery: { } subquery })
+        {
+            result = null;
+            return false;
+        }
+
+        switch (GetSubqueryProjection(subquery))
+        {
+            // An owned JSON entity or a JSON complex type: its document is null exactly when it is
+            case JsonQueryExpression:
+                result = CreateJsonNullComparison(
+                    nodeType, BindOverSubquery(subquery, (projection, _) => BindJsonDocument((JsonQueryExpression)projection)));
+                return true;
+
+            // A table-split complex type: check whether it's present on the subquery's row, as for a type test (see VisitTypeBinary)
+            case StructuralTypeProjectionExpression when reference.StructuralType is IComplexType complexType:
+            {
+                var (subSelectExpression, projection, shaper) = CloneSubquery(subquery);
+                var rowReference = new StructuralTypeReferenceExpression(
+                    new RelationalStructuralTypeShaperExpression(complexType, projection, shaper.IsNullable),
+                    GetOptionalDependentGuard(reference, subSelectExpression, projection));
+
+                if (!TryRewriteStructuralTypeEquality(
+                        ExpressionType.NotEqual, rowReference, nullConstant, equalsMethod: false, out var presence))
+                {
+                    result = null;
+                    return false;
+                }
+
+                var exists = CreateExists(subSelectExpression, presence);
+                result = nodeType == ExpressionType.Equal ? _sqlExpressionFactory.Not(exists) : exists;
+                return true;
+            }
+
+            default:
+                result = null;
+                return false;
+        }
     }
 
     private bool TryRewriteStructuralTypeEquality(
@@ -111,6 +185,11 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         bool equalsMethod,
         [NotNullWhen(true)] out SqlExpression? result)
     {
+        if (TryRewriteSubqueryNullComparison(nodeType, left, right, out result))
+        {
+            return true;
+        }
+
         switch ((left, right))
         {
             case (StructuralTypeReferenceExpression { StructuralType: IEntityType }, _):
@@ -183,9 +262,11 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 var nonNullEntityReference = (left is SqlConstantExpression { Value: null } ? rightReference : leftReference)!;
                 var nullComparedEntityType = (IEntityType)nonNullEntityReference.StructuralType;
 
+                // An owned JSON entity on the row of a single-result subquery is handled by TryRewriteSubqueryNullComparison
                 if (nonNullEntityReference is { Parameter.ValueBufferExpression: JsonQueryExpression jsonQueryExpression })
                 {
                     result = CreateJsonNullComparison(nodeType, jsonQueryExpression);
+
                     return true;
                 }
 
@@ -202,70 +283,40 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                             nullComparedEntityType.DisplayName()));
                 }
 
-                if (nullComparedEntityType.GetRootType() == nullComparedEntityType
-                    && nullComparedEntityType.GetMappingStrategy() != RelationalAnnotationNames.TpcMappingStrategy)
+                // Scope to actually-projected tables when known (entity-splitting).
+                var tableMap = (nonNullEntityReference.Parameter?.ValueBufferExpression as StructuralTypeProjectionExpression)?.TableMap;
+                if (nullComparedEntityType.FindOptionalDependentPresence(tableMap) is { } presence)
                 {
-                    // Scope to actually-projected tables when known (entity-splitting).
-                    var tableMap = (nonNullEntityReference.Parameter?.ValueBufferExpression as StructuralTypeProjectionExpression)
-                        ?.TableMap;
-                    var table = nullComparedEntityType.GetProjectedQueryMappings(tableMap) switch
+                    // Optional dependent sharing table: compare its presence. If the entity is to be null, a required property must be
+                    // null, or if there are no required properties identifying it, all the identifying properties must be null.
+                    var condition = nodeType == ExpressionType.Equal
+                        ? presence.CreateCondition(CreatePropertyNullComparison, Expression.OrElse, Expression.AndAlso)
+                        : presence.CreateCondition(CreatePropertyNullComparison, Expression.AndAlso, Expression.OrElse);
+
+                    if (condition != null)
                     {
-                        [var singleMapping] => singleMapping.Table,
-
-                        // For entity splitting we get multiple table mappings, but can simply choose the principal table.
-                        var multipleMappings when multipleMappings.SingleOrDefault(m => m.IsSplitEntityTypePrincipal is true)
-                                is { Table: var principalSplitTable }
-                            => principalSplitTable,
-
-                        _ => null
-                    };
-
-                    if (table?.IsOptional(nullComparedEntityType) is true)
-                    {
-                        Expression? condition = null;
-                        // Optional dependent sharing table
-                        var requiredNonPkProperties = nullComparedEntityType.GetRequiredNonPkProperties();
-                        if (requiredNonPkProperties.Count > 0)
-                        {
-                            condition = requiredNonPkProperties.Select(p => Infrastructure.ExpressionExtensions.CreateEqualsExpression(
-                                    CreatePropertyAccessExpression(nonNullEntityReference, p),
-                                    Expression.Constant(null, p.ClrType.MakeNullable()),
-                                    nodeType != ExpressionType.Equal))
-                                .Aggregate((l, r) => nodeType == ExpressionType.Equal ? Expression.OrElse(l, r) : Expression.AndAlso(l, r));
-                        }
-
-                        var allNonPrincipalSharedNonPkProperties = nullComparedEntityType.GetNonPrincipalSharedNonPkProperties(table);
-                        // We don't need condition for nullable property if there exist at least one required property which is non shared.
-                        if (allNonPrincipalSharedNonPkProperties.Count != 0
-                            && allNonPrincipalSharedNonPkProperties.All(p => p.IsNullable()))
-                        {
-                            // if we don't have any required properties to properly check the nullability,
-                            // we rely on optional ones (somewhat unreliably)
-                            // - if entity is to be null, all the properties must be null
-                            // - if the entity is to be not null, at least one property must be not null
-                            var optionalPropertiesCondition = allNonPrincipalSharedNonPkProperties
-                                .Select(p => Infrastructure.ExpressionExtensions.CreateEqualsExpression(
-                                    CreatePropertyAccessExpression(nonNullEntityReference, p),
-                                    Expression.Constant(null, p.ClrType.MakeNullable()),
-                                    nodeType != ExpressionType.Equal))
-                                .Aggregate((l, r) => nodeType == ExpressionType.Equal ? Expression.AndAlso(l, r) : Expression.OrElse(l, r));
-
-                            condition = condition == null
-                                ? optionalPropertiesCondition
-                                : nodeType == ExpressionType.Equal
-                                    ? Expression.OrElse(condition, optionalPropertiesCondition)
-                                    : Expression.AndAlso(condition, optionalPropertiesCondition);
-                        }
-
-                        if (condition != null)
-                        {
-                            result = (SqlExpression)Visit(condition);
-                            return true;
-                        }
-
-                        result = null;
-                        return false;
+                        result = (SqlExpression)Visit(condition);
+                        return true;
                     }
+
+                    result = null;
+                    return false;
+
+                    Expression CreatePropertyNullComparison(IPropertyBase property)
+                        => property is IComplexProperty { IsCollection: true } complexCollection
+                            && nonNullEntityReference.Subquery is { } subquery
+                                // A complex collection can't be bound over a subquery (see TryBindMember), but a collection
+                                // identifying the entity is mapped to JSON, and its document is null exactly when it is
+                                ? CreateJsonNullComparison(
+                                    nodeType,
+                                    BindOverSubquery(
+                                        subquery,
+                                        (projection, _) => BindJsonDocument(
+                                            ((StructuralTypeProjectionExpression)projection).BindJsonQuery(complexCollection))))
+                                : Infrastructure.ExpressionExtensions.CreateEqualsExpression(
+                                    CreatePropertyAccessExpression(nonNullEntityReference, property),
+                                    Expression.Constant(null, property.ClrType.MakeNullable()),
+                                    nodeType != ExpressionType.Equal);
                 }
 
                 result = (SqlExpression)Visit(
@@ -339,7 +390,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                     => reference.Subquery is null
                         ? type
                         // If a complex type is the result of a subquery, then comparing its columns would mean duplicating the subquery,
-                        // which would be potentially very inefficient.
+                        // which would be potentially very inefficient. Comparing it to null is checked in a copy of the subquery instead
+                        // (see TryRewriteSubqueryNullComparison), but comparing it to a value would need the value in the copy too.
                         // TODO: Enable this by extracting the subquery out to a common table expressions (WITH), #31237
                         : throw new InvalidOperationException(RelationalStrings.SubqueryOverComplexTypesNotSupported(type.DisplayName())),
 
@@ -440,22 +492,12 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                             // JsonScalarExpression, which is our current representation for a complex JSON in the SQL tree
                             // (as opposed to in the shaper) - see #36392.
                             case StructuralTypeReferenceExpression { Parameter.ValueBufferExpression: JsonQueryExpression jsonQuery }:
-                                result = new JsonScalarExpression(
-                                    jsonQuery.JsonColumn,
-                                    jsonQuery.Path,
-                                    jsonQuery.Type.UnwrapNullableType(),
-                                    jsonQuery.JsonColumn.TypeMapping,
-                                    jsonQuery.IsNullable);
+                                result = BindJsonDocument(jsonQuery, jsonQuery.Type.UnwrapNullableType());
                                 return true;
 
                             // As above, but for a complex JSON collection
                             case CollectionResultExpression { QueryExpression: JsonQueryExpression jsonQuery }:
-                                result = new JsonScalarExpression(
-                                    jsonQuery.JsonColumn,
-                                    jsonQuery.Path,
-                                    jsonQuery.Type.UnwrapNullableType(),
-                                    jsonQuery.JsonColumn.TypeMapping,
-                                    jsonQuery.IsNullable);
+                                result = BindJsonDocument(jsonQuery, jsonQuery.Type.UnwrapNullableType());
                                 return true;
 
                             // When an object is instantiated inline (e.g. Where(c => c.ShippingAddress == new Address { ... })), we get a SqlConstantExpression

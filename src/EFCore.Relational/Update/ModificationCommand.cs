@@ -511,7 +511,8 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 if (optionalDependentWithAllNull
                     && (columnModification.IsWrite
                         || (columnModification.IsCondition && !isKey))
-                    && columnModification.Value is not null)
+                    && columnModification.Value is not null
+                    && CanIdentifyOptionalDependent(entry.EntityType, property, column))
                 {
                     optionalDependentWithAllNull = false;
                 }
@@ -519,11 +520,18 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
             else if (optionalDependentWithAllNull
                      && state == EntityState.Modified
                      && property.DeclaringType == entry.EntityType
-                     && entry.GetCurrentValue(property) is not null)
+                     && entry.GetCurrentValue(property) is not null
+                     && CanIdentifyOptionalDependent(entry.EntityType, property, column))
             {
                 optionalDependentWithAllNull = false;
             }
         }
+
+        // A value in a column shared with another instance in the row doesn't make the dependent present when it's read back
+        static bool CanIdentifyOptionalDependent(IEntityType entityType, IProperty property, IColumnBase column)
+            => column.PropertyMappings.Count == 1
+                || property.DeclaringType is IComplexType
+                || entityType.GetNonPrincipalSharedNonPkProperties(column.Table).Contains(property);
 
         void HandleSprocs(IUpdateEntry entry, bool nonMainEntry, ref bool optionalDependentWithAllNull)
         {

@@ -94,56 +94,20 @@ public class RelationalStructuralTypeShaperExpression : StructuralTypeShaperExpr
             baseCondition = base.GenerateMaterializationCondition(entityType, nullable);
         }
 
-        if (containsDiscriminatorProperty
-            || entityType.FindPrimaryKey() == null
-            || entityType.GetRootType() != entityType
-            || entityType.GetMappingStrategy() == RelationalAnnotationNames.TpcMappingStrategy
-            || entityType.IsMappedToJson())
-        {
-            return baseCondition;
-        }
-
         var tableMap = (ValueBufferExpression as StructuralTypeProjectionExpression)?.TableMap;
-        var table = entityType.GetProjectedQueryMappings(tableMap)
-            .Single(e => e.IsSplitEntityTypePrincipal ?? true).Table;
-        if (table.IsOptional(entityType))
+        if (entityType.FindOptionalDependentPresence(tableMap) is { } presence)
         {
             // Optional dependent
-            var body = baseCondition.Body;
             var valueBufferParameter = baseCondition.Parameters[0];
-            Expression? condition = null;
-            var requiredNonPkProperties = entityType.GetRequiredNonPkProperties();
-            if (requiredNonPkProperties.Count > 0)
-            {
-                condition = requiredNonPkProperties
-                    .Select(p => NotEqual(
-                        valueBufferParameter.CreateValueBufferReadValueExpression(typeof(object), p.GetIndex(), p),
-                        Constant(null)))
-                    .Aggregate(AndAlso);
-            }
-
-            var allNonPrincipalSharedNonPkProperties = entityType.GetNonPrincipalSharedNonPkProperties(table);
-            // We don't need condition for nullable property if there exist at least one required property which is non shared.
-            if (allNonPrincipalSharedNonPkProperties.Count != 0
-                && allNonPrincipalSharedNonPkProperties.All(p => p.IsNullable()))
-            {
-                var atLeastOneNonNullValueInNullablePropertyCondition = allNonPrincipalSharedNonPkProperties
-                    .Select(p => NotEqual(
-                        valueBufferParameter.CreateValueBufferReadValueExpression(typeof(object), p.GetIndex(), p),
-                        Constant(null)))
-                    .Aggregate(OrElse);
-
-                condition = condition == null
-                    ? atLeastOneNonNullValueInNullablePropertyCondition
-                    : AndAlso(condition, atLeastOneNonNullValueInNullablePropertyCondition);
-            }
+            var condition = presence.CreateCondition(
+                p => NotEqual(valueBufferParameter.CreateValueBufferReadValueExpression(typeof(object), p.GetIndex(), p), Constant(null)),
+                AndAlso,
+                OrElse);
 
             if (condition != null)
             {
-                body = Condition(condition, body, Default(typeof(IEntityType)));
+                return Lambda(Condition(condition, baseCondition.Body, Default(typeof(IEntityType))), valueBufferParameter);
             }
-
-            return Lambda(body, valueBufferParameter);
         }
 
         return baseCondition;

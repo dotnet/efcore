@@ -432,6 +432,23 @@ SET "ComplexThing_Prop1" = @p
     protected override DbContextOptionsBuilder AddNonSharedOptions(DbContextOptionsBuilder builder)
         => base.AddNonSharedOptions(builder).ConfigureWarnings(wcb => wcb.Log(SqliteEventId.CompositeKeyWithValueGeneration));
 
+    public override async Task Update_optional_owned_properties_sharing_columns(bool async)
+    {
+        await base.Update_optional_owned_properties_sharing_columns(async);
+
+        AssertSql(
+            """
+@p='EUR' (Size = 3)
+
+UPDATE "Product" AS "p"
+SET "Currency" = @p,
+    "City" = COALESCE(CASE
+        WHEN "p"."Details_Weight" IS NOT NULL THEN "p"."City"
+    END, '') || '!'
+WHERE "p"."Details_Weight" IS NOT NULL
+""");
+    }
+
     public override async Task ExecuteUpdate_complex_property_of_owned_reference()
     {
         await base.ExecuteUpdate_complex_property_of_owned_reference();

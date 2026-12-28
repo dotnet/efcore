@@ -1270,32 +1270,28 @@ public class RelationalModelValidator(
         }
 
         var tableIdentifier = table;
-        var principalEntityTypesMap = new Dictionary<IEntityType, (List<IEntityType> EntityTypes, bool Optional)>();
         foreach (var entityType in mappedTypes)
         {
             if (entityType.BaseType != null
-                || entityType.FindPrimaryKey() == null)
+                || entityType.FindRowInternalForeignKeys(tableIdentifier).All(fk => fk.IsRequiredDependent))
             {
                 continue;
             }
 
-            var (principalEntityTypes, optional) = GetPrincipalEntityTypes(entityType);
-            if (!optional)
-            {
-                continue;
-            }
-
-            var principalColumns = principalEntityTypes.SelectMany(e => e.GetProperties())
-                .Select(e => e.GetColumnName(tableIdentifier))
-                .Where(e => e != null)
-                .ToList();
+            // The columns that can have a value in the row when the dependent is absent, e.g. those of its principal or a sibling dependent
+            var sharedColumns = entityType
+                .GetTypesOutsideDependentChain(mappedTypes, t => t.FindRowInternalForeignKeys(tableIdentifier))
+                .SelectMany(e => e.GetFlattenedProperties())
+                .Select(p => p.GetColumnName(tableIdentifier))
+                .Where(c => c != null)
+                .ToHashSet();
             var requiredNonSharedColumnFound = entityType.GetRequiredNonPkProperties().Any(p => p switch
                 {
                     IProperty property => property.GetColumnName(tableIdentifier),
                     IComplexProperty complexProperty => complexProperty.ComplexType.GetContainerColumnName(tableIdentifier),
                     _ => null
                 } is { } columnName
-                && !principalColumns.Contains(columnName));
+                && !sharedColumns.Contains(columnName));
 
             if (!requiredNonSharedColumnFound)
             {
@@ -1307,35 +1303,6 @@ public class RelationalModelValidator(
 
                 logger.OptionalDependentWithoutIdentifyingPropertyWarning(entityType);
             }
-        }
-
-        (List<IEntityType> EntityTypes, bool Optional) GetPrincipalEntityTypes(IEntityType entityType)
-        {
-            if (!principalEntityTypesMap.TryGetValue(entityType, out var tuple))
-            {
-                var list = new List<IEntityType>();
-                var optional = false;
-                foreach (var foreignKey in entityType.FindForeignKeys(entityType.FindPrimaryKey()!.Properties))
-                {
-                    var principalEntityType = foreignKey.PrincipalEntityType;
-                    if (foreignKey.PrincipalEntityType.IsAssignableFrom(foreignKey.DeclaringEntityType)
-                        || !mappedTypes.Contains(principalEntityType))
-                    {
-                        continue;
-                    }
-
-                    list.Add(principalEntityType);
-                    var (entityTypes, _) = GetPrincipalEntityTypes(principalEntityType.GetRootType());
-                    list.AddRange(entityTypes);
-
-                    optional |= !foreignKey.IsRequiredDependent;
-                }
-
-                tuple = (list, optional);
-                principalEntityTypesMap.Add(entityType, tuple);
-            }
-
-            return tuple;
         }
     }
 

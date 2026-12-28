@@ -353,6 +353,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     : throw new InvalidOperationException(RelationalStrings.InvalidPropertyInSetProperty(propertySelector.Print()));
             }
 
+            // The presence of an optional dependent only matters for reading a column it shares, not for updating it
+            if (RelationalSqlTranslatingExpressionVisitor.TryUnwrapGuardedColumn(target, out var guardedColumn, out _))
+            {
+                target = guardedColumn;
+            }
+
             switch (target)
             {
                 case ColumnExpression column:

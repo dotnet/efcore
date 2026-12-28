@@ -80,6 +80,16 @@ internal static class ExpressionExtensions
         return expression;
     }
 
+    // Whether the expression can be null, looking through its conversions. Boxing a nullable struct preserves its nullability, but converting
+    // it to the struct itself doesn't.
+    public static bool IsNullableThroughConversions(this Expression expression)
+        => expression.Type.IsNullableType()
+            && (expression is not UnaryExpression
+                {
+                    NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs
+                } unaryExpression
+                || unaryExpression.Operand.IsNullableThroughConversions());
+
     private static Expression RemoveConvert(Expression expression)
         => expression is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unaryExpression
             ? RemoveConvert(unaryExpression.Operand)

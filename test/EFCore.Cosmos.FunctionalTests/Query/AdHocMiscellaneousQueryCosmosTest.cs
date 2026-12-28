@@ -149,6 +149,116 @@ public class AdHocMiscellaneousQueryCosmosTest(NonSharedFixture fixture) : NonSh
 
     #endregion
 
+    #region MissingOptionalMember
+
+    // A type test on an optional member is false when the member is null or missing from the document
+    [Fact]
+    public virtual async Task Type_test_on_optional_complex_property_and_owned_navigation_missing_from_document()
+    {
+        var contextFactory = await InitializeNonSharedTest<MissingOptionalMemberContext>(
+            onModelCreating: b => b.Entity<MissingOptionalMemberContext.Entity>(e =>
+            {
+                e.Property(x => x.Id).ValueGeneratedNever();
+                e.ToContainer("Entities");
+                e.ComplexProperty(x => x.OptionalComplex);
+                e.ComplexProperty(x => x.OptionalStruct);
+                e.OwnsOne(x => x.OptionalOwned);
+            }),
+            seed: SeedMissingOptionalMember);
+
+        await using var context = contextFactory.CreateDbContext();
+
+        var complexFlags = await context.Entities
+            .OrderBy(e => e.Id)
+            .Select(e => new { e.Id, IsComplex = e.OptionalComplex is MissingOptionalMemberContext.ComplexInfo })
+            .ToListAsync();
+        Assert.Equal([false, false, true], complexFlags.Select(e => e.IsComplex));
+
+        var ownedFlags = await context.Entities
+            .OrderBy(e => e.Id)
+            .Select(e => new { e.Id, IsOwned = e.OptionalOwned is MissingOptionalMemberContext.OwnedInfo })
+            .ToListAsync();
+        Assert.Equal([false, false, true], ownedFlags.Select(e => e.IsOwned));
+
+        // Boxing the struct keeps it nullable, but converting it to the struct itself doesn't
+        var structFlags = await context.Entities
+            .OrderBy(e => e.Id)
+            .Select(e => new { e.Id, IsStruct = (object?)e.OptionalStruct is MissingOptionalMemberContext.StructInfo })
+            .ToListAsync();
+        Assert.Equal([false, false, true], structFlags.Select(e => e.IsStruct));
+
+#pragma warning disable CS0183 // The expression is always of the provided type
+        var unwrappedStruct = await context.Entities
+            .Where(e => e.Id == 3 && (MissingOptionalMemberContext.StructInfo)e.OptionalStruct! is MissingOptionalMemberContext.StructInfo)
+            .Select(e => e.Id)
+            .ToListAsync();
+#pragma warning restore CS0183
+        Assert.Equal([3], unwrappedStruct);
+
+        var withoutComplex = await context.Entities
+            .Where(e => !(e.OptionalComplex is MissingOptionalMemberContext.ComplexInfo))
+            .OrderBy(e => e.Id)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1, 2], withoutComplex);
+
+        var withoutOwned = await context.Entities
+            .Where(e => !(e.OptionalOwned is MissingOptionalMemberContext.OwnedInfo))
+            .OrderBy(e => e.Id)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1, 2], withoutOwned);
+    }
+
+    protected async Task SeedMissingOptionalMember(MissingOptionalMemberContext context)
+    {
+        var container = context.GetService<ISingletonCosmosClientWrapper>().Client
+            .GetContainer(context.Database.GetCosmosDatabaseId(), containerId: "Entities");
+
+        string[] documents =
+        [
+            """{ "id": "1", "Id": 1, "$type": "Entity" }""",
+            """{ "id": "2", "Id": 2, "$type": "Entity", "OptionalComplex": null, "OptionalStruct": null, "OptionalOwned": null }""",
+            """{ "id": "3", "Id": 3, "$type": "Entity", "OptionalComplex": { "Name": "c" }, "OptionalStruct": { "Name": "s" }, "OptionalOwned": { "Name": "o" } }"""
+        ];
+
+        foreach (var document in documents)
+        {
+            await AdHocCosmosTestHelpers.CreateCustomEntityHelperAsync(container, document, CancellationToken.None);
+        }
+    }
+
+    protected class MissingOptionalMemberContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Entity> Entities
+            => Set<Entity>();
+
+        public class Entity
+        {
+            public int Id { get; set; }
+            public ComplexInfo? OptionalComplex { get; set; }
+            public StructInfo? OptionalStruct { get; set; }
+            public OwnedInfo? OptionalOwned { get; set; }
+        }
+
+        public struct StructInfo
+        {
+            public string? Name { get; set; }
+        }
+
+        public class ComplexInfo
+        {
+            public string? Name { get; set; }
+        }
+
+        public class OwnedInfo
+        {
+            public string? Name { get; set; }
+        }
+    }
+
+    #endregion
+
     #region 34911
 
     [Fact]

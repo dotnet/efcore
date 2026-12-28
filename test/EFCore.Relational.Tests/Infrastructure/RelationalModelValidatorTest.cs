@@ -1024,6 +1024,73 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
         VerifyError(RelationalStrings.OptionalDependentWithDependentWithoutIdentifyingProperty(nameof(A)), modelBuilder);
     }
 
+    // A required column shared with a sibling dependent can hold the sibling's value, so it doesn't identify the dependent
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual void Required_column_shared_with_sibling_dependent_does_not_identify_optional_dependent(bool hasDependent)
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+
+        modelBuilder.Entity<SiblingOwner>(b =>
+        {
+            b.OwnsOne(
+                e => e.Details, d =>
+                {
+                    d.Property(e => e.Code).HasColumnName("SharedCode");
+                    if (hasDependent)
+                    {
+                        d.OwnsOne(e => e.Nested);
+                    }
+                    else
+                    {
+                        d.Ignore(e => e.Nested);
+                    }
+                });
+            b.OwnsOne(
+                e => e.Sibling, s =>
+                {
+                    s.Property(e => e.Code).HasColumnName("SharedCode");
+                    s.Property(e => e.Number);
+                });
+        });
+
+        if (hasDependent)
+        {
+            VerifyError(
+                RelationalStrings.OptionalDependentWithDependentWithoutIdentifyingProperty(nameof(SiblingDetails)), modelBuilder);
+        }
+        else
+        {
+            var definition =
+                RelationalResources.LogOptionalDependentWithoutIdentifyingProperty(new TestLogger<TestRelationalLoggingDefinitions>());
+            VerifyWarning(definition.GenerateMessage(nameof(SiblingDetails)), modelBuilder);
+        }
+    }
+
+    protected class SiblingOwner
+    {
+        public int Id { get; set; }
+        public SiblingDetails? Details { get; set; }
+        public SiblingInfo? Sibling { get; set; }
+    }
+
+    protected class SiblingDetails
+    {
+        public string Code { get; set; } = null!;
+        public string? Note { get; set; }
+        public SiblingNested? Nested { get; set; }
+    }
+
+    protected class SiblingInfo
+    {
+        public string Code { get; set; } = null!;
+        public int Number { get; set; }
+    }
+
+    protected class SiblingNested
+    {
+        public int Number { get; set; }
+    }
+
     [Fact]
     public virtual void Warns_on_no_required_columns_with_shared_table()
     {

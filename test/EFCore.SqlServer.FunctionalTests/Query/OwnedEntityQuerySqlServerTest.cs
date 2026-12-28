@@ -802,6 +802,799 @@ GROUP BY [o].[Region]
 """);
     }
 
+    public override async Task Optional_owned_property_sharing_owner_column_on_GroupBy_element(bool async)
+    {
+        await base.Optional_owned_property_sharing_owner_column_on_GroupBy_element(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) CASE
+        WHEN [p0].[Details_Weight] IS NOT NULL THEN [p0].[Name]
+    END
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) = N'Shared'
+""");
+    }
+
+    public override async Task Optional_owned_json_compared_to_null_on_GroupBy_element(bool async)
+    {
+        await base.Optional_owned_json_compared_to_null_on_GroupBy_element(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) [p0].[JsonDetails]
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NULL
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) [p0].[JsonDetails]
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NOT NULL
+""");
+    }
+
+    public override async Task Optional_owned_complex_property_sharing_owner_column(bool async)
+    {
+        await base.Optional_owned_complex_property_sharing_owner_column(async);
+
+        AssertSql(
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE CASE
+    WHEN [p].[Details_Weight] IS NOT NULL THEN [p].[Name]
+END = N'Shared'
+""");
+    }
+
+    public override async Task Optional_owned_complex_property_sharing_owner_column_on_GroupBy_element(bool async)
+    {
+        await base.Optional_owned_complex_property_sharing_owner_column_on_GroupBy_element(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) CASE
+        WHEN [p0].[Details_Weight] IS NOT NULL THEN [p0].[Name]
+    END
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) = N'Shared'
+""");
+    }
+
+    public override async Task Optional_owned_property_sharing_column_with_owner_complex_property(bool async)
+    {
+        await base.Optional_owned_property_sharing_column_with_owner_complex_property(async);
+
+        AssertSql(
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE CASE
+    WHEN [p].[Details_Weight] IS NOT NULL THEN [p].[Code]
+END = N'Shared'
+""",
+            //
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE CASE
+    WHEN [p].[Details_Weight] IS NOT NULL THEN [p].[Name]
+END = N'Shared'
+""");
+    }
+
+    public override async Task Optional_owned_property_sharing_column_with_owner_complex_property_on_GroupBy_element(bool async)
+    {
+        await base.Optional_owned_property_sharing_column_with_owner_complex_property_on_GroupBy_element(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) CASE
+        WHEN [p0].[Details_Weight] IS NOT NULL THEN [p0].[Code]
+    END
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) = N'Shared'
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) CASE
+        WHEN [p0].[Details_Weight] IS NOT NULL THEN [p0].[Name]
+    END
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) = N'Shared'
+""");
+    }
+
+    public override async Task Optional_owned_complex_property_sharing_inherited_owner_column(bool async)
+    {
+        await base.Optional_owned_complex_property_sharing_inherited_owner_column(async);
+
+        AssertSql(
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE [p].[Discriminator] = N'SpecialProduct' AND CASE
+    WHEN [p].[Details_Weight] IS NOT NULL THEN [p].[SharedName]
+END = N'Shared'
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p1].[Discriminator] = N'SpecialProduct' AND [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+WHERE [p].[Discriminator] = N'SpecialProduct'
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) CASE
+        WHEN [p0].[Details_Weight] IS NOT NULL THEN [p0].[SharedName]
+    END
+    FROM [Product] AS [p0]
+    WHERE [p0].[Discriminator] = N'SpecialProduct' AND [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) = N'Shared'
+""");
+    }
+
+    public override async Task Optional_owned_complex_property_sharing_sibling_column(bool async)
+    {
+        await base.Optional_owned_complex_property_sharing_sibling_column(async);
+
+        AssertSql(
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE [p].[Discriminator] = N'SpecialProduct' AND CASE
+    WHEN [p].[Details_Weight] IS NOT NULL THEN [p].[SharedCode]
+END = N'Shared'
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p1].[Discriminator] = N'SpecialProduct' AND [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+WHERE [p].[Discriminator] = N'SpecialProduct'
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) CASE
+        WHEN [p0].[Details_Weight] IS NOT NULL THEN [p0].[SharedCode]
+    END
+    FROM [Product] AS [p0]
+    WHERE [p0].[Discriminator] = N'SpecialProduct' AND [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) = N'Shared'
+""");
+    }
+
+    public override async Task Optional_owned_complex_property_sharing_inherited_owner_column_with_TPC(bool async)
+    {
+        await base.Optional_owned_complex_property_sharing_inherited_owner_column_with_TPC(async);
+
+        AssertSql(
+            """
+SELECT [s].[Category]
+FROM [SpecialProduct] AS [s]
+WHERE CASE
+    WHEN [s].[Details_Weight] IS NOT NULL THEN [s].[SharedName]
+END = N'Shared'
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [s1].[Category]
+    FROM [SpecialProduct] AS [s1]
+    WHERE [s].[Category] = [s1].[Category] AND [s1].[Id] > 0
+    ORDER BY [s1].[Id])
+FROM [SpecialProduct] AS [s]
+GROUP BY [s].[Category]
+HAVING (
+    SELECT TOP(1) CASE
+        WHEN [s0].[Details_Weight] IS NOT NULL THEN [s0].[SharedName]
+    END
+    FROM [SpecialProduct] AS [s0]
+    WHERE [s].[Category] = [s0].[Category] AND [s0].[Id] > 0
+    ORDER BY [s0].[Id]) = N'Shared'
+""");
+    }
+
+    public override async Task Optional_owned_identified_by_column_shared_with_owner_sibling(bool async)
+    {
+        await base.Optional_owned_identified_by_column_shared_with_owner_sibling(async);
+
+        AssertSql(
+            """
+SELECT [p].[Id], [p].[Category], [p].[Discriminator], [p].[SharedCode]
+FROM [Product] AS [p]
+WHERE [p].[Discriminator] = N'DetailedProduct'
+ORDER BY [p].[Id]
+""",
+            //
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE [p].[Discriminator] = N'DetailedProduct' AND [p].[SharedCode] IS NOT NULL
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p1].[Discriminator] = N'DetailedProduct' AND [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+WHERE [p].[Discriminator] = N'DetailedProduct'
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) [p0].[SharedCode]
+    FROM [Product] AS [p0]
+    WHERE [p0].[Discriminator] = N'DetailedProduct' AND [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NOT NULL
+""");
+    }
+
+    public override async Task Optional_owned_identified_by_column_not_shared_with_sibling_owned(bool async)
+    {
+        await base.Optional_owned_identified_by_column_not_shared_with_sibling_owned(async);
+
+        AssertSql(
+            """
+SELECT [p].[Id], [p].[Category], [p].[SharedCode], [p].[Details_Name], [p].[Category]
+FROM [Product] AS [p]
+ORDER BY [p].[Id]
+""",
+            //
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE [p].[Details_Name] IS NOT NULL
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) [p0].[Details_Name]
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NOT NULL
+""",
+            //
+            """
+SELECT CASE
+    WHEN [p].[SharedCode] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsNull], CASE
+    WHEN [p].[SharedCode] IS NOT NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsSibling], CAST(1 AS bit) AS [IsLabels]
+FROM [Product] AS [p]
+ORDER BY [p].[Id]
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p2].[Category]
+    FROM [Product] AS [p2]
+    WHERE [p].[Category] = [p2].[Category] AND [p2].[Id] > 0
+    ORDER BY [p2].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) [p0].[SharedCode]
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NULL AND (
+    SELECT TOP(1) [p1].[SharedCode]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id]) IS NULL
+""");
+    }
+
+    public override async Task Type_test_on_optional_owned_navigation(bool async)
+    {
+        await base.Type_test_on_optional_owned_navigation(async);
+
+        AssertSql(
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE [p].[Details_Weight] IS NOT NULL
+""",
+            //
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE [p].[JsonDetails] IS NOT NULL
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) [p0].[Details_Weight]
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NOT NULL
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) [p0].[JsonDetails]
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NOT NULL
+""");
+    }
+
+    public override async Task Optional_owned_identified_by_required_json_complex_collection_compared_to_null(bool async)
+    {
+        await base.Optional_owned_identified_by_required_json_complex_collection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE [p].[Details_Payloads] IS NOT NULL
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) [p0].[Details_Payloads]
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NOT NULL
+""");
+    }
+
+    public override async Task Optional_owned_identified_by_optional_json_complex_collection_compared_to_null(bool async)
+    {
+        await base.Optional_owned_identified_by_optional_json_complex_collection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE [p].[Details_Payloads] IS NOT NULL
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) [p0].[Details_Payloads]
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NOT NULL
+""");
+    }
+
+    public override async Task Type_test_on_missing_GroupBy_element(bool async)
+    {
+        await base.Type_test_on_missing_GroupBy_element(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] < 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) [p0].[Id]
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] < 0
+    ORDER BY [p0].[Id]) IS NOT NULL
+""");
+    }
+
+    public override async Task Type_test_on_GroupBy_element_with_owned_type()
+    {
+        await base.Type_test_on_GroupBy_element_with_owned_type();
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM (
+            SELECT TOP(1) [d].[Id] AS [Id0]
+            FROM [Animal36296] AS [a0]
+            LEFT JOIN [Dog36296] AS [d] ON [a0].[Id] = [d].[Id]
+            WHERE [a].[Group] = [a0].[Group] AND [a0].[Id] > 0
+            ORDER BY [a0].[Id]
+        ) AS [s]
+        WHERE [s].[Id0] IS NOT NULL) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsDog], (
+    SELECT TOP(1) [a1].[Id]
+    FROM [Animal36296] AS [a1]
+    WHERE [a].[Group] = [a1].[Group] AND [a1].[Id] > 0
+    ORDER BY [a1].[Id]) AS [Id]
+FROM [Animal36296] AS [a]
+GROUP BY [a].[Group]
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [a1].[Id]
+    FROM [Animal36296] AS [a1]
+    WHERE [a].[Group] = [a1].[Group] AND [a1].[Id] > 0
+    ORDER BY [a1].[Id])
+FROM [Animal36296] AS [a]
+GROUP BY [a].[Group]
+HAVING EXISTS (
+    SELECT 1
+    FROM (
+        SELECT TOP(1) [d].[Id] AS [Id0]
+        FROM [Animal36296] AS [a0]
+        LEFT JOIN [Dog36296] AS [d] ON [a0].[Id] = [d].[Id]
+        WHERE [a].[Group] = [a0].[Group] AND [a0].[Id] > 0
+        ORDER BY [a0].[Id]
+    ) AS [s]
+    WHERE [s].[Id0] IS NOT NULL)
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [a1].[Id]
+    FROM [Animal36296] AS [a1]
+    WHERE [a].[Group] = [a1].[Group] AND [a1].[Id] > 0
+    ORDER BY [a1].[Id])
+FROM [Animal36296] AS [a]
+GROUP BY [a].[Group]
+HAVING EXISTS (
+    SELECT 1
+    FROM (
+        SELECT TOP(1) [d].[Id] AS [Id0]
+        FROM [Animal36296] AS [a0]
+        LEFT JOIN [Dog36296] AS [d] ON [a0].[Id] = [d].[Id]
+        WHERE [a].[Group] = [a0].[Group] AND [a0].[Id] > 0
+        ORDER BY [a0].[Id]
+    ) AS [s]
+    WHERE [s].[Id0] IS NOT NULL)
+""",
+            //
+            """
+SELECT [s2].[Id], [s2].[Group], [s2].[Discriminator], [s2].[Tag_Name]
+FROM (
+    SELECT TOP(2) [a].[Group]
+    FROM [Animal36296] AS [a]
+    GROUP BY [a].[Group]
+    HAVING EXISTS (
+        SELECT 1
+        FROM (
+            SELECT TOP(1) [d0].[Id] AS [Id0]
+            FROM [Animal36296] AS [a1]
+            LEFT JOIN [Dog36296] AS [d0] ON [a1].[Id] = [d0].[Id]
+            WHERE [a].[Group] = [a1].[Group] AND [a1].[Id] > 0
+            ORDER BY [a1].[Id]
+        ) AS [s]
+        WHERE [s].[Id0] IS NOT NULL)
+) AS [s0]
+LEFT JOIN (
+    SELECT [s1].[Id], [s1].[Group], [s1].[Discriminator], [s1].[Tag_Name]
+    FROM (
+        SELECT [a0].[Id], [a0].[Group], CASE
+            WHEN [d].[Id] IS NOT NULL THEN N'Dog36296'
+        END AS [Discriminator], [a0].[Tag_Name], ROW_NUMBER() OVER(PARTITION BY [a0].[Group] ORDER BY [a0].[Id]) AS [row]
+        FROM [Animal36296] AS [a0]
+        LEFT JOIN [Dog36296] AS [d] ON [a0].[Id] = [d].[Id]
+        WHERE [a0].[Id] > 0
+    ) AS [s1]
+    WHERE [s1].[row] <= 1
+) AS [s2] ON [s0].[Group] = [s2].[Group]
+""");
+    }
+
+    // The function is called on the column itself, and only matches when the owned type is present. Full-text search isn't available on
+    // every test server, so only the translation is checked.
+    [Fact]
+    public virtual async Task Full_text_search_on_optional_owned_property_sharing_column()
+    {
+        var contextFactory = await InitializeNonSharedTest<SiblingOwnedPresenceContext36296>();
+        using var context = contextFactory.CreateDbContext();
+        var products = context.Set<SiblingOwnedPresenceContext36296.Product>();
+
+        Assert.Equal(
+            """
+SELECT [p].[Id]
+FROM [Product] AS [p]
+WHERE ([p].[Details_Name] IS NOT NULL AND CONTAINS([p].[SharedCode], N'a')) OR [p].[Details_Name] IS NULL OR NOT (FREETEXT([p].[SharedCode], N'b'))
+""",
+            products
+                .Where(e => EF.Functions.Contains(e.Details!.Code!, "a") || !EF.Functions.FreeText(e.Details!.Code!, "b"))
+                .Select(e => e.Id)
+                .ToQueryString(),
+            ignoreLineEndingDifferences: true);
+
+        Assert.EndsWith(
+            "FROM FREETEXTTABLE([Product], [SharedCode], @p) AS [f]",
+            products.FreeTextTable<SiblingOwnedPresenceContext36296.Product, int>("a", e => e.Details!.Code!).ToQueryString());
+    }
+
+    public override async Task Type_test_for_only_concrete_TPC_type_on_missing_GroupBy_element(bool async)
+    {
+        await base.Type_test_for_only_concrete_TPC_type_on_missing_GroupBy_element(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [s1].[Category]
+    FROM [SpecialProduct] AS [s1]
+    WHERE [s].[Category] = [s1].[Category] AND [s1].[Id] = 1
+    ORDER BY [s1].[Id])
+FROM [SpecialProduct] AS [s]
+GROUP BY [s].[Category]
+HAVING (
+    SELECT TOP(1) [s0].[Id]
+    FROM [SpecialProduct] AS [s0]
+    WHERE [s].[Category] = [s0].[Category] AND [s0].[Id] = 1
+    ORDER BY [s0].[Id]) IS NOT NULL
+""");
+    }
+
+    public override async Task Key_of_optional_owned_json_navigation(bool async)
+    {
+        await base.Key_of_optional_owned_json_navigation(async);
+
+        AssertSql(
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE CASE
+    WHEN [p].[JsonDetails] IS NOT NULL THEN [p].[Id]
+END IS NOT NULL
+""",
+            //
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE CASE
+    WHEN [p].[JsonDetails] IS NOT NULL THEN [p].[Id]
+END IS NULL
+""",
+            //
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE CASE
+    WHEN [p].[JsonDetails] IS NOT NULL THEN [p].[Id]
+END IS NOT NULL
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) CASE
+        WHEN [p0].[JsonDetails] IS NOT NULL THEN [p0].[Id]
+    END
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NOT NULL
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) CASE
+        WHEN [p0].[JsonDetails] IS NOT NULL THEN [p0].[Id]
+    END
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NULL
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) CASE
+        WHEN [p0].[JsonDetails] IS NOT NULL THEN [p0].[Id]
+    END
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NOT NULL
+""");
+    }
+
+    public override async Task Type_test_on_filtered_owned_json_collection_element(bool async)
+    {
+        await base.Type_test_on_filtered_owned_json_collection_element(async);
+
+        AssertSql(
+            """
+SELECT [r].[ItemIndex]
+FROM [Row] AS [r]
+WHERE EXISTS (
+    SELECT 1
+    FROM OPENJSON([r].[Items], '$') WITH ([Child] nvarchar(max) '$.Child' AS JSON) AS [i]
+    WHERE CAST(JSON_VALUE([i].[Child], '$.Value') AS int) > 2)
+""");
+    }
+
+    public override async Task Type_test_on_keyless_result_of_DefaultIfEmpty(bool async)
+    {
+        await base.Type_test_on_keyless_result_of_DefaultIfEmpty(async);
+
+        AssertSql(
+            """
+SELECT [k].[Value]
+FROM (
+    SELECT 1 AS empty
+) AS [e]
+LEFT JOIN [KeylessRows] AS [k] ON 1 = 1
+""");
+    }
+
+    public override async Task Optional_owned_identified_by_required_json_complex_property_compared_to_null(bool async)
+    {
+        await base.Optional_owned_identified_by_required_json_complex_property_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT [p].[Category]
+FROM [Product] AS [p]
+WHERE [p].[Details_Payload] IS NOT NULL
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) [p0].[Details_Payload]
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NOT NULL
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [p1].[Category]
+    FROM [Product] AS [p1]
+    WHERE [p].[Category] = [p1].[Category] AND [p1].[Id] > 0
+    ORDER BY [p1].[Id])
+FROM [Product] AS [p]
+GROUP BY [p].[Category]
+HAVING (
+    SELECT TOP(1) [p0].[Details_Payload]
+    FROM [Product] AS [p0]
+    WHERE [p].[Category] = [p0].[Category] AND [p0].[Id] > 0
+    ORDER BY [p0].[Id]) IS NOT NULL
+""");
+    }
+
+    public override async Task Where_on_owned_json_collection_element_indexed_by_column_on_GroupBy_element(bool async)
+    {
+        await base.Where_on_owned_json_collection_element_indexed_by_column_on_GroupBy_element(async);
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM (
+    SELECT 1 AS empty
+    FROM [Row] AS [r]
+    GROUP BY [r].[Category]
+    HAVING (
+        SELECT TOP(1) CAST(JSON_VALUE([r0].[Items], '$[' + CAST([r0].[ItemIndex] AS nvarchar(max)) + '].Child.Value') AS int)
+        FROM [Row] AS [r0]
+        WHERE [r].[Category] = [r0].[Category]
+        ORDER BY [r0].[Id]) = 2
+) AS [r1]
+""");
+    }
+
     public override async Task Owned_collection_select_many_without_result_selector(bool async)
     {
         await base.Owned_collection_select_many_without_result_selector(async);

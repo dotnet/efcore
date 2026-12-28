@@ -486,22 +486,9 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 var discriminatorValue = (string)derivedType.GetDiscriminatorValue()!;
                 if (typeReference.Subquery != null)
                 {
-                    var shaper = (StructuralTypeShaperExpression)typeReference.Subquery.ShaperExpression;
-                    var projection = (StructuralTypeProjectionExpression)Visit(shaper.ValueBufferExpression);
-                    var subSelectExpression = (SelectExpression)typeReference.Subquery.QueryExpression;
+                    var (subSelectExpression, projection, _) = CloneSubquery(typeReference.Subquery);
 
-                    var predicate = GeneratePredicateTpt(projection);
-
-                    subSelectExpression.ApplyPredicate(predicate);
-                    subSelectExpression.ReplaceProjection([]);
-                    subSelectExpression.ApplyProjection();
-                    if (subSelectExpression.Limit == null
-                        && subSelectExpression.Offset == null)
-                    {
-                        subSelectExpression.ClearOrdering();
-                    }
-
-                    return _sqlExpressionFactory.Exists(subSelectExpression);
+                    return CreateExists(subSelectExpression, GeneratePredicateTpt((StructuralTypeProjectionExpression)projection));
                 }
 
                 if (typeReference.Parameter != null)
@@ -682,11 +669,23 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                     innerExpression = unaryExpression.Operand;
                 }
 
+                // A single-result subquery whose entity has included (e.g. owned) navigations, such as the element of a grouping.
+                // The includes are kept aside, so that a reference navigation accessed on the entity can be bound over the subquery
+                // (see TryBindMember).
+                Dictionary<INavigationBase, Expression>? includedNavigations = null;
+                while (innerExpression is IncludeExpression includeExpression)
+                {
+                    includedNavigations ??= [];
+                    includedNavigations[includeExpression.Navigation] = includeExpression.NavigationExpression;
+                    innerExpression = includeExpression.EntityExpression;
+                }
+
                 if (innerExpression is StructuralTypeShaperExpression ese
                     && (convertedType == null
                         || convertedType.IsAssignableFrom(ese.Type)))
                 {
-                    return new StructuralTypeReferenceExpression(shapedQueryExpression.UpdateShaperExpression(innerExpression));
+                    return new StructuralTypeReferenceExpression(
+                        shapedQueryExpression.UpdateShaperExpression(innerExpression), includedNavigations);
                 }
 
                 if (innerExpression is ProjectionBindingExpression pbe
@@ -1193,14 +1192,28 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             return QueryCompilationContext.NotTranslatedExpression;
         }
 
+        // A type test is false for a null reference, so a nullable reference (e.g. an optional owned navigation or complex property, or
+        // the result of FirstOrDefault, which has no row when nothing matches) must be present. A non-nullable struct is never null:
+        // FirstOrDefault or DefaultIfEmpty over an empty source returns its default instead.
+        var isNullable = node.Expression.IsNullableThroughConversions()
+            && typeReference switch
+            {
+                { Parameter: { } shaper } => shaper.IsNullable,
+                { Subquery: { } subquery } => subquery.ResultCardinality == ResultCardinality.SingleOrDefault
+                    || subquery.ShaperExpression is StructuralTypeShaperExpression { IsNullable: true },
+                _ => false
+            };
+
         if (typeReference.StructuralType is not IEntityType entityType)
         {
-            return _sqlExpressionFactory.Constant(typeReference.StructuralType.ClrType == node.TypeOperand);
+            return typeReference.StructuralType.ClrType != node.TypeOperand
+                ? _sqlExpressionFactory.Constant(false)
+                : TranslateTypeTestForAnyInstance();
         }
 
         if (entityType.GetAllBaseTypesInclusive().Any(et => et.ClrType == node.TypeOperand))
         {
-            return _sqlExpressionFactory.Constant(true);
+            return TranslateTypeTestForAnyInstance();
         }
 
         var derivedType = entityType.GetDerivedTypes().SingleOrDefault(et => et.ClrType == node.TypeOperand);
@@ -1215,7 +1228,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             if (entityType.GetMappingStrategy() == RelationalAnnotationNames.TpcMappingStrategy
                 && entityType.GetDerivedTypesInclusive().Count(e => !e.IsAbstract()) == 1)
             {
-                return _sqlExpressionFactory.Constant(true);
+                return TranslateTypeTestForAnyInstance();
             }
 
             // TPT or TPC
@@ -1223,22 +1236,9 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 .Select(e => (string)e.GetDiscriminatorValue()!).ToList();
             if (typeReference.Subquery != null)
             {
-                var shaper = (StructuralTypeShaperExpression)typeReference.Subquery.ShaperExpression;
-                var projection = (StructuralTypeProjectionExpression)Visit(shaper.ValueBufferExpression);
-                var subSelectExpression = (SelectExpression)typeReference.Subquery.QueryExpression;
+                var (subSelectExpression, projection, _) = CloneSubquery(typeReference.Subquery);
 
-                var predicate = GeneratePredicateTpt(projection);
-
-                subSelectExpression.ApplyPredicate(predicate);
-                subSelectExpression.ReplaceProjection([]);
-                subSelectExpression.ApplyProjection();
-                if (subSelectExpression.Limit == null
-                    && subSelectExpression.Offset == null)
-                {
-                    subSelectExpression.ClearOrdering();
-                }
-
-                return _sqlExpressionFactory.Exists(subSelectExpression);
+                return CreateExists(subSelectExpression, GeneratePredicateTpt((StructuralTypeProjectionExpression)projection));
             }
 
             if (typeReference.Parameter != null)
@@ -1282,13 +1282,22 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                         .ToArray());
             }
 
-            return _sqlExpressionFactory.Constant(true);
+            return TranslateTypeTestForAnyInstance();
         }
 
         return QueryCompilationContext.NotTranslatedExpression;
 
         static bool HasSiblings(IEntityType entityType)
             => entityType.BaseType?.GetDirectlyDerivedTypes().Any(i => i != entityType) == true;
+
+        // The type test holds for any instance there is, so it only needs the instance to be present. The presence of a keyless entity, or of
+        // an optional dependent without any property that can identify it, can't be checked, so the instance is taken to be present.
+        Expression TranslateTypeTestForAnyInstance()
+            => isNullable
+                && (typeReference.StructuralType is not IEntityType keyedType || keyedType.FindPrimaryKey() is not null)
+                && Visit(Expression.NotEqual(node.Expression, Expression.Constant(null, node.Expression.Type))) is SqlExpression presence
+                    ? presence
+                    : _sqlExpressionFactory.Constant(true);
     }
 
     /// <inheritdoc />
@@ -1391,9 +1400,49 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
 
         if (complexProperty is not null)
         {
+            if (complexProperty.IsCollection && typeReference.Subquery is not null)
+            {
+                // A complex collection can't be bound over a single-result subquery, fail translation
+                // so that a projection of the collection can still be evaluated on the client.
+                AddTranslationErrorDetails(
+                    CoreStrings.QueryUnableToTranslateMember(member.Name, typeReference.StructuralType.DisplayName()));
+
+                expression = null;
+                property = null;
+                return false;
+            }
+
             expression = BindComplexProperty(typeReference, complexProperty);
             property = complexProperty;
             return true;
+        }
+
+        // A reference navigation on an entity produced by a single-result subquery
+        if (typeReference is { Subquery: { } subquery }
+            && structuralType is IEntityType entityType
+            && (member.MemberInfo != null
+                ? entityType.FindNavigation(member.MemberInfo)
+                : entityType.FindNavigation(member.Name!)) is { IsCollection: false } navigation)
+        {
+            // The subquery already includes the navigation (e.g. an owned navigation):
+            // bind it over the same subquery, projecting the navigation's target instead of the entity.
+            if (typeReference.IncludedNavigations?.TryGetValue(navigation, out var navigationExpression) == true
+                && Visit(subquery.UpdateShaperExpression(navigationExpression)) is StructuralTypeReferenceExpression navigationReference)
+            {
+                expression = navigationReference;
+                property = navigation;
+                return true;
+            }
+
+            // The entity is owned and mapped to JSON: the includes of its navigations are pruned, since the JSON document
+            // is materialized as a whole, so bind the navigation within the document instead.
+            if (!navigation.IsOnDependent
+                && GetSubqueryProjection(subquery) is JsonQueryExpression)
+            {
+                expression = BindStructuralPropertyOverSubquery(typeReference, subquery, navigation);
+                property = navigation;
+                return true;
+            }
         }
 
         AddTranslationErrorDetails(
@@ -1415,92 +1464,208 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 var valueBufferExpression = Visit(shaper.ValueBufferExpression);
                 if (valueBufferExpression is JsonQueryExpression jsonQueryExpression)
                 {
-                    return jsonQueryExpression.BindProperty(property);
+                    return BindJsonProperty(jsonQueryExpression, property);
                 }
 
                 var projection = (StructuralTypeProjectionExpression)valueBufferExpression;
-                var propertyAccess = projection.BindProperty(property);
 
-                if (typeReference.StructuralType is not IEntityType entityType
-                    || entityType.FindDiscriminatorProperty() != null
-                    || entityType.FindPrimaryKey() == null
-                    || entityType.GetRootType() != entityType
-                    || entityType.GetMappingStrategy() == RelationalAnnotationNames.TpcMappingStrategy)
-                {
-                    return propertyAccess;
-                }
-
-                // Scope to actually-projected tables when known (entity-splitting).
-                var table = entityType.GetProjectedQueryMappings(projection.TableMap)
-                    .Single(e => e.IsSplitEntityTypePrincipal ?? true).Table;
-                if (!table.IsOptional(entityType))
-                {
-                    return propertyAccess;
-                }
-
-                // this is optional dependent sharing table
-                var nonPrincipalSharedNonPkProperties = entityType.GetNonPrincipalSharedNonPkProperties(table);
-                if (nonPrincipalSharedNonPkProperties.Contains(property))
-                {
-                    // The column is not being shared with principal side so we can always use directly
-                    return propertyAccess;
-                }
-
-                SqlExpression? condition = null;
-                // Property is being shared with principal side, so we need to make it conditional access
-                var allRequiredNonPkProperties = entityType.GetRequiredNonPkProperties();
-                if (allRequiredNonPkProperties.Count > 0)
-                {
-                    condition = allRequiredNonPkProperties.Select(projection.BindColumn)
-                        .Select(c => _sqlExpressionFactory.NotEqual(c, _sqlExpressionFactory.Constant(null, c.Type)))
-                        .Aggregate(_sqlExpressionFactory.AndAlso);
-                }
-
-                if (nonPrincipalSharedNonPkProperties.Count != 0
-                    && nonPrincipalSharedNonPkProperties.All(p => p.IsNullable()))
-                {
-                    // If all non principal shared properties are nullable then we need additional condition
-                    var atLeastOneNonNullValueInNullableColumnsCondition = nonPrincipalSharedNonPkProperties
-                        .Select(projection.BindColumn)
-                        .Select(c => _sqlExpressionFactory.NotEqual(c, _sqlExpressionFactory.Constant(null, c.Type)))
-                        .Aggregate(_sqlExpressionFactory.OrElse);
-
-                    condition = condition == null
-                        ? atLeastOneNonNullValueInNullableColumnsCondition
-                        : _sqlExpressionFactory.AndAlso(condition, atLeastOneNonNullValueInNullableColumnsCondition);
-                }
-
-                if (condition == null)
-                {
-                    // if we cannot compute condition then we just return property access (and hope for the best)
-                    return propertyAccess;
-                }
-
-                return _sqlExpressionFactory.Case(
-                    [new CaseWhenClause(condition, propertyAccess)],
-                    elseResult: null);
-
-                // We don't do above processing for subquery entity since it comes from after subquery which has been
-                // single result so either it is regular entity or a collection which always have their own table.
+                return BindProperty(
+                    projection,
+                    property,
+                    typeReference.OptionalDependentGuard ?? GetOptionalDependentGuard(projection, typeReference.StructuralType, property));
             }
 
             case { Subquery: { } subquery }:
-            {
-                var entityShaper = (StructuralTypeShaperExpression)subquery.ShaperExpression;
-                var subSelectExpression = ((SelectExpression)subquery.QueryExpression).Clone();
+                return BindOverSubquery(
+                    subquery,
+                    (projection, subSelectExpression) => projection switch
+                    {
+                        // An included owned navigation can be an optional dependent sharing its owner's table (see TryBindMember)
+                        StructuralTypeProjectionExpression structuralTypeProjection
+                            => BindProperty(
+                                structuralTypeProjection,
+                                property,
+                                GetOptionalDependentGuard(typeReference, subSelectExpression, structuralTypeProjection, property)),
 
-                var projectionBindingExpression = (ProjectionBindingExpression)entityShaper.ValueBufferExpression;
-                var projection = (StructuralTypeProjectionExpression)subSelectExpression.GetProjection(projectionBindingExpression);
-                var innerProjection = projection.BindProperty(property);
-                subSelectExpression.ReplaceProjection([innerProjection]);
-                subSelectExpression.ApplyProjection();
+                        // A JSON complex type bound over a subquery (see BindComplexProperty)
+                        JsonQueryExpression jsonQuery => BindJsonProperty(jsonQuery, property),
 
-                return new ScalarSubqueryExpression(subSelectExpression);
-            }
+                        _ => throw new UnreachableException()
+                    });
 
             default:
                 throw new UnreachableException();
         }
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    // The key of an owned JSON entity is read from its owner's columns, which hold values even when an optional JSON entity is absent,
+    // so it's read only when the entity's JSON document is present
+    [EntityFrameworkInternal]
+    protected virtual SqlExpression BindJsonProperty(JsonQueryExpression jsonQueryExpression, IProperty property)
+    {
+        var propertyAccess = jsonQueryExpression.BindProperty(property);
+
+        return jsonQueryExpression.IsNullable
+            && jsonQueryExpression.KeyPropertyMap?.ContainsKey(property) == true
+                ? _sqlExpressionFactory.Case(
+                    [new CaseWhenClause(_sqlExpressionFactory.IsNotNull(BindJsonDocument(jsonQueryExpression)), propertyAccess)],
+                    elseResult: null)
+                : propertyAccess;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    // Binds a scalar over the row of a single-result subquery: the scalar is computed from the subquery's projection of the structural
+    // type, and projected from a clone of the subquery.
+    [EntityFrameworkInternal]
+    protected virtual ScalarSubqueryExpression BindOverSubquery(
+        ShapedQueryExpression subquery,
+        Func<Expression, SelectExpression, SqlExpression> bind)
+    {
+        var (subSelectExpression, projection, _) = CloneSubquery(subquery);
+        subSelectExpression.ReplaceProjection([bind(projection, subSelectExpression)]);
+        subSelectExpression.ApplyProjection();
+
+        return new ScalarSubqueryExpression(subSelectExpression);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    // A clone of a single-result subquery, to be changed to project something computed from its row, with its projection of the structural
+    // type and the type's shaper
+    [EntityFrameworkInternal]
+    protected virtual (SelectExpression Select, Expression Projection, StructuralTypeShaperExpression Shaper) CloneSubquery(
+        ShapedQueryExpression subquery)
+        => GetSubquery(subquery, ((SelectExpression)subquery.QueryExpression).Clone());
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    // The projection of the structural type by a single-result subquery, for inspection
+    [EntityFrameworkInternal]
+    protected virtual Expression GetSubqueryProjection(ShapedQueryExpression subquery)
+        => GetSubquery(subquery, (SelectExpression)subquery.QueryExpression).Projection;
+
+    private static (SelectExpression Select, Expression Projection, StructuralTypeShaperExpression Shaper) GetSubquery(
+        ShapedQueryExpression subquery,
+        SelectExpression selectExpression)
+    {
+        var shaper = (StructuralTypeShaperExpression)subquery.ShaperExpression;
+
+        return (selectExpression, selectExpression.GetProjection((ProjectionBindingExpression)shaper.ValueBufferExpression), shaper);
+    }
+
+    // Whether a clone of a single-result subquery (see CloneSubquery) has a row matching the predicate
+    private SqlExpression CreateExists(SelectExpression subquery, SqlExpression predicate)
+    {
+        subquery.ApplyPredicate(predicate);
+        subquery.ReplaceProjection([]);
+        subquery.ApplyProjection();
+        if (subquery.Limit == null
+            && subquery.Offset == null)
+        {
+            subquery.ClearOrdering();
+        }
+
+        return _sqlExpressionFactory.Exists(subquery);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    // Gets the column of a property that is read only when its optional dependent is present (see BindProperty), for where the column itself
+    // is needed, e.g. to update it
+    [EntityFrameworkInternal]
+    public static bool TryUnwrapGuardedColumn(
+        Expression expression,
+        [NotNullWhen(true)] out ColumnExpression? column,
+        [NotNullWhen(true)] out SqlExpression? condition)
+    {
+        if (expression is CaseExpression
+            {
+                Operand: null,
+                WhenClauses: [{ Test: var test, Result: ColumnExpression result }],
+                ElseResult: null
+            })
+        {
+            (column, condition) = (result, test);
+            return true;
+        }
+
+        (column, condition) = (null, null);
+        return false;
+    }
+
+    // A property of a complex type on an optional dependent is guarded by the dependent's presence, carried from where the complex property
+    // was bound (see BindComplexProperty).
+    private SqlExpression BindProperty(StructuralTypeProjectionExpression projection, IProperty property, OptionalDependentGuard? guard)
+    {
+        var propertyAccess = projection.BindProperty(property);
+
+        return guard is not null && guard.Guards(property)
+            ? _sqlExpressionFactory.Case([new CaseWhenClause(guard.Condition, propertyAccess)], elseResult: null)
+            : propertyAccess;
+    }
+
+    // Over a single-result subquery, a guard carried from where a complex property was bound follows the copy of the subquery, and
+    // otherwise it's computed from the copy's projection of the structural type
+    private OptionalDependentGuard? GetOptionalDependentGuard(
+        StructuralTypeReferenceExpression typeReference,
+        SelectExpression subquery,
+        Expression projection,
+        IProperty? property = null)
+        => typeReference.OptionalDependentGuard?.Resolve(subquery)
+            ?? (projection is StructuralTypeProjectionExpression structuralTypeProjection
+                ? GetOptionalDependentGuard(structuralTypeProjection, typeReference.StructuralType, property)
+                : null);
+
+    // For an optional dependent sharing its principal's table, a column it shares with another instance in the row holds that instance's
+    // value when the dependent is absent, so reading it must be conditioned on the dependent being present.
+    // When a property is given, the guard is only created if the property needs it, to avoid building the condition otherwise
+    private OptionalDependentGuard? GetOptionalDependentGuard(
+        StructuralTypeProjectionExpression projection,
+        ITypeBase structuralType,
+        IProperty? property = null)
+    {
+        // A dependent with a discriminator isn't owned (an owned type can't have a hierarchy), so it's read from its own select, which is
+        // already filtered by the dependent's presence (see CreateSelect), rather than from its principal's
+        if (structuralType is not IEntityType entityType
+            || entityType.FindDiscriminatorProperty() != null
+            || entityType.FindOptionalDependentPresence(projection.TableMap) is not { } presence
+            || (property is not null && !OptionalDependentGuard.Guards(entityType, presence.Table, property)))
+        {
+            return null;
+        }
+
+        // if we cannot compute condition then we just use the property access (and hope for the best)
+        return presence.CreateCondition(p => HasValue(projection.BindColumn(p)), _sqlExpressionFactory.AndAlso, _sqlExpressionFactory.OrElse)
+            is { } condition
+            ? new OptionalDependentGuard(entityType, presence.Table, condition)
+            : null;
+
+        // A comparison to null rather than IS NOT NULL, so that it's simplified away for a non-nullable column
+        SqlExpression HasValue(ColumnExpression column)
+            => _sqlExpressionFactory.NotEqual(column, _sqlExpressionFactory.Constant(null, column.Type));
     }
 
     private Expression BindComplexProperty(StructuralTypeReferenceExpression typeReference, IComplexProperty complexProperty)
@@ -1516,7 +1681,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
 
                         return structuralTypeProjection.BindComplexProperty(complexProperty) switch
                         {
-                            StructuralTypeShaperExpression s => new StructuralTypeReferenceExpression(s),
+                            StructuralTypeShaperExpression s => new StructuralTypeReferenceExpression(
+                                s,
+                                typeReference.OptionalDependentGuard
+                                ?? GetOptionalDependentGuard(structuralTypeProjection, typeReference.StructuralType)),
                             CollectionResultExpression c => c,
 
                             _ => throw new UnreachableException()
@@ -1538,12 +1706,73 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                         throw new UnreachableException();
                 }
 
-            case { Subquery: not null }:
-                throw new InvalidOperationException("Complex property binding over a subquery"); // TODO: #36296
+            case { Subquery: { } subquery }:
+                Check.DebugAssert(!complexProperty.IsCollection, "Complex collections over a subquery are rejected in TryBindMember");
+
+                return BindStructuralPropertyOverSubquery(typeReference, subquery, complexProperty);
 
             default:
                 throw new UnreachableException();
         }
+    }
+
+    // Binds a complex property, or a navigation within a JSON document, of the structural type on the row of a single-result subquery:
+    // the property is bound inside a copy of the subquery, which then projects the property's type instead.
+    // Its properties are then bound as scalar subqueries (see BindProperty), and nested structural properties come back here.
+    private StructuralTypeReferenceExpression BindStructuralPropertyOverSubquery(
+        StructuralTypeReferenceExpression typeReference,
+        ShapedQueryExpression subquery,
+        IPropertyBase structuralProperty)
+    {
+        var (subSelectExpression, subqueryProjection, shaper) = CloneSubquery(subquery);
+
+        // A complex property of an optional dependent sharing its principal's table carries the dependent's presence condition
+        // (see BindProperty).
+        var guard = GetOptionalDependentGuard(typeReference, subSelectExpression, subqueryProjection);
+
+        var (projection, isNullable) = subqueryProjection switch
+        {
+            StructuralTypeProjectionExpression structuralTypeProjection
+                => structuralProperty is IComplexProperty complexProperty
+                    && structuralTypeProjection.BindComplexProperty(complexProperty) is StructuralTypeShaperExpression complexShaper
+                        ? (complexShaper.ValueBufferExpression, complexShaper.IsNullable)
+                        : throw new UnreachableException(),
+
+            JsonQueryExpression jsonQuery
+                => jsonQuery.BindStructuralProperty(structuralProperty) is var nestedJsonQuery
+                    ? (nestedJsonQuery, nestedJsonQuery.IsNullable)
+                    : throw new UnreachableException(),
+
+            _ => throw new UnreachableException()
+        };
+
+        var projectionMember = new ProjectionMember();
+        var projectionMapping = new Dictionary<ProjectionMember, Expression> { [projectionMember] = projection };
+        if (guard is not null)
+        {
+            // Copies of the subquery re-alias its tables, so the condition is projected by the subquery to follow them (see Resolve)
+            projectionMapping[OptionalDependentGuard.ConditionMember] = guard.Condition;
+            guard = guard with { IsProjected = true };
+        }
+
+        subSelectExpression.ReplaceProjection(projectionMapping);
+
+        var structuralType = structuralProperty switch
+        {
+            IComplexProperty complexProperty => (ITypeBase)complexProperty.ComplexType,
+            INavigation navigation => navigation.TargetEntityType,
+            _ => throw new UnreachableException()
+        };
+
+        return new StructuralTypeReferenceExpression(
+            subquery.Update(
+                subSelectExpression,
+                new RelationalStructuralTypeShaperExpression(
+                    structuralType,
+                    new ProjectionBindingExpression(subSelectExpression, projectionMember, typeof(ValueBuffer)),
+                    shaper.IsNullable || isNullable)),
+            includedNavigations: null,
+            guard);
     }
 
     /// <summary>
@@ -2402,18 +2631,57 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         return false;
     }
 
+    // The presence condition of an optional dependent sharing its principal's table, guarding the columns it shares with other instances
+    // in the row
+    private sealed record OptionalDependentGuard(
+        IEntityType EntityType,
+        ITableBase Table,
+        SqlExpression Condition,
+        bool IsProjected = false)
+    {
+        // Over a single-result subquery, the condition is projected by the subquery under this member (see IsProjected)
+        public static readonly ProjectionMember ConditionMember
+            = new ProjectionMember().Append(typeof(OptionalDependentGuard).GetProperty(nameof(Condition))!);
+
+        public bool Guards(IProperty property)
+            => Guards(EntityType, Table, property);
+
+        // A column in another table of a split entity is read through a join on the principal's key, so it's guarded too
+        public static bool Guards(IEntityType entityType, ITableBase table, IProperty property)
+            => table.FindColumn(property) is null
+                ? property.DeclaringType is IEntityType
+                : entityType.IsSharedOutsideDependentChain(property, table);
+
+        // A copy of the subquery re-aliases its tables, so take the condition as projected by the copy
+        public OptionalDependentGuard Resolve(SelectExpression subquery)
+            => IsProjected
+                ? this with
+                {
+                    Condition = (SqlExpression)subquery.GetProjection(new ProjectionBindingExpression(subquery, ConditionMember, typeof(bool)))
+                }
+                : this;
+    }
+
     [DebuggerDisplay("{DebuggerDisplay(),nq}")]
     private sealed class StructuralTypeReferenceExpression : Expression
     {
-        public StructuralTypeReferenceExpression(StructuralTypeShaperExpression parameter)
+        public StructuralTypeReferenceExpression(
+            StructuralTypeShaperExpression parameter,
+            OptionalDependentGuard? optionalDependentGuard = null)
         {
             Parameter = parameter;
+            OptionalDependentGuard = optionalDependentGuard;
             StructuralType = parameter.StructuralType;
         }
 
-        public StructuralTypeReferenceExpression(ShapedQueryExpression subquery)
+        public StructuralTypeReferenceExpression(
+            ShapedQueryExpression subquery,
+            IReadOnlyDictionary<INavigationBase, Expression>? includedNavigations = null,
+            OptionalDependentGuard? optionalDependentGuard = null)
         {
             Subquery = subquery;
+            IncludedNavigations = includedNavigations;
+            OptionalDependentGuard = optionalDependentGuard;
             StructuralType = ((StructuralTypeShaperExpression)subquery.ShaperExpression).StructuralType;
         }
 
@@ -2421,11 +2689,19 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         {
             Parameter = typeReference.Parameter;
             Subquery = typeReference.Subquery;
+            IncludedNavigations = typeReference.IncludedNavigations;
+            OptionalDependentGuard = typeReference.OptionalDependentGuard;
             StructuralType = structuralType;
         }
 
         public new StructuralTypeShaperExpression? Parameter { get; }
         public ShapedQueryExpression? Subquery { get; }
+
+        // For a subquery reference: the navigations the subquery includes, with the shapers of their targets.
+        public IReadOnlyDictionary<INavigationBase, Expression>? IncludedNavigations { get; }
+
+        // For a reference to a complex type on an optional dependent sharing its principal's table: the dependent's presence condition.
+        public OptionalDependentGuard? OptionalDependentGuard { get; }
         public ITypeBase StructuralType { get; }
 
         public override Type Type

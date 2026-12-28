@@ -709,32 +709,11 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         var table = (selectExpression.Tables[0] as ITableBasedExpression)?.Table;
         Check.DebugAssert(table is not null, "SelectExpression with unexpected missing table");
 
-        if (table.IsOptional(entityType))
+        if (entityType.FindOptionalDependentPresence(table) is { } presence)
         {
-            SqlExpression? predicate = null;
             var projection = GetMappedProjection(selectExpression);
-            var requiredNonPkProperties = entityType.GetRequiredNonPkProperties();
-            if (requiredNonPkProperties.Count > 0)
-            {
-                predicate = requiredNonPkProperties.Select(e => IsNotNull(e, projection))
-                    .Aggregate(_sqlExpressionFactory.AndAlso);
-            }
-
-            var allNonSharedNonPkProperties = entityType.GetNonPrincipalSharedNonPkProperties(table);
-            // We don't need condition for nullable property if there exist at least one required property which is non shared.
-            if (allNonSharedNonPkProperties.Count != 0
-                && allNonSharedNonPkProperties.All(p => p.IsNullable()))
-            {
-                var atLeastOneNonNullValueInNullablePropertyCondition = allNonSharedNonPkProperties
-                    .Select(p => IsNotNull(p, projection))
-                    .Aggregate(_sqlExpressionFactory.OrElse);
-
-                predicate = predicate == null
-                    ? atLeastOneNonNullValueInNullablePropertyCondition
-                    : _sqlExpressionFactory.AndAlso(predicate, atLeastOneNonNullValueInNullablePropertyCondition);
-            }
-
-            if (predicate != null)
+            if (presence.CreateCondition(p => IsNotNull(p, projection), _sqlExpressionFactory.AndAlso, _sqlExpressionFactory.OrElse)
+                is { } predicate)
             {
                 selectExpression.ApplyPredicate(predicate);
             }
