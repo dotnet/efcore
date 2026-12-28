@@ -3709,6 +3709,47 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
 
         #endregion
 
+        [Fact]
+        public virtual async Task ExecuteUpdate_copying_column_with_different_value_converter_throws()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context40173>(
+                seed: c =>
+                {
+                    c.Add(new Context40173.Order { Kilograms = 1, ArchivedKilograms = 0, SecondaryKilograms = 0 });
+                    return c.SaveChangesAsync();
+                });
+
+            await using var context = contextFactory.CreateDbContext();
+
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => context.Orders.ExecuteUpdateAsync(s => s.SetProperty(o => o.ArchivedKilograms, o => o.Kilograms)));
+
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => context.Orders.ExecuteUpdateAsync(s => s.SetProperty(o => o.Kilograms, o => o.ArchivedKilograms)));
+
+            // Copying between columns with the same value converter succeeds
+            await context.Orders.ExecuteUpdateAsync(s => s.SetProperty(o => o.SecondaryKilograms, o => o.ArchivedKilograms));
+        }
+
+        private class Context40173(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Order> Orders => Set<Order>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Order>(b =>
+                {
+                    b.Property(o => o.ArchivedKilograms).HasConversion(kg => kg * 1000, g => g / 1000);
+                    b.Property(o => o.SecondaryKilograms).HasConversion(kg => kg * 1000, g => g / 1000);
+                });
+
+            public class Order
+            {
+                public int Id { get; set; }
+                public int Kilograms { get; set; }
+                public int ArchivedKilograms { get; set; }
+                public int SecondaryKilograms { get; set; }
+            }
+        }
     }
 }
 
