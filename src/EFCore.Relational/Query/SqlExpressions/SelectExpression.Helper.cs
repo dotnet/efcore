@@ -581,6 +581,8 @@ public sealed partial class SelectExpression
                         int => collectionResultExpression.Update(
                             (ProjectionBindingExpression)Visit(innerProjectionBindingExpression)),
 
+                        Expression innerShaper => Visit(innerShaper),
+
                         _ => throw new InvalidOperationException()
                     };
                 }

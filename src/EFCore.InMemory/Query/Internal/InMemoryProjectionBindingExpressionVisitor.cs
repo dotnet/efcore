@@ -140,13 +140,23 @@ public class InMemoryProjectionBindingExpressionVisitor : ExpressionVisitor
                                 methodCallExpression.Arguments[0]);
                             if (subquery != null)
                             {
-                                _clientProjections!.Add(subquery.QueryExpression);
-                                return new CollectionResultShaperExpression(
-                                    new ProjectionBindingExpression(
-                                        _queryExpression, _clientProjections.Count - 1, typeof(IEnumerable<ValueBuffer>)),
-                                    subquery.ShaperExpression,
-                                    null,
-                                    methodCallExpression.Method.GetGenericArguments()[0]);
+                                if (subquery.ResultCardinality == ResultCardinality.Enumerable)
+                                {
+                                    _clientProjections!.Add(subquery.QueryExpression);
+                                    return new CollectionResultShaperExpression(
+                                        new ProjectionBindingExpression(
+                                            _queryExpression, _clientProjections.Count - 1, typeof(IEnumerable<ValueBuffer>)),
+                                        subquery.ShaperExpression,
+                                        null,
+                                        methodCallExpression.Method.GetGenericArguments()[0]);
+                                }
+                                else
+                                {
+                                    _clientProjections!.Add(subquery.QueryExpression);
+                                    var projectionBindingExpression = new ProjectionBindingExpression(
+                                        _queryExpression, _clientProjections.Count - 1, typeof(ValueBuffer));
+                                    return new SingleResultShaperExpression(projectionBindingExpression, subquery.ShaperExpression);
+                                }
                             }
                         }
                         else

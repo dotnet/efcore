@@ -270,7 +270,9 @@ public partial class NavigationExpandingExpressionVisitor
 
         public override Type Type
             => CardinalityReducingGenericMethodInfo == null
-                ? typeof(IQueryable<>).MakeGenericType(PendingSelector.Type)
+                ? Source.Type.IsGenericType && typeof(IOrderedQueryable<>).IsAssignableTo(Source.Type.GetGenericTypeDefinition())
+                    ? typeof(IOrderedQueryable<>).MakeGenericType(PendingSelector.Type)
+                    : typeof(IQueryable<>).MakeGenericType(PendingSelector.Type)
                 : PendingSelector.Type;
 
         protected override Expression VisitChildren(ExpressionVisitor visitor)

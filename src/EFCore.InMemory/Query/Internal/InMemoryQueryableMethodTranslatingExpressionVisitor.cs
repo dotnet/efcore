@@ -332,7 +332,6 @@ public class InMemoryQueryableMethodTranslatingExpressionVisitor : QueryableMeth
         => TranslateSingleResultOperator(
             source,
             predicate,
-            returnType,
             returnDefault
                 ? EnumerableMethods.FirstOrDefaultWithoutPredicate
                 : EnumerableMethods.FirstWithoutPredicate);
@@ -624,7 +623,6 @@ public class InMemoryQueryableMethodTranslatingExpressionVisitor : QueryableMeth
         => TranslateSingleResultOperator(
             source,
             predicate,
-            returnType,
             returnDefault
                 ? EnumerableMethods.LastOrDefaultWithoutPredicate
                 : EnumerableMethods.LastWithoutPredicate);
@@ -951,7 +949,6 @@ public class InMemoryQueryableMethodTranslatingExpressionVisitor : QueryableMeth
         => TranslateSingleResultOperator(
             source,
             predicate,
-            returnType,
             returnDefault
                 ? EnumerableMethods.SingleOrDefaultWithoutPredicate
                 : EnumerableMethods.SingleWithoutPredicate);
@@ -1405,7 +1402,6 @@ public class InMemoryQueryableMethodTranslatingExpressionVisitor : QueryableMeth
     private ShapedQueryExpression? TranslateSingleResultOperator(
         ShapedQueryExpression source,
         LambdaExpression? predicate,
-        Type returnType,
         MethodInfo method)
     {
         var inMemoryQueryExpression = (InMemoryQueryExpression)source.QueryExpression;
@@ -1423,9 +1419,7 @@ public class InMemoryQueryableMethodTranslatingExpressionVisitor : QueryableMeth
 
         inMemoryQueryExpression.ConvertToSingleResult(method);
 
-        return source.ShaperExpression.Type != returnType
-            ? source.UpdateShaperExpression(Expression.Convert(source.ShaperExpression, returnType))
-            : source;
+        return source;
     }
 
     private static ShapedQueryExpression TranslateSetOperation(

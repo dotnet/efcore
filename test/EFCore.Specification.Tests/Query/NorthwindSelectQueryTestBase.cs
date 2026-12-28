@@ -2691,4 +2691,110 @@ public abstract class NorthwindSelectQueryTestBase<TFixture>(TFixture fixture) :
                 EmployeeID = c.Orders.OrderBy(o => o.OrderID).Select(o => o.EmployeeID).FirstOrDefault()
             }),
             elementSorter: e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_First_Collection_Select(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any()))
+            .Select(c => c.Orders.First().OrderDetails.Select(item => item.ProductID)),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_Select_First_Select_Select(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any()))
+            .Select(c => c.Orders.Select(x => x.OrderDetails).First()).Select(item => item.Select(x => x.ProductID)),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_Select_Last_Select_Select(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any()))
+            .Select(c => c.Orders.OrderBy(x => x.OrderID).Select(x => x.OrderDetails).Last()).Select(item => item.Select(x => x.ProductID)),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_Select_Single_Select_Select(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any()))
+            .Select(c => c.Orders.Select(x => x.OrderDetails).Take(1).Single()).Select(item => item.Select(x => x.ProductID)),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_Select_First_Select_Select_Expanding_Selector(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any()))
+            .Select(c => c.Orders.Select(x => x.OrderDetails).First()).Select(item => item.Select(x => x.Product.ProductName)),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_Select_First_Select_Select_Count(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any()))
+            .Select(c => c.Orders.OrderBy(x => x.OrderID).Select(x => x.OrderDetails).First()).Select(x => x.Select(p => p.ProductID).Count()));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_Select_First_Select_Where_Count(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any()))
+            .Select(c => c.Orders.OrderBy(x => x.OrderID).Select(x => x.OrderDetails).First()).Select(x => x.Where(p => p.ProductID > 10).Count()));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_First_Select_Select(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any()))
+            .Select(c => c.Orders.First().OrderDetails).Select(item => item.Select(x => x.ProductID)),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_Select_First_Select(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any()))
+            .Select(c => c.Orders.Select(x => x.OrderDetails).First().Select(item => item.ProductID)),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_Select_First_Select_ToList(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any()))
+            .Select(c => c.Orders.Select(x => x.OrderDetails).First().Select(item => item.ProductID).ToList()),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_Select_First_Select_ToArray(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any()))
+            .Select(c => c.Orders.Select(x => x.OrderDetails).First().Select(item => item.ProductID).ToArray()),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_Select_First_Count(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any()))
+            .Select(c => c.Orders.OrderBy(x => x.OrderID).Select(x => x.OrderDetails).First().Count()));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_Collection_Select_First_Where_Order(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(x => x.Orders.Any(r => r.OrderDetails.Any())).OrderBy(x => x.CustomerID)
+            .Select(c => c.Orders.OrderBy(x => x.OrderID).Select(x => x.OrderDetails).First().Where(x => x.ProductID > 10).Select(x => new
+            {
+                x.OrderID,
+                x.ProductID
+            }).OrderBy(x => x.OrderID).ThenBy(x => x.ProductID).ToList()),
+            assertOrder: true);
+
 }
