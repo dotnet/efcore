@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
@@ -52,6 +53,17 @@ public static class RelationalExpressionQuotingUtilities
                     typeof(bool?), typeof(bool?), typeof(int?), typeof(int?), typeof(bool?)
                 ])!;
 
+    private static readonly MethodInfo RelationalTypeMappingWithComposedConverterMethod
+        = typeof(RelationalTypeMapping).GetMethod(
+            nameof(RelationalTypeMapping.WithComposedConverter),
+            [
+                typeof(ValueConverter), typeof(ValueComparer), typeof(ValueComparer), typeof(CoreTypeMapping),
+                typeof(JsonValueReaderWriter)
+            ])!;
+
+    private static readonly ConstructorInfo IncompatibleElementTypeMappingConstructor
+        = typeof(IncompatibleElementTypeMapping).GetConstructor([typeof(RelationalTypeMapping), typeof(string), typeof(string)])!;
+
     private static readonly MethodInfo CoreTypeMappingWithJsonValueReaderWriterMethod
         = typeof(CoreTypeMapping).GetMethod(
             nameof(CoreTypeMapping.WithJsonValueReaderWriter), [typeof(JsonValueReaderWriter)])!;
@@ -92,6 +104,30 @@ public static class RelationalExpressionQuotingUtilities
         if (ReferenceEquals(typeMapping, RelationalTypeMapping.NullMapping))
         {
             return Field(null, typeof(RelationalTypeMapping), nameof(RelationalTypeMapping.NullMapping));
+        }
+
+        // A collection produced by a set operation over collections whose elements are stored differently. It's read with the mapping
+        // of the first collection, so quote that, and put back the element mapping which makes querying over the collection throw.
+        if (typeMapping.ElementTypeMapping is IncompatibleElementTypeMapping incompatibleMapping)
+        {
+            return Convert(
+                Call(
+                    QuoteTypeMapping(
+                        (RelationalTypeMapping)typeMapping.WithComposedConverter(
+                            converter: null, elementMapping: incompatibleMapping.ReplacedMapping),
+                        model,
+                        typeMappingSource),
+                    RelationalTypeMappingWithComposedConverterMethod,
+                    Constant(null, typeof(ValueConverter)),
+                    Constant(null, typeof(ValueComparer)),
+                    Constant(null, typeof(ValueComparer)),
+                    New(
+                        IncompatibleElementTypeMappingConstructor,
+                        QuoteTypeMapping(incompatibleMapping.ReplacedMapping, model, typeMappingSource),
+                        Constant(incompatibleMapping.StoreType),
+                        Constant(incompatibleMapping.OtherStoreType)),
+                    Constant(null, typeof(JsonValueReaderWriter))),
+                typeof(RelationalTypeMapping));
         }
 
         var defaultMapping = typeMappingSource.FindMapping(typeMapping, model);

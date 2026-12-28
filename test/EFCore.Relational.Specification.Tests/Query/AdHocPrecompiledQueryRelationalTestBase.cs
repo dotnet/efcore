@@ -326,6 +326,64 @@ Func<Task<decimal>> query = () => context.Groups.Where(group => group.Id == id)
         public decimal Balance { get; set; }
     }
 
+    // #33258: a set operation over primitive collections whose element mappings can't be combined (on SQL Server, decimal(18,2) and
+    // decimal(10,4) elements) can still be read. With a captured collection the SQL is generated at runtime, so the SQL tree is quoted
+    // into the generated code, including the element mapping that makes querying over the result throw.
+    [Fact]
+    public virtual async Task Set_operation_over_primitive_collections_with_incompatible_element_mappings()
+    {
+        var contextFactory = await InitializeNonSharedTest<IncompatibleElementMappingsContext>(seed: context =>
+        {
+            context.Entities.AddRange(
+                new IncompatibleElementMappingsEntity { Id = 1, Amounts = [1.5m], PreciseAmounts = [2.25m] },
+                new IncompatibleElementMappingsEntity { Id = 2, Amounts = [3.5m], PreciseAmounts = [4.25m] });
+            return context.SaveChangesAsync();
+        });
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.IncompatibleElementMappingsContext(dbContextOptions);
+var ids = new[] { 1 };
+
+var amounts = await context.Entities.Where(e => ids.Contains(e.Id)).Select(e => e.Amounts)
+    .Concat(context.Entities.Where(e => ids.Contains(e.Id)).Select(e => e.PreciseAmounts))
+    .ToListAsync();
+
+Assert.Equal(new[] { new[] { 1.5m }, new[] { 2.25m } }, amounts.OrderBy(a => a[0]));
+
+// The second operand is itself a set operation over the incompatible collections
+amounts = await context.Entities.Where(e => ids.Contains(e.Id)).Select(e => e.Amounts)
+    .Union(
+        context.Entities.Where(e => e.Id == 2).Select(e => e.Amounts)
+            .Concat(context.Entities.Where(e => e.Id == 2).Select(e => e.PreciseAmounts)))
+    .ToListAsync();
+
+Assert.Equal(new[] { new[] { 1.5m }, new[] { 3.5m }, new[] { 4.25m } }, amounts.OrderBy(a => a[0]));
+""",
+            typeof(IncompatibleElementMappingsContext),
+            contextFactory.GetOptions());
+    }
+
+    public class IncompatibleElementMappingsContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<IncompatibleElementMappingsEntity> Entities { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<IncompatibleElementMappingsEntity>().Property(e => e.Id).ValueGeneratedNever();
+            modelBuilder.Entity<IncompatibleElementMappingsEntity>().PrimitiveCollection(e => e.Amounts).ElementType().HasPrecision(18, 2);
+            modelBuilder.Entity<IncompatibleElementMappingsEntity>().PrimitiveCollection(e => e.PreciseAmounts).ElementType()
+                .HasPrecision(10, 4);
+        }
+    }
+
+    public class IncompatibleElementMappingsEntity
+    {
+        public int Id { get; set; }
+        public decimal[] Amounts { get; set; } = null!;
+        public decimal[] PreciseAmounts { get; set; } = null!;
+    }
+
     [Fact]
     public virtual async Task Implicit_conversions_in_binary_and_conditional_expressions()
     {

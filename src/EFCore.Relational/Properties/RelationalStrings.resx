@@ -1102,6 +1102,10 @@
     <value>Rolling back transaction.</value>
     <comment>Debug RelationalEventId.TransactionRollingBack</comment>
   </data>
+  <data name="LogSetOperationOverUnverifiedElementConverters" xml:space="preserve">
+    <value>A set operation combines primitive collections whose elements are converted by different value converter instances ('{converterType1}' and '{converterType2}'). EF can't verify that they convert values in the same way, and uses only one of them for the result. Validate that the converters are compatible.</value>
+    <comment>Warning RelationalEventId.SetOperationOverUnverifiedElementConvertersWarning string string</comment>
+  </data>
   <data name="LogStoredProcedureConcurrencyTokenNotMapped" xml:space="preserve">
     <value>The entity type '{entityType}' is mapped to the stored procedure '{sproc}', but the concurrency token '{token}' is not mapped to any original value parameter.</value>
     <comment>Warning RelationalEventId.StoredProcedureConcurrencyTokenNotMapped string string string</comment>
@@ -1317,6 +1321,9 @@
   </data>
   <data name="SelectExpressionUpdateNotSupportedWhileMutable" xml:space="preserve">
     <value>SelectExpression.Update() is not supported while the expression is in mutable state.</value>
+  </data>
+  <data name="SetOperationOverCollectionsWithIncompatibleElementMappings" xml:space="preserve">
+    <value>The primitive collections combined by the set operation have element type mappings that aren't compatible ('{storeType1}' and '{storeType2}'). Use the same element conversion and facets for both collections, or perform the set operation on the elements instead.</value>
   </data>
   <data name="SetOperationOverDifferentStructuralTypes" xml:space="preserve">
     <value>Set operations over different entity or complex types are not supported ('{type1}' and '{type2}').</value>

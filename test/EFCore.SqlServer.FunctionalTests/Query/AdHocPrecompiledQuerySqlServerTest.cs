@@ -171,6 +171,42 @@ GROUP BY GROUPING SETS (([e].[DepartmentName]), ())
         AssertSql();
     }
 
+    public override async Task Set_operation_over_primitive_collections_with_incompatible_element_mappings()
+    {
+        await base.Set_operation_over_primitive_collections_with_incompatible_element_mappings();
+
+        AssertSql(
+            """
+@ids1='1'
+
+SELECT [e].[Amounts]
+FROM [Entities] AS [e]
+WHERE [e].[Id] = @ids1
+UNION ALL
+SELECT [e0].[PreciseAmounts] AS [Amounts]
+FROM [Entities] AS [e0]
+WHERE [e0].[Id] = @ids1
+""",
+            //
+            """
+@ids1='1'
+
+SELECT [e].[Amounts]
+FROM [Entities] AS [e]
+WHERE [e].[Id] = @ids1
+UNION
+(
+    SELECT [e0].[Amounts]
+    FROM [Entities] AS [e0]
+    WHERE [e0].[Id] = 2
+    UNION ALL
+    SELECT [e1].[PreciseAmounts] AS [Amounts]
+    FROM [Entities] AS [e1]
+    WHERE [e1].[Id] = 2
+)
+""");
+    }
+
     public override async Task GroupBy_elements_and_aggregates_as_window_functions()
     {
         await base.GroupBy_elements_and_aggregates_as_window_functions();

@@ -11,6 +11,260 @@ public abstract class PrimitiveCollectionsQueryRelationalTestBase<TFixture>(TFix
         DbContextOptionsBuilder optionsBuilder,
         ParameterTranslationMode parameterizedCollectionMode);
 
+    [Fact] // #33258
+    public virtual async Task Concat_of_column_collections_with_same_element_conversion_then_Contains()
+    {
+        var contextFactory = await InitializeNonSharedTest<TestContext>(
+            onModelCreating: mb => mb.Entity<TestEntityWithConvertedInts>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.PrimitiveCollection(e => e.Ints).ElementType().HasConversion<string>();
+            }),
+            seed: context =>
+            {
+                context.AddRange(
+                    new TestEntityWithConvertedInts { Id = 1, Ints = [1, 10] },
+                    new TestEntityWithConvertedInts { Id = 2, Ints = [2, 20] });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        var results = await context.Set<TestEntityWithConvertedInts>().Select(e => e.Ints)
+            .Concat(context.Set<TestEntityWithConvertedInts>().Select(e => e.Ints))
+            .Where(x => x.Contains(10))
+            .ToListAsync();
+
+        Assert.Equal(2, results.Count);
+        Assert.All(results, r => Assert.Equal([1, 10], r));
+    }
+
+    [Fact] // #33258
+    public virtual async Task Concat_of_column_collections_with_different_element_conversions_throws()
+    {
+        var contextFactory = await InitializeNonSharedTest<TestContext>(
+            onModelCreating: mb =>
+            {
+                mb.Entity<TestEntity>().Property(e => e.Id).ValueGeneratedNever();
+                mb.Entity<TestEntityWithConvertedInts>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Ints).ElementType().HasConversion<string>();
+                });
+            },
+            seed: context =>
+            {
+                context.AddRange(
+                    new TestEntity { Id = 1, Ints = [1] },
+                    new TestEntityWithConvertedInts { Id = 1, Ints = [1] });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        // The two collections are stored differently ([1] and ["1"]), so the set operation result has no single element mapping.
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => context.Set<TestEntity>().Select(e => e.Ints!)
+                .Concat(context.Set<TestEntityWithConvertedInts>().Select(e => e.Ints))
+                .Where(x => x.Contains(1))
+                .ToListAsync());
+
+        Assert.Contains("aren't compatible", exception.Message);
+    }
+
+    [Fact] // #33258
+    public virtual async Task Concat_of_column_collections_with_different_element_provider_types_throws()
+    {
+        var contextFactory = await InitializeNonSharedTest<TestContext>(
+            onModelCreating: mb =>
+            {
+                mb.Entity<TestEntity>().Property(e => e.Id).ValueGeneratedNever();
+                mb.Entity<TestEntityWithConvertedInts>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Ints).ElementType().HasConversion<long>();
+                });
+            },
+            seed: context =>
+            {
+                context.AddRange(
+                    new TestEntity { Id = 1, Ints = [1] },
+                    new TestEntityWithConvertedInts { Id = 1, Ints = [1] });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        var query = context.Set<TestEntity>().Select(e => e.Ints!)
+            .Concat(context.Set<TestEntityWithConvertedInts>().Select(e => e.Ints));
+
+        // The collections can still be read, as long as they aren't queried
+        Assert.Equal(2, (await query.ToListAsync()).Count);
+
+        // The stored values have different types, even if the store type is the same (e.g. INTEGER on Sqlite)
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => query.Where(x => x.Contains(1)).ToListAsync());
+
+        Assert.Contains("aren't compatible", exception.Message);
+    }
+
+    [Fact] // #33258
+    public virtual async Task Concat_of_column_collections_with_element_converter_on_one_side_throws()
+    {
+        var contextFactory = await InitializeNonSharedTest<TestContext>(
+            onModelCreating: mb =>
+            {
+                mb.Entity<TestEntity>().Property(e => e.Id).ValueGeneratedNever();
+                mb.Entity<TestEntityWithConvertedInts>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Ints).ElementType().HasConversion(CreateOffsetConverter());
+                });
+            },
+            seed: context =>
+            {
+                context.AddRange(
+                    new TestEntity { Id = 1, Ints = [1] },
+                    new TestEntityWithConvertedInts { Id = 1, Ints = [1] });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        // The stored types are the same, but the stored values aren't ([1] and [101])
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => context.Set<TestEntity>().Select(e => e.Ints!)
+                .Concat(context.Set<TestEntityWithConvertedInts>().Select(e => e.Ints))
+                .Where(x => x.Contains(1))
+                .ToListAsync());
+
+        Assert.Contains("aren't compatible", exception.Message);
+    }
+
+    [Theory, InlineData(true), InlineData(false)] // #33258
+    public virtual async Task Concat_of_column_collections_with_element_converters_on_both_sides(bool sameInstance)
+    {
+        var converter = CreateOffsetConverter();
+        var otherConverter = sameInstance ? converter : CreateOffsetConverter();
+
+        var contextFactory = await InitializeNonSharedTest<TestContext>(
+            onModelCreating: mb =>
+            {
+                mb.Entity<TestEntityWithConvertedInts>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Ints).ElementType().HasConversion(converter);
+                });
+                mb.Entity<OtherTestEntityWithConvertedInts>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Ints).ElementType().HasConversion(otherConverter);
+                });
+            },
+            seed: context =>
+            {
+                context.AddRange(
+                    new TestEntityWithConvertedInts { Id = 1, Ints = [1] },
+                    new OtherTestEntityWithConvertedInts { Id = 1, Ints = [1] });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        var query = context.Set<TestEntityWithConvertedInts>().Select(e => e.Ints)
+            .Concat(context.Set<OtherTestEntityWithConvertedInts>().Select(e => e.Ints))
+            .Where(x => x.Contains(1));
+
+        if (sameInstance)
+        {
+            Assert.Equal(2, (await query.ToListAsync()).Count);
+        }
+        else
+        {
+            // Separate instances may convert differently, which EF can't check. Warnings are errors in tests.
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => query.ToListAsync());
+
+            Assert.Contains(nameof(RelationalEventId.SetOperationOverUnverifiedElementConvertersWarning), exception.Message);
+        }
+    }
+
+    [Fact] // #33258
+    public virtual async Task Concat_of_column_collections_with_the_same_built_in_element_conversion_does_not_warn()
+    {
+        var contextFactory = await InitializeNonSharedTest<TestContext>(
+            onModelCreating: mb =>
+            {
+                mb.Entity<TestEntityWithConvertedInts>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Ints).ElementType().HasConversion<string>();
+                });
+                mb.Entity<OtherTestEntityWithConvertedInts>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Ints).ElementType().HasConversion<string>();
+                });
+            },
+            onConfiguring: b => b.ConfigureWarnings(
+                w => w.Throw(RelationalEventId.SetOperationOverUnverifiedElementConvertersWarning)),
+            seed: context =>
+            {
+                context.AddRange(
+                    new TestEntityWithConvertedInts { Id = 1, Ints = [1] },
+                    new OtherTestEntityWithConvertedInts { Id = 1, Ints = [2] });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        var results = await context.Set<TestEntityWithConvertedInts>().Select(e => e.Ints)
+            .Concat(context.Set<OtherTestEntityWithConvertedInts>().Select(e => e.Ints))
+            .Where(x => x.Contains(1))
+            .ToListAsync();
+
+        Assert.Single(results);
+    }
+
+    private static ValueConverter<int, int> CreateOffsetConverter()
+        => new(v => v + 100, v => v - 100);
+
+    protected class OtherTestEntityWithConvertedInts
+    {
+        public int Id { get; set; }
+        public int[] Ints { get; set; } = null!;
+    }
+
+    [Fact] // #33258
+    public virtual async Task Concat_of_byte_array_columns_then_Contains()
+    {
+        var contextFactory = await InitializeNonSharedTest<TestContext>(
+            onModelCreating: mb => mb.Entity<TestEntityWithBytes>().Property(e => e.Id).ValueGeneratedNever(),
+            seed: context =>
+            {
+                context.AddRange(
+                    new TestEntityWithBytes { Id = 1, Bytes = [1, 2] },
+                    new TestEntityWithBytes { Id = 2, Bytes = [3, 4] });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        // A byte[] is a single value, not a primitive collection, so it keeps being translated as such
+        var results = await context.Set<TestEntityWithBytes>().Select(e => e.Bytes)
+            .Concat(context.Set<TestEntityWithBytes>().Select(e => e.Bytes))
+            .Where(x => x.Contains((byte)3))
+            .ToListAsync();
+
+        Assert.Equal(2, results.Count);
+        Assert.All(results, r => Assert.Equal([3, 4], r));
+    }
+
+    protected class TestEntityWithBytes
+    {
+        public int Id { get; set; }
+        public byte[] Bytes { get; set; } = null!;
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Project_collection_with_identity_select_split_query(bool async)
         => AssertQuery(
