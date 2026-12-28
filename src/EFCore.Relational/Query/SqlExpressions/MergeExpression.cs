@@ -7,8 +7,8 @@ namespace Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 /// <summary>
 ///     <para>
-///         An expression that represents a MERGE (upsert) operation in a SQL tree: a set of source rows inserted into a target table,
-///         updating rows that conflict on a declared set of columns.
+///         An expression that represents a MERGE (upsert) operation in a SQL tree: rows of a source table are matched against a target
+///         table, updating the matched target rows and inserting the unmatched source rows.
 ///     </para>
 ///     <para>
 ///         This type is typically used by database providers (and other extensions). It is generally not used in application code.
@@ -22,28 +22,21 @@ public sealed class MergeExpression : Expression, IRelationalQuotableExpression,
     ///     Creates a new instance of the <see cref="MergeExpression" /> class.
     /// </summary>
     /// <param name="table">The target table being merged into.</param>
-    /// <param name="insertColumns">The names of the columns supplied for each inserted row, aligned with <paramref name="sourceRows" />.</param>
-    /// <param name="sourceRows">The source rows to merge.</param>
-    /// <param name="conflictColumns">The names of the columns that determine whether a source row matches an existing target row.</param>
-    /// <param name="updateSetters">The setters applied to matched rows, or <see langword="null" /> to leave matched rows unchanged.</param>
+    /// <param name="source">The table of source rows to merge.</param>
+    /// <param name="match">The target columns that determine whether a source row matches a target row, each with its source value.</param>
+    /// <param name="whenMatched">The setters applied to matched rows, or <see langword="null" /> to leave matched rows unchanged.</param>
+    /// <param name="whenNotMatched">The setters that produce the row inserted for each unmatched source row.</param>
     /// <param name="returning">A projection returned for each affected row, or <see langword="null" /> when no results are returned.</param>
     /// <param name="returningShaper">The shaper that materializes each returned row, or <see langword="null" /> when no results are returned.</param>
-    /// <param name="sourceParameterName">
-    ///     The name of the query parameter holding the source rows, or <see langword="null" /> when <paramref name="sourceRows" /> are the
-    ///     actual rows. When set, <paramref name="sourceRows" /> holds a single template row, expanded when the query is executed.
-    /// </param>
     public MergeExpression(
         TableExpression table,
-        IReadOnlyList<string> insertColumns,
-        IReadOnlyList<RowValueExpression> sourceRows,
-        IReadOnlyList<string> conflictColumns,
-        IReadOnlyList<MergeColumnSetter>? updateSetters,
+        TableExpressionBase source,
+        IReadOnlyList<ColumnValueSetter> match,
+        IReadOnlyList<ColumnValueSetter>? whenMatched,
+        IReadOnlyList<ColumnValueSetter> whenNotMatched,
         IReadOnlyList<ProjectionExpression>? returning,
-        LambdaExpression? returningShaper = null,
-        string? sourceParameterName = null)
-        : this(
-            table, insertColumns, sourceRows, conflictColumns, updateSetters, returning, returningShaper, sourceParameterName,
-            new HashSet<string>())
+        LambdaExpression? returningShaper = null)
+        : this(table, source, match, whenMatched, whenNotMatched, returning, returningShaper, new HashSet<string>())
     {
     }
 
@@ -56,23 +49,21 @@ public sealed class MergeExpression : Expression, IRelationalQuotableExpression,
     [EntityFrameworkInternal]
     public MergeExpression(
         TableExpression table,
-        IReadOnlyList<string> insertColumns,
-        IReadOnlyList<RowValueExpression> sourceRows,
-        IReadOnlyList<string> conflictColumns,
-        IReadOnlyList<MergeColumnSetter>? updateSetters,
+        TableExpressionBase source,
+        IReadOnlyList<ColumnValueSetter> match,
+        IReadOnlyList<ColumnValueSetter>? whenMatched,
+        IReadOnlyList<ColumnValueSetter> whenNotMatched,
         IReadOnlyList<ProjectionExpression>? returning,
         LambdaExpression? returningShaper,
-        string? sourceParameterName,
         ISet<string> tags)
     {
         Table = table;
-        InsertColumns = insertColumns;
-        SourceRows = sourceRows;
-        ConflictColumns = conflictColumns;
-        UpdateSetters = updateSetters;
+        Source = source;
+        Match = match;
+        WhenMatched = whenMatched;
+        WhenNotMatched = whenNotMatched;
         Returning = returning;
         ReturningShaper = returningShaper;
-        SourceParameterName = sourceParameterName;
         Tags = tags;
     }
 
@@ -87,30 +78,26 @@ public sealed class MergeExpression : Expression, IRelationalQuotableExpression,
     public TableExpression Table { get; }
 
     /// <summary>
-    ///     The names of the columns supplied for each inserted row, aligned with the values in <see cref="SourceRows" />.
+    ///     The table of source rows to merge, whose columns are referenced by the source values of <see cref="Match" />,
+    ///     <see cref="WhenMatched" /> and <see cref="WhenNotMatched" />.
     /// </summary>
-    public IReadOnlyList<string> InsertColumns { get; }
+    public TableExpressionBase Source { get; }
 
     /// <summary>
-    ///     The source rows to merge.
+    ///     The target columns that determine whether a source row matches an existing target row, each with the source value it's
+    ///     matched on.
     /// </summary>
-    public IReadOnlyList<RowValueExpression> SourceRows { get; }
+    public IReadOnlyList<ColumnValueSetter> Match { get; }
 
     /// <summary>
-    ///     The name of the query parameter holding the source rows, or <see langword="null" /> when <see cref="SourceRows" /> are the
-    ///     actual rows. When set, <see cref="SourceRows" /> holds a single template row, expanded when the query is executed.
+    ///     The setters applied to matched rows, or <see langword="null" /> to leave matched rows unchanged.
     /// </summary>
-    public string? SourceParameterName { get; }
+    public IReadOnlyList<ColumnValueSetter>? WhenMatched { get; }
 
     /// <summary>
-    ///     The names of the columns that determine whether a source row matches an existing target row (the conflict target).
+    ///     The setters that produce the row inserted for each unmatched source row.
     /// </summary>
-    public IReadOnlyList<string> ConflictColumns { get; }
-
-    /// <summary>
-    ///     The setters applied to matched rows, or <see langword="null" /> to leave matched rows unchanged (DO NOTHING).
-    /// </summary>
-    public IReadOnlyList<MergeColumnSetter>? UpdateSetters { get; }
+    public IReadOnlyList<ColumnValueSetter> WhenNotMatched { get; }
 
     /// <summary>
     ///     A projection returned for each affected row, or <see langword="null" /> when no results are returned.
@@ -129,15 +116,35 @@ public sealed class MergeExpression : Expression, IRelationalQuotableExpression,
     /// </summary>
     /// <param name="tags">A list of tags to apply.</param>
     public MergeExpression ApplyTags(ISet<string> tags)
-        => new(Table, InsertColumns, SourceRows, ConflictColumns, UpdateSetters, Returning, ReturningShaper, SourceParameterName, tags);
+        => new(Table, Source, Match, WhenMatched, WhenNotMatched, Returning, ReturningShaper, tags);
 
     /// <summary>
-    ///     Creates a new expression with the given actual source rows, replacing the template row.
+    ///     Creates a new expression that is like this one, but using the supplied children. If all of the children are the same, it will
+    ///     return this expression.
     /// </summary>
-    /// <param name="sourceRows">The actual source rows.</param>
-    /// <returns>The updated expression.</returns>
-    public MergeExpression WithSourceRows(IReadOnlyList<RowValueExpression> sourceRows)
-        => new(Table, InsertColumns, sourceRows, ConflictColumns, UpdateSetters, Returning, ReturningShaper, sourceParameterName: null, Tags);
+    public MergeExpression Update(
+        TableExpression table,
+        TableExpressionBase source,
+        IReadOnlyList<ColumnValueSetter> match,
+        IReadOnlyList<ColumnValueSetter>? whenMatched,
+        IReadOnlyList<ColumnValueSetter> whenNotMatched,
+        IReadOnlyList<ProjectionExpression>? returning)
+        => table == Table
+            && source == Source
+            && SetterListEquals(match, Match)
+            && SetterListEquals(whenMatched, WhenMatched)
+            && SetterListEquals(whenNotMatched, WhenNotMatched)
+            && (returning == Returning
+                || (returning is not null && Returning is not null && returning.SequenceEqual(Returning, ReferenceEqualityComparer.Instance)))
+                ? this
+                : new MergeExpression(table, source, match, whenMatched, whenNotMatched, returning, ReturningShaper, Tags);
+
+    private static bool SetterListEquals(IReadOnlyList<ColumnValueSetter>? x, IReadOnlyList<ColumnValueSetter>? y)
+        => ReferenceEquals(x, y)
+            || (x is not null
+                && y is not null
+                && x.Count == y.Count
+                && x.Zip(y).All(t => ReferenceEquals(t.First.Column, t.Second.Column) && ReferenceEquals(t.First.Value, t.Second.Value)));
 
     /// <inheritdoc />
     public override Type Type
@@ -150,55 +157,27 @@ public sealed class MergeExpression : Expression, IRelationalQuotableExpression,
     /// <inheritdoc />
     protected override Expression VisitChildren(ExpressionVisitor visitor)
     {
-        var changed = false;
-
         var table = (TableExpression)visitor.Visit(Table);
-        changed |= !ReferenceEquals(table, Table);
+        var source = (TableExpressionBase)visitor.Visit(Source);
+        var match = VisitSetters(visitor, Match);
+        var whenMatched = WhenMatched is null ? null : VisitSetters(visitor, WhenMatched);
+        var whenNotMatched = VisitSetters(visitor, WhenNotMatched);
+        var returning = Returning?.Select(p => (ProjectionExpression)visitor.Visit(p)).ToArray();
 
-        var sourceRows = new RowValueExpression[SourceRows.Count];
-        for (var i = 0; i < SourceRows.Count; i++)
-        {
-            sourceRows[i] = (RowValueExpression)visitor.Visit(SourceRows[i]);
-            changed |= !ReferenceEquals(sourceRows[i], SourceRows[i]);
-        }
+        return Update(table, source, match, whenMatched, whenNotMatched, returning);
 
-        MergeColumnSetter[]? updateSetters = null;
-        if (UpdateSetters is not null)
+        static IReadOnlyList<ColumnValueSetter> VisitSetters(ExpressionVisitor visitor, IReadOnlyList<ColumnValueSetter> setters)
         {
-            updateSetters = new MergeColumnSetter[UpdateSetters.Count];
-            for (var i = 0; i < UpdateSetters.Count; i++)
+            var visited = new ColumnValueSetter[setters.Count];
+            for (var i = 0; i < setters.Count; i++)
             {
-                var newValue = (SqlExpression)visitor.Visit(UpdateSetters[i].Value);
-                changed |= !ReferenceEquals(newValue, UpdateSetters[i].Value);
-                updateSetters[i] = ReferenceEquals(newValue, UpdateSetters[i].Value)
-                    ? UpdateSetters[i]
-                    : UpdateSetters[i] with { Value = newValue };
+                visited[i] = new ColumnValueSetter(
+                    (ColumnExpression)visitor.Visit(setters[i].Column),
+                    (SqlExpression)visitor.Visit(setters[i].Value));
             }
-        }
 
-        ProjectionExpression[]? returning = null;
-        if (Returning is not null)
-        {
-            returning = new ProjectionExpression[Returning.Count];
-            for (var i = 0; i < Returning.Count; i++)
-            {
-                returning[i] = (ProjectionExpression)visitor.Visit(Returning[i]);
-                changed |= !ReferenceEquals(returning[i], Returning[i]);
-            }
+            return visited;
         }
-
-        return changed
-            ? new MergeExpression(
-                table,
-                InsertColumns,
-                sourceRows,
-                ConflictColumns,
-                updateSetters ?? UpdateSetters,
-                returning ?? Returning,
-                ReturningShaper,
-                SourceParameterName,
-                Tags)
-            : this;
     }
 
     /// <inheritdoc />
@@ -214,9 +193,34 @@ public sealed class MergeExpression : Expression, IRelationalQuotableExpression,
         }
 
         expressionPrinter.AppendLine($"MERGE INTO {Table.Name} AS {Table.Alias}");
-        expressionPrinter.AppendLine($"INSERT ({string.Join(", ", InsertColumns)})");
-        expressionPrinter.AppendLine($"ON CONFLICT ({string.Join(", ", ConflictColumns)})");
-        expressionPrinter.AppendLine(UpdateSetters is null ? "DO NOTHING" : "DO UPDATE");
+        expressionPrinter.Append("USING ");
+        expressionPrinter.Visit(Source);
+        expressionPrinter.AppendLine();
+        PrintSetters("ON", Match, " AND ");
+        if (WhenMatched is not null)
+        {
+            PrintSetters("WHEN MATCHED UPDATE SET", WhenMatched, ", ");
+        }
+
+        PrintSetters("WHEN NOT MATCHED INSERT", WhenNotMatched, ", ");
+
+        void PrintSetters(string clause, IReadOnlyList<ColumnValueSetter> setters, string separator)
+        {
+            expressionPrinter.Append(clause).Append(" ");
+            for (var i = 0; i < setters.Count; i++)
+            {
+                if (i > 0)
+                {
+                    expressionPrinter.Append(separator);
+                }
+
+                expressionPrinter.Visit(setters[i].Column);
+                expressionPrinter.Append(" = ");
+                expressionPrinter.Visit(setters[i].Value);
+            }
+
+            expressionPrinter.AppendLine();
+        }
     }
 
     /// <inheritdoc />
@@ -224,13 +228,12 @@ public sealed class MergeExpression : Expression, IRelationalQuotableExpression,
         => obj is MergeExpression merge
             && (ReferenceEquals(this, merge)
                 || (Table.Equals(merge.Table)
-                    && InsertColumns.SequenceEqual(merge.InsertColumns)
-                    && SourceRows.SequenceEqual(merge.SourceRows)
-                    && SourceParameterName == merge.SourceParameterName
-                    && ConflictColumns.SequenceEqual(merge.ConflictColumns)
-                    && (UpdateSetters is null
-                        ? merge.UpdateSetters is null
-                        : merge.UpdateSetters is not null && UpdateSetters.SequenceEqual(merge.UpdateSetters))
+                    && Source.Equals(merge.Source)
+                    && Match.SequenceEqual(merge.Match)
+                    && (WhenMatched is null
+                        ? merge.WhenMatched is null
+                        : merge.WhenMatched is not null && WhenMatched.SequenceEqual(merge.WhenMatched))
+                    && WhenNotMatched.SequenceEqual(merge.WhenNotMatched)
                     && (Returning is null
                         ? merge.Returning is null
                         : merge.Returning is not null && Returning.SequenceEqual(merge.Returning))));
@@ -240,30 +243,27 @@ public sealed class MergeExpression : Expression, IRelationalQuotableExpression,
     {
         var hash = new HashCode();
         hash.Add(Table);
-        hash.Add(SourceParameterName);
-        foreach (var column in InsertColumns)
+        hash.Add(Source);
+        foreach (var setter in Match)
         {
-            hash.Add(column);
+            hash.Add(setter);
         }
 
-        foreach (var row in SourceRows)
+        foreach (var setter in WhenMatched ?? [])
         {
-            hash.Add(row);
+            hash.Add(setter);
         }
 
-        foreach (var column in ConflictColumns)
+        foreach (var setter in WhenNotMatched)
         {
-            hash.Add(column);
+            hash.Add(setter);
+        }
+
+        foreach (var projection in Returning ?? [])
+        {
+            hash.Add(projection);
         }
 
         return hash.ToHashCode();
     }
 }
-
-/// <summary>
-///     Represents a single column assignment applied to matched rows in a <see cref="MergeExpression" />.
-/// </summary>
-/// <param name="ColumnName">The target column being assigned.</param>
-/// <param name="Value">The value assigned to the column.</param>
-[Experimental(EFDiagnostics.ExecuteMergeExperimental)]
-public sealed record MergeColumnSetter(string ColumnName, SqlExpression Value);

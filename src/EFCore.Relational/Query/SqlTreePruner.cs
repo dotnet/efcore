@@ -78,6 +78,25 @@ public class SqlTreePruner : ExpressionVisitor
                     .ToList();
                 return updateExpression.Update(PruneTopLevelSelect(updateExpression.SelectExpression), visitedSetters);
 
+            case MergeExpression mergeExpression:
+            {
+                _referencedColumnMap.Clear();
+
+                // As above, the setters and the returned projection reference the source's columns, so they're visited before the source.
+                var match = VisitSetters(mergeExpression.Match);
+                var whenMatched = mergeExpression.WhenMatched is null ? null : VisitSetters(mergeExpression.WhenMatched);
+                var whenNotMatched = VisitSetters(mergeExpression.WhenNotMatched);
+                var returning = mergeExpression.Returning?.Select(p => (ProjectionExpression)Visit(p)).ToList();
+
+                return mergeExpression.Update(
+                    mergeExpression.Table, (TableExpressionBase)Visit(mergeExpression.Source), match, whenMatched, whenNotMatched,
+                    returning);
+
+                List<ColumnValueSetter> VisitSetters(IReadOnlyList<ColumnValueSetter> setters)
+                    => setters.Select(e => e with { Column = (ColumnExpression)Visit(e.Column), Value = (SqlExpression)Visit(e.Value) })
+                        .ToList();
+            }
+
             // The following remaining cases deal with recursive visitation (i.e. non-top-level things)
 
             // For any column we encounter, register it in the referenced column map, which records the aliases referenced on each table.
@@ -361,7 +380,27 @@ public class SqlTreePruner : ExpressionVisitor
 
                 return referencedColumns is null
                     ? values.Update(visitedParameter)
-                    : new ValuesExpression(values.Alias, rowValues: null, visitedParameter, newColumnNames!);
+                    : new ValuesExpression(
+                        values.Alias, rowValues: null, valuesParameter: visitedParameter, columnParameters: null,
+                        columnNames: newColumnNames!);
+            }
+
+            case { ColumnParameters: { } columnParameters }:
+            {
+                var visitedParameters = new List<SqlParameterExpression>(columnParameters.Count);
+                for (var i = 0; i < columnParameters.Count; i++)
+                {
+                    if (referencedColumns is null || referencedColumns[i])
+                    {
+                        visitedParameters.Add((SqlParameterExpression)Visit(columnParameters[i]));
+                    }
+                }
+
+                return referencedColumns is null
+                    ? values.Update(rowValues: null, valuesParameter: null, visitedParameters)
+                    : new ValuesExpression(
+                        values.Alias, rowValues: null, valuesParameter: null, columnParameters: visitedParameters,
+                        columnNames: newColumnNames!);
             }
 
             // Go over the rows and create new ones without the pruned columns.
@@ -392,7 +431,7 @@ public class SqlTreePruner : ExpressionVisitor
                     newRowValues[i] = new RowValueExpression(newValues);
                 }
 
-                return new ValuesExpression(values.Alias, newRowValues, valuesParameter: null, newColumnNames);
+                return new ValuesExpression(values.Alias, newRowValues, newColumnNames);
             }
 
             default:

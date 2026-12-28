@@ -25,7 +25,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
     private static readonly MethodInfo RawParameterJsonSerializerMethod =
         typeof(RelationalQueryableMethodTranslatingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(RawParameterJsonSerializer))!;
 
-    private HashSet<string>? _jsonParameterNames;
+    private HashSet<string>? _runtimeParameterNames;
 
     /// <inheritdoc />
     protected override UpdateExpression TranslateExecuteUpdate(ShapedQueryExpression source, IReadOnlyList<ExecuteUpdateSetter> setters)
@@ -1028,20 +1028,23 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
     }
 
     private string GenerateJsonParameterName(string baseName)
+        => GenerateRuntimeParameterName($"json_{baseName}");
+
+    private string GenerateRuntimeParameterName(string baseName)
     {
-        if (_jsonParameterNames is null)
+        if (_runtimeParameterNames is null)
         {
-            _jsonParameterNames = [];
+            _runtimeParameterNames = [];
             // Reserve parameters from the entire query, including setters which haven't been translated yet.
-            new JsonParameterNameCollectingExpressionVisitor(_jsonParameterNames).Visit(_rootExpression);
+            new ParameterNameCollectingExpressionVisitor(_runtimeParameterNames).Visit(_rootExpression);
         }
 
-        var name = Uniquifier.Uniquify($"json_{baseName}", _jsonParameterNames, maxLength: int.MaxValue);
-        _jsonParameterNames.Add(name);
+        var name = Uniquifier.Uniquify(baseName, _runtimeParameterNames, maxLength: int.MaxValue);
+        _runtimeParameterNames.Add(name);
         return name;
     }
 
-    private sealed class JsonParameterNameCollectingExpressionVisitor(HashSet<string> parameterNames) : ExpressionVisitor
+    private sealed class ParameterNameCollectingExpressionVisitor(HashSet<string> parameterNames) : ExpressionVisitor
     {
         protected override Expression VisitExtension(Expression node)
         {

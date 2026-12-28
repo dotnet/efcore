@@ -125,6 +125,28 @@ public class RelationalTypeMappingPostprocessor(
     /// <param name="valuesExpression">The <see cref="ValuesExpression" /> to apply the mappings to.</param>
     protected virtual ValuesExpression ApplyTypeMappingsOnValuesExpression(ValuesExpression valuesExpression)
     {
+        // VALUES over a parameterized list per column: each column's mapping is inferred from how that column is used. The parameters are
+        // always expanded into one parameter per value, so they carry the mapping of their elements.
+        if (valuesExpression.ColumnParameters is { } columnParameters)
+        {
+            var newColumnParameters = new SqlParameterExpression[columnParameters.Count];
+            for (var i = 0; i < columnParameters.Count; i++)
+            {
+                var columnParameter = columnParameters[i];
+                newColumnParameters[i] = columnParameter.TypeMapping is not null
+                    ? columnParameter
+                    : columnParameter.ApplyTypeMapping(
+                        TryGetInferredTypeMapping(valuesExpression.Alias, valuesExpression.ColumnNames[i], out var elementTypeMapping)
+                            ? elementTypeMapping
+                            : RelationalDependencies.TypeMappingSource.FindMapping(
+                                columnParameter.Type.GetSequenceType(), QueryCompilationContext.Model)
+                            ?? throw new InvalidOperationException(
+                                RelationalStrings.NullTypeMappingInSqlTree(columnParameter.Print())));
+            }
+
+            return valuesExpression.Update(rowValues: null, valuesParameter: null, newColumnParameters);
+        }
+
         var inferredTypeMappings = TryGetInferredTypeMapping( valuesExpression.Alias, RelationalQueryableMethodTranslatingExpressionVisitor.ValuesValueColumnName, out var typeMapping) ? [null, typeMapping] : new RelationalTypeMapping?[] { null, null };
 
         Check.DebugAssert(

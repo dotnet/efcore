@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
+
 namespace Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 /// <summary>
@@ -28,6 +30,14 @@ public class ValuesExpression : TableExpressionBase
     public virtual SqlParameterExpression? ValuesParameter { get; }
 
     /// <summary>
+    ///     Parameters containing the list of values of each column, one per column name, which are combined position by position into
+    ///     rows. The parameterized lists get expanded to the actual values before the query SQL is generated, so each parameter's type
+    ///     mapping is the mapping of its elements.
+    /// </summary>
+    [Experimental(EFDiagnostics.ExecuteMergeExperimental)]
+    public virtual IReadOnlyList<SqlParameterExpression>? ColumnParameters { get; }
+
+    /// <summary>
     ///     The names of the columns contained in this table.
     /// </summary>
     public virtual IReadOnlyList<string> ColumnNames { get; }
@@ -42,7 +52,7 @@ public class ValuesExpression : TableExpressionBase
         string? alias,
         IReadOnlyList<RowValueExpression> rowValues,
         IReadOnlyList<string> columnNames)
-        : this(alias, rowValues: rowValues, valuesParameter: null, columnNames: columnNames)
+        : this(alias, rowValues: rowValues, valuesParameter: null, columnParameters: null, columnNames: columnNames)
     {
     }
 
@@ -56,7 +66,22 @@ public class ValuesExpression : TableExpressionBase
         string? alias,
         SqlParameterExpression valuesParameter,
         IReadOnlyList<string> columnNames)
-        : this(alias, rowValues: null, valuesParameter: valuesParameter, columnNames: columnNames)
+        : this(alias, rowValues: null, valuesParameter: valuesParameter, columnParameters: null, columnNames: columnNames)
+    {
+    }
+
+    /// <summary>
+    ///     Creates a new instance of the <see cref="ValuesExpression" /> class.
+    /// </summary>
+    /// <param name="alias">A string alias for the table source.</param>
+    /// <param name="columnParameters">Parameterized lists of values, one per column, which are combined position by position into rows.</param>
+    /// <param name="columnNames">The names of the columns contained in this table.</param>
+    [Experimental(EFDiagnostics.ExecuteMergeExperimental)]
+    public ValuesExpression(
+        string? alias,
+        IReadOnlyList<SqlParameterExpression> columnParameters,
+        IReadOnlyList<string> columnNames)
+        : this(alias, rowValues: null, valuesParameter: null, columnParameters: columnParameters, columnNames: columnNames)
     {
     }
 
@@ -71,6 +96,7 @@ public class ValuesExpression : TableExpressionBase
         string? alias,
         IReadOnlyList<RowValueExpression>? rowValues,
         SqlParameterExpression? valuesParameter,
+        IReadOnlyList<SqlParameterExpression>? columnParameters,
         IReadOnlyList<string> columnNames,
         IReadOnlyDictionary<string, IAnnotation>? annotations = null)
         : base(alias, annotations)
@@ -89,14 +115,22 @@ public class ValuesExpression : TableExpressionBase
                 $"Column names do not match usage of {nameof(ValuesParameter)}");
         }
 
-        if (!(rowValues is null ^ valuesParameter is null))
+        if (columnParameters is not null)
+        {
+            Check.DebugAssert(
+                columnParameters.Count == columnNames.Count,
+                $"Column names do not match usage of {nameof(ColumnParameters)}");
+        }
+
+        if ((rowValues is null ? 0 : 1) + (valuesParameter is null ? 0 : 1) + (columnParameters is null ? 0 : 1) != 1)
         {
             throw new ArgumentException(
-                RelationalStrings.OneOfTwoValuesMustBeSet(nameof(rowValues), nameof(valuesParameter)));
+                RelationalStrings.OneOfThreeValuesMustBeSet(nameof(rowValues), nameof(valuesParameter), nameof(columnParameters)));
         }
 
         RowValues = rowValues;
         ValuesParameter = valuesParameter;
+        ColumnParameters = columnParameters;
         ColumnNames = columnNames;
     }
 
@@ -112,6 +146,7 @@ public class ValuesExpression : TableExpressionBase
         {
             { RowValues: not null } => Update(visitor.VisitAndConvert(RowValues)),
             { ValuesParameter: not null } => Update((SqlParameterExpression)visitor.Visit(ValuesParameter)),
+            { ColumnParameters: not null } => Update(rowValues: null, valuesParameter: null, visitor.VisitAndConvert(ColumnParameters)),
             _ => throw new UnreachableException()
         };
 
@@ -136,22 +171,38 @@ public class ValuesExpression : TableExpressionBase
     public virtual ValuesExpression Update(
         IReadOnlyList<RowValueExpression>? rowValues,
         SqlParameterExpression? valuesParameter)
-        => ((rowValues is not null
-                    && RowValues is not null
-                    && rowValues.Count == RowValues.Count
-                    && rowValues.Zip(RowValues, (x, y) => (x, y)).All(tup => tup.x == tup.y))
-                || (rowValues is null && RowValues is null))
+        => Update(rowValues, valuesParameter, columnParameters: null);
+
+    /// <summary>
+    ///     Creates a new expression that is like this one, but using the supplied children. If all of the children are the same, it will
+    ///     return this expression.
+    /// </summary>
+    [Experimental(EFDiagnostics.ExecuteMergeExperimental)]
+    public virtual ValuesExpression Update(
+        IReadOnlyList<RowValueExpression>? rowValues,
+        SqlParameterExpression? valuesParameter,
+        IReadOnlyList<SqlParameterExpression>? columnParameters)
+        => SequenceReferenceEquals(rowValues, RowValues)
             && valuesParameter == ValuesParameter
+            && SequenceReferenceEquals(columnParameters, ColumnParameters)
                 ? this
-                : new ValuesExpression(Alias, rowValues, valuesParameter, ColumnNames, Annotations);
+                : new ValuesExpression(Alias, rowValues, valuesParameter, columnParameters, ColumnNames, Annotations);
+
+    private static bool SequenceReferenceEquals<T>(IReadOnlyList<T>? x, IReadOnlyList<T>? y)
+        where T : class
+        => (x is null && y is null)
+            || (x is not null
+                && y is not null
+                && x.Count == y.Count
+                && x.Zip(y, (a, b) => (a, b)).All(tup => tup.a == tup.b));
 
     /// <inheritdoc />
     protected override ValuesExpression WithAnnotations(IReadOnlyDictionary<string, IAnnotation> annotations)
-        => new(Alias, RowValues, ValuesParameter, ColumnNames, annotations);
+        => new(Alias, RowValues, ValuesParameter, ColumnParameters, ColumnNames, annotations);
 
     /// <inheritdoc />
     public override ValuesExpression WithAlias(string newAlias)
-        => new(newAlias, RowValues, ValuesParameter, ColumnNames, Annotations);
+        => new(newAlias, RowValues, ValuesParameter, ColumnParameters, ColumnNames, Annotations);
 
     /// <inheritdoc />
     public override Expression Quote()
@@ -161,6 +212,7 @@ public class ValuesExpression : TableExpressionBase
                 typeof(string),
                 typeof(IReadOnlyList<RowValueExpression>),
                 typeof(SqlParameterExpression),
+                typeof(IReadOnlyList<SqlParameterExpression>),
                 typeof(IReadOnlyList<string>),
                 typeof(IReadOnlyDictionary<string, IAnnotation>)
             ])!,
@@ -169,6 +221,9 @@ public class ValuesExpression : TableExpressionBase
                 ? NewArrayInit(typeof(RowValueExpression), RowValues.Select(rv => rv.Quote()))
                 : Constant(null, typeof(IReadOnlyList<RowValueExpression>)),
             RelationalExpressionQuotingUtilities.QuoteOrNull(ValuesParameter),
+            ColumnParameters is not null
+                ? NewArrayInit(typeof(SqlParameterExpression), ColumnParameters.Select(p => p.Quote()))
+                : Constant(null, typeof(IReadOnlyList<SqlParameterExpression>)),
             NewArrayInit(typeof(string), ColumnNames.Select(Constant)),
             RelationalExpressionQuotingUtilities.QuoteAnnotations(Annotations));
 
@@ -184,11 +239,20 @@ public class ValuesExpression : TableExpressionBase
                     newRowValues[i] = (RowValueExpression)cloningExpressionVisitor.Visit(RowValues[i]);
                 }
 
-                return new ValuesExpression(alias, newRowValues, null, ColumnNames, Annotations);
+                return new ValuesExpression(alias, newRowValues, null, null, ColumnNames, Annotations);
 
             case { ValuesParameter: not null }:
                 var newValuesParameter = (SqlParameterExpression)cloningExpressionVisitor.Visit(ValuesParameter);
-                return new ValuesExpression(alias, null, newValuesParameter, ColumnNames, Annotations);
+                return new ValuesExpression(alias, null, newValuesParameter, null, ColumnNames, Annotations);
+
+            case { ColumnParameters: not null }:
+                var newColumnParameters = new SqlParameterExpression[ColumnParameters.Count];
+                for (var i = 0; i < newColumnParameters.Length; i++)
+                {
+                    newColumnParameters[i] = (SqlParameterExpression)cloningExpressionVisitor.Visit(ColumnParameters[i]);
+                }
+
+                return new ValuesExpression(alias, null, null, newColumnParameters, ColumnNames, Annotations);
 
             default:
                 throw new UnreachableException();
@@ -220,6 +284,19 @@ public class ValuesExpression : TableExpressionBase
                 expressionPrinter.Visit(ValuesParameter);
                 break;
 
+            case { ColumnParameters: not null }:
+                for (var i = 0; i < ColumnParameters.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        expressionPrinter.Append(", ");
+                    }
+
+                    expressionPrinter.Visit(ColumnParameters[i]);
+                }
+
+                break;
+
             default:
                 throw new ArgumentOutOfRangeException();
         }
@@ -237,6 +314,10 @@ public class ValuesExpression : TableExpressionBase
     private bool Equals(ValuesExpression? valuesExpression)
         => base.Equals(valuesExpression)
             && (ValuesParameter?.Equals(valuesExpression.ValuesParameter) ?? (valuesExpression.ValuesParameter == null))
+            && (ReferenceEquals(ColumnParameters, valuesExpression.ColumnParameters)
+                || (ColumnParameters is not null
+                    && valuesExpression.ColumnParameters is not null
+                    && ColumnParameters.SequenceEqual(valuesExpression.ColumnParameters)))
             && (ReferenceEquals(RowValues, valuesExpression.RowValues)
                 || (RowValues is not null
                     && valuesExpression.RowValues is not null
@@ -248,6 +329,14 @@ public class ValuesExpression : TableExpressionBase
         var hashCode = new HashCode();
         hashCode.Add(base.GetHashCode());
         hashCode.Add(ValuesParameter);
+
+        if (ColumnParameters is not null)
+        {
+            for (var i = 0; i < ColumnParameters.Count; i++)
+            {
+                hashCode.Add(ColumnParameters[i]);
+            }
+        }
 
         if (RowValues is not null)
         {

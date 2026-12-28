@@ -49,12 +49,14 @@ public sealed record RelationalQueryableMethodTranslatingExpressionVisitorDepend
         IRelationalSqlTranslatingExpressionVisitorFactory relationalSqlTranslatingExpressionVisitorFactory,
         ISqlExpressionFactory sqlExpressionFactory,
         IRelationalTypeMappingSource typeMappingSource,
-        IModel model)
+        IModel model,
+        IEvaluatableExpressionFilter evaluatableExpressionFilter)
     {
         RelationalSqlTranslatingExpressionVisitorFactory = relationalSqlTranslatingExpressionVisitorFactory;
         SqlExpressionFactory = sqlExpressionFactory;
         TypeMappingSource = typeMappingSource;
         Model = model;
+        EvaluatableExpressionFilter = evaluatableExpressionFilter;
     }
 
     /// <summary>
@@ -76,4 +78,9 @@ public sealed record RelationalQueryableMethodTranslatingExpressionVisitorDepend
     ///     The model.
     /// </summary>
     public IModel Model { get; init; }
+
+    /// <summary>
+    ///     Evaluates whether a given expression can be evaluated on the client.
+    /// </summary>
+    public IEvaluatableExpressionFilter EvaluatableExpressionFilter { get; init; }
 }
