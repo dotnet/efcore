@@ -3,6 +3,7 @@
 
 using System.Collections;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Internal;
 
@@ -623,8 +624,8 @@ public class EntityFinder<TEntity> : IEntityFinder<TEntity>
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual object[]? GetDatabaseValues(InternalEntityEntry entry)
-        => GetDatabaseValuesQuery(entry)?.FirstOrDefault();
+    public virtual PropertyValues? GetDatabaseValues(InternalEntityEntry entry)
+        => CreateDatabaseValues(entry, GetDatabaseValuesQuery(entry)?.FirstOrDefault());
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -632,10 +633,55 @@ public class EntityFinder<TEntity> : IEntityFinder<TEntity>
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual Task<object[]?> GetDatabaseValuesAsync(
+    public virtual async Task<PropertyValues?> GetDatabaseValuesAsync(
         InternalEntityEntry entry,
         CancellationToken cancellationToken = default)
-        => GetDatabaseValuesQuery(entry)?.FirstOrDefaultAsync(cancellationToken) ?? Task.FromResult((object[]?)null);
+    {
+        var query = GetDatabaseValuesQuery(entry);
+        return query == null
+            ? null
+            : CreateDatabaseValues(entry, await query.FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false));
+    }
+
+    // The row has the values of the flattened properties, followed by whether each nullable complex property is null and then
+    // by the complex collections, see BuildProjection
+    private static ArrayPropertyValues? CreateDatabaseValues(InternalEntityEntry entry, object[]? row)
+    {
+        if (row == null)
+        {
+            return null;
+        }
+
+        var nullableComplexPropertyCount = PropertyValues.ComputeNullableComplexProperties(entry.EntityType)?.Count ?? 0;
+        var complexCollectionProperties = GetComplexCollectionProperties(entry.EntityType);
+        if (nullableComplexPropertyCount == 0
+            && complexCollectionProperties.Count == 0)
+        {
+            return new ArrayPropertyValues(entry, row);
+        }
+
+        var propertyCount = row.Length - nullableComplexPropertyCount - complexCollectionProperties.Count;
+        var values = new object[propertyCount];
+        Array.Copy(row, values, propertyCount);
+
+        var nullComplexPropertyFlags = new bool[nullableComplexPropertyCount];
+        for (var i = 0; i < nullableComplexPropertyCount; i++)
+        {
+            nullComplexPropertyFlags[i] = (bool)row[propertyCount + i];
+        }
+
+        var databaseValues = new ArrayPropertyValues(entry, values, nullComplexPropertyFlags);
+        for (var i = 0; i < complexCollectionProperties.Count; i++)
+        {
+            databaseValues[complexCollectionProperties[i]] = (IList?)row[propertyCount + nullableComplexPropertyCount + i];
+        }
+
+        return databaseValues;
+    }
+
+    // In the order of PropertyValues.ComplexCollectionProperties
+    private static List<IComplexProperty> GetComplexCollectionProperties(IEntityType entityType)
+        => entityType.GetFlattenedComplexProperties().Where(p => p.IsCollection).ToList();
 
     private IQueryable<object[]>? GetDatabaseValuesQuery(InternalEntityEntry entry)
     {
@@ -832,41 +878,12 @@ public class EntityFinder<TEntity> : IEntityFinder<TEntity>
         var projections = new List<Expression>();
         foreach (var property in entityType.GetFlattenedProperties())
         {
-            var path = new List<IPropertyBase> { property };
-            var isInNullableComplexProperty = false;
-            while (path[^1].DeclaringType is IComplexType complexType)
-            {
-                var complexProperty = complexType.ComplexProperty;
-                path.Add(complexProperty);
+            // A value read through a null complex object is null
+            var readType = property.GetContainingComplexProperties().Any(cp => cp.IsNullable)
+                ? property.ClrType.MakeNullable()
+                : property.ClrType;
 
-                if (!complexProperty.IsCollection && complexProperty.IsNullable)
-                {
-                    isInNullableComplexProperty = true;
-                }
-            }
-
-            var readType = property.ClrType;
-            if (readType.IsValueType
-                && !readType.IsNullableType()
-                && isInNullableComplexProperty)
-            {
-                readType = typeof(Nullable<>).MakeGenericType(readType);
-            }
-
-            Expression instanceExpression = entityParameter;
-            for (var i = path.Count - 1; i >= 0; i--)
-            {
-                var currentType = i == 0 ? readType : path[i].ClrType;
-                instanceExpression = Expression.Call(
-                    EF.PropertyMethod.MakeGenericMethod(currentType),
-                    instanceExpression,
-                    Expression.Constant(path[i].Name, typeof(string)));
-
-                if (i != 0 && instanceExpression.Type.IsValueType)
-                {
-                    instanceExpression = Expression.Convert(instanceExpression, typeof(object));
-                }
-            }
+            var instanceExpression = CreatePropertyAccess(entityParameter, property, readType);
 
             var projection = instanceExpression.Type == property.ClrType
                 ? Expression.Convert(Expression.Convert(instanceExpression, property.ClrType), typeof(object))
@@ -875,8 +892,60 @@ public class EntityFinder<TEntity> : IEntityFinder<TEntity>
             projections.Add(projection);
         }
 
+        // Whether each nullable complex property is null can't always be told from the values of its properties, e.g. a JSON document
+        // whose values are all null, so it's read from the database, in the order used by ArrayPropertyValues.
+        var nullableComplexProperties = PropertyValues.ComputeNullableComplexProperties(entityType);
+        if (nullableComplexProperties != null)
+        {
+            foreach (var complexProperty in nullableComplexProperties)
+            {
+                var readType = complexProperty.ClrType.MakeNullable();
+                var complexObjectExpression = CreatePropertyAccess(entityParameter, complexProperty, readType);
+                var nullExpression = Expression.Constant(null, readType);
+
+                // ReferenceEqual so that an equality operator defined by the complex type (e.g. a record) isn't used
+                projections.Add(
+                    Expression.Convert(
+                        readType.IsValueType
+                            ? Expression.Equal(complexObjectExpression, nullExpression)
+                            : Expression.ReferenceEqual(complexObjectExpression, nullExpression),
+                        typeof(object)));
+            }
+        }
+
+        // The complex collections are read too, so that reloading the entity doesn't lose them
+        foreach (var complexProperty in GetComplexCollectionProperties(entityType))
+        {
+            projections.Add(
+                Expression.Convert(CreatePropertyAccess(entityParameter, complexProperty, complexProperty.ClrType), typeof(object)));
+        }
+
         return Expression.Lambda<Func<object, object[]>>(
             Expression.NewArrayInit(typeof(object), projections),
             entityParameter);
+
+        static Expression CreatePropertyAccess(Expression entityExpression, IPropertyBase property, Type readType)
+        {
+            var instanceExpression = entityExpression;
+            if (property.DeclaringType is IComplexType complexType)
+            {
+                foreach (var complexProperty in complexType.ComplexProperty.GetChainToComplexProperty(fromEntity: true))
+                {
+                    instanceExpression = CreateEFPropertyCall(instanceExpression, complexProperty.Name, complexProperty.ClrType);
+                    if (instanceExpression.Type.IsValueType)
+                    {
+                        instanceExpression = Expression.Convert(instanceExpression, typeof(object));
+                    }
+                }
+            }
+
+            return CreateEFPropertyCall(instanceExpression, property.Name, readType);
+        }
+
+        static Expression CreateEFPropertyCall(Expression instanceExpression, string propertyName, Type type)
+            => Expression.Call(
+                EF.PropertyMethod.MakeGenericMethod(type),
+                instanceExpression,
+                Expression.Constant(propertyName, typeof(string)));
     }
 }

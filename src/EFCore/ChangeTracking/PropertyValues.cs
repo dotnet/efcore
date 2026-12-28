@@ -64,7 +64,7 @@ public abstract class PropertyValues
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    protected static IReadOnlyList<IComplexProperty>? ComputeNullableComplexProperties(ITypeBase structuralType)
+    public static IReadOnlyList<IComplexProperty>? ComputeNullableComplexProperties(ITypeBase structuralType)
     {
         List<IComplexProperty>? nullableComplexProperties = null;
 
