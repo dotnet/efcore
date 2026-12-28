@@ -297,7 +297,7 @@ public class QueryCompilationContext
                         node.Value,
                         LiftableConstantExpressionHelpers.BuildMemberAccessLambdaForProperty(property),
                         property.Name + "Property",
-                        typeof(IProperty));
+                        node.Type);
                 }
 
                 case List<IComplexProperty> complexPropertyChain:
