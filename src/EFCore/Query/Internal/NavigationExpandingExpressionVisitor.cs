@@ -1431,12 +1431,14 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         if (joinMethod == QueryableMethods.RightJoin || joinMethod == QueryableMethods.FullJoin)
         {
             outerPendingSelector = _entityReferenceOptionalMarkingExpressionVisitor.Visit(outerPendingSelector);
+            outerPendingSelector = GateNonDependentPendingSelector(outerPendingSelector, outerSource.CurrentTree);
         }
 
         var innerPendingSelector = innerSource.PendingSelector;
         if (joinMethod == QueryableMethods.LeftJoin || joinMethod == QueryableMethods.FullJoin)
         {
             innerPendingSelector = _entityReferenceOptionalMarkingExpressionVisitor.Visit(innerPendingSelector);
+            innerPendingSelector = GateNonDependentPendingSelector(innerPendingSelector, innerSource.CurrentTree);
         }
 
         var currentTree = new NavigationTreeNode(outerSource.CurrentTree, innerSource.CurrentTree);
@@ -1447,6 +1449,86 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         var parameterName = GetParameterName("ti");
 
         return new NavigationExpansionExpression(source, currentTree, pendingSelector, parameterName);
+    }
+
+    private Expression GateNonDependentPendingSelector(Expression pendingSelector, NavigationTreeNode currentTree)
+    {
+        if (pendingSelector is ConstantExpression { Value: null } or DefaultExpression)
+        {
+            return pendingSelector;
+        }
+
+        var treeExpressions = new List<NavigationTreeExpression>();
+        CollectNavigationTreeExpressions(currentTree, treeExpressions);
+        if (treeExpressions.Count == 0
+            || ContainsAnyNavigationTreeExpression(pendingSelector, treeExpressions))
+        {
+            return pendingSelector;
+        }
+
+        // #40032: when the nullable side of LeftJoin/RightJoin/FullJoin projects a constant or an outer-row value
+        // that does not reference any node from the nullable side, gate it on a nullable-side NavigationTreeExpression
+        // being non-null so unmatched rows produce default(T) instead of the constant/outer value.
+        var markerTreeExpr = treeExpressions.FirstOrDefault(e => e.Type.IsNullableType());
+        if (markerTreeExpr is null)
+        {
+            return pendingSelector;
+        }
+
+        _entityReferenceOptionalMarkingExpressionVisitor.Visit(markerTreeExpr);
+
+        return Expression.Condition(
+            Expression.Equal(markerTreeExpr, Expression.Constant(null, markerTreeExpr.Type)),
+            Expression.Constant(pendingSelector.Type.GetDefaultValue(), pendingSelector.Type),
+            pendingSelector);
+
+        static void CollectNavigationTreeExpressions(NavigationTreeNode treeNode, List<NavigationTreeExpression> result)
+        {
+            if (treeNode is NavigationTreeExpression treeExpr)
+            {
+                result.Add(treeExpr);
+            }
+            else
+            {
+                if (treeNode.Left is not null)
+                {
+                    CollectNavigationTreeExpressions(treeNode.Left, result);
+                }
+
+                if (treeNode.Right is not null)
+                {
+                    CollectNavigationTreeExpressions(treeNode.Right, result);
+                }
+            }
+        }
+    }
+
+    private static bool ContainsAnyNavigationTreeExpression(Expression expression, List<NavigationTreeExpression> treeExpressions)
+    {
+        var finder = new NavigationTreeExpressionFindingExpressionVisitor(treeExpressions);
+        finder.Visit(expression);
+        return finder.Found;
+    }
+
+    private sealed class NavigationTreeExpressionFindingExpressionVisitor(List<NavigationTreeExpression> targets) : ExpressionVisitor
+    {
+        public bool Found { get; private set; }
+
+        public override Expression? Visit(Expression? node)
+        {
+            if (Found || node is null)
+            {
+                return node;
+            }
+
+            if (node is NavigationTreeExpression treeExpr && targets.Contains(treeExpr))
+            {
+                Found = true;
+                return node;
+            }
+
+            return base.Visit(node);
+        }
     }
 
     private NavigationExpansionExpression ProcessOrderByThenBy(
