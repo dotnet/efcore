@@ -29,7 +29,7 @@ public class RawSqlCommandBuilderTest
                     new ExceptionDetector(),
                     new LoggingOptions())),
             new RelationalSqlGenerationHelper(
-                new RelationalSqlGenerationHelperDependencies()),
+                new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions())),
             new ParameterNameGeneratorFactory(
                 new ParameterNameGeneratorDependencies()),
             new TestRelationalTypeMappingSource(

@@ -128,7 +128,7 @@ public class QuerySqlGeneratorTest
                         new ExceptionDetector(),
                         new LoggingOptions())),
                 new RelationalSqlGenerationHelper(
-                    new RelationalSqlGenerationHelperDependencies())));
+                    new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions()))));
 
     private class DummyQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : QuerySqlGenerator(dependencies)
     {

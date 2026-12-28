@@ -173,6 +173,42 @@ CREATE INDEX "IX_Blogs_Details_Slug_Details_Owner" ON "Blogs" ("Details" ->> 'Sl
                 });
     }
 
+    [Fact]
+    public virtual void Create_json_index_over_member_with_delimited_json_property_name()
+    {
+        var services = TestHelpers.CreateContextServices(CustomServices!, ContextOptions!);
+        var modelBuilder = TestHelpers.CreateConventionBuilder(services);
+        BuildModel(modelBuilder);
+
+        var model = modelBuilder.FinalizeModel(designTime: true);
+        var operation = Assert.Single(
+            services.GetRequiredService<IMigrationsModelDiffer>()
+                .GetDifferences(null, model.GetRelationalModel())
+                .OfType<CreateIndexOperation>());
+
+        Generate(BuildModel, operation);
+
+        AssertSql(
+            """
+CREATE INDEX "IX_Blogs_Details_Slug" ON "Blogs" ("Details" ->> '$."O''Neil slug"');
+""");
+
+        static void BuildModel(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<JsonIndexBlog>(
+                e =>
+                {
+                    e.ToTable("Blogs");
+                    e.ComplexProperty(
+                        b => b.Details, cb =>
+                        {
+                            cb.ToJson();
+                            cb.Property(i => i.Slug).HasJsonPropertyName("O'Neil slug");
+                            cb.Property(i => i.Owner);
+                        });
+                    e.HasIndex(b => b.Details.Slug);
+                });
+    }
+
     private class JsonIndexBlog
     {
         public int Id { get; set; }

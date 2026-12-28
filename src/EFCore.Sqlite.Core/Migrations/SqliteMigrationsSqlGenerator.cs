@@ -789,9 +789,12 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                 if (!isArray
                     && element.Path is [{ IsArray: false, PropertyName: { } propertyName }])
                 {
+                    // A plain label is matched literally by SQLite, so a name that had to be quoted needs a full JSONPATH.
+                    // This must match SqliteQuerySqlGenerator so that queries can use the index.
+                    var delimitedPropertyName = Dependencies.SqlGenerationHelper.DelimitJsonPathElement(propertyName);
                     builder.Append(
                         stringTypeMapping.GenerateSqlLiteral(
-                            Dependencies.SqlGenerationHelper.DelimitJsonPathElement(propertyName)));
+                            delimitedPropertyName == propertyName ? propertyName : "$." + delimitedPropertyName));
                 }
                 else if (element.Path.Count == 0
                          && isArray)

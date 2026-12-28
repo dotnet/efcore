@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
@@ -16,6 +17,67 @@ public abstract class AdHocPrecompiledQueryRelationalTestBase : NonSharedModelTe
     public AdHocPrecompiledQueryRelationalTestBase(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
         : base(fixture)
         => TestOutputHelper = testOutputHelper;
+
+
+    [Fact]
+    public virtual Task Json_options_are_used_by_precompiled_queries()
+        => Test_precompiled_json_reader_options();
+
+    protected async Task Test_precompiled_json_reader_options(Action<DbContextOptionsBuilder>? configureOptions = null)
+    {
+        var contextFactory = await InitializeNonSharedTest<JsonOptionsContext>(
+            onConfiguring: b =>
+            {
+                configureOptions?.Invoke(b);
+                b.UseJsonReaderOptions(new JsonReaderOptions { AllowTrailingCommas = true });
+            },
+            seed: context =>
+            {
+                var sql = context.GetService<ISqlGenerationHelper>();
+                return context.Database.ExecuteSqlRawAsync(
+                    $"INSERT INTO {sql.DelimitIdentifier("Entities")} ({sql.DelimitIdentifier("Id")}, "
+                    + $"{sql.DelimitIdentifier("Value")}, {sql.DelimitIdentifier("Values")}) VALUES (1, {{0}}, {{1}})",
+                    """{"Text":"\u503C",}""",
+                    """["\u503C",]""");
+            });
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.JsonOptionsContext(dbContextOptions);
+var entity = await context.Entities.SingleAsync();
+Assert.Equal("\u503C", entity.Value.Text);
+Assert.Equal(new[] { "\u503C" }, entity.Values);
+var values = await context.Entities.Select(e => e.Values).SingleAsync();
+Assert.Equal(new[] { "\u503C" }, values);
+""",
+            typeof(JsonOptionsContext),
+            contextFactory.GetOptions());
+    }
+
+    public class JsonOptionsContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<JsonOptionsEntity> Entities => Set<JsonOptionsEntity>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<JsonOptionsEntity>(e =>
+            {
+                e.UsePropertyAccessMode(PropertyAccessMode.Property);
+                e.Property(x => x.Id).ValueGeneratedNever();
+                e.ComplexProperty(x => x.Value, b => b.ToJson());
+            });
+    }
+
+    public class JsonOptionsEntity
+    {
+        public int Id { get; set; }
+        public JsonOptionsValue Value { get; set; } = null!;
+        public List<string> Values { get; set; } = [];
+    }
+
+    public class JsonOptionsValue
+    {
+        public string Text { get; set; } = null!;
+    }
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)

@@ -226,6 +226,9 @@
   <data name="IsDiscriminatorMappingCompleteMismatch" xml:space="preserve">
     <value>The IsDiscriminatorMappingComplete setting was configured to '{isDiscriminatorMappingComplete1}' on '{entityType1}', but on '{entityType2}' it was configured to '{isDiscriminatorMappingComplete2}'. All entity types mapped to the same container '{container}' must be configured with the same 'IsDiscriminatorMappingComplete' value.</value>
   </data>
+  <data name="JsonCommentHandlingAllowNotSupported" xml:space="preserve">
+    <value>The Cosmos provider does not support JSON reader comment handling set to 'Allow'. Set it to 'Disallow' or 'Skip'.</value>
+  </data>
   <data name="JsonPropertyCollision" xml:space="preserve">
     <value>Both properties '{property1}' and '{property2}' on entity type '{entityType}' are mapped to '{storeName}'. Map one of the properties to a different JSON property.</value>
   </data>

@@ -126,7 +126,7 @@ public class CosmosStructuralTypeSerializer
     {
         var internalEntry = (IInternalEntry)entry;
         var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, CosmosClientWrapper.JsonWriterOptions))
+        using (var writer = new Utf8JsonWriter(stream, JsonValueReaderWriter.GetWriterOptions(entry.Context)))
         {
             var context = new EntrySerializationContext(internalEntry);
             WriteStructuralType(writer, context);
@@ -147,7 +147,7 @@ public class CosmosStructuralTypeSerializer
     private ReadOnlyMemory<byte> SerializeCore(object? instance, bool collection, DbContext? dbContext)
     {
         var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, CosmosClientWrapper.JsonWriterOptions))
+        using (var writer = new Utf8JsonWriter(stream, JsonValueReaderWriter.GetWriterOptions(dbContext)))
         {
             if (collection)
             {

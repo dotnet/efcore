@@ -4,6 +4,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
 
@@ -18,9 +19,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         private static readonly byte EndArrayByte = Encoding.UTF8.GetBytes("]")[0];
         private static readonly byte NextItemByte = Encoding.UTF8.GetBytes(",")[0];
 
-        public static ReadOnlyMemory<byte> ExtractDocuments(ReadOnlyMemory<byte> data)
+        public static ReadOnlyMemory<byte> ExtractDocuments(ReadOnlyMemory<byte> data, JsonReaderOptions readerOptions)
         {
-            var documentsReader = new Utf8JsonReader(data.Span);
+            var documentsReader = new Utf8JsonReader(data.Span, readerOptions);
 
             documentsReader.Read();
             Debug.Assert(documentsReader.TokenType == JsonTokenType.StartObject);
@@ -70,7 +71,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             // The shaper might be a constant expression, in which case it won't consume any bytes. In that case, we need to skip the next token.
             if (shaperBytesConsumed == 0)
             {
-                var reader = new Utf8JsonReader(data.Span, isFinalBlock: true, default);
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                var reader = new Utf8JsonReader(data.Span, JsonValueReaderWriter.GetReaderOptions(queryContext.Context));
+#pragma warning restore EF1001
                 reader.Read();
                 reader.Skip();
                 shaperBytesConsumed = (int)reader.BytesConsumed;
@@ -99,7 +102,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             // TODO: throw a better exception for non ICollection navigations
             var collection = (ICollection<TElement>)creator();
 
-            var reader = new Utf8JsonReader(data.Span);
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            var reader = new Utf8JsonReader(data.Span, JsonValueReaderWriter.GetReaderOptions(queryContext.Context));
+#pragma warning restore EF1001
             reader.Read();
             data = data[(int)reader.BytesConsumed..];
             bytesConsumed = (int)reader.BytesConsumed;

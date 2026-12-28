@@ -78,8 +78,10 @@ public static class RelationalJsonUtilities
             return null;
         }
 
-        var stream = new MemoryStream();
-        var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = false });
+        using var stream = new MemoryStream();
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        using var writer = new Utf8JsonWriter(stream, JsonValueReaderWriter.GetWriterOptions(context));
+#pragma warning restore EF1001
 
         WriteJson(writer, complexType, value, collection);
 
@@ -166,5 +168,4 @@ public static class RelationalJsonUtilities
             writer.WriteEndObject();
         }
     }
-
 }

@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using System.Text.Json;
 
 namespace Microsoft.EntityFrameworkCore.Infrastructure;
 
@@ -471,6 +472,15 @@ public abstract class RelationalOptionsExtension : IDbContextOptionsExtension
     /// <param name="options">The options being validated.</param>
     public virtual void Validate(IDbContextOptions options)
     {
+        if (options.FindExtension<CoreOptionsExtension>()?.JsonReaderOptions.CommentHandling == JsonCommentHandling.Allow)
+        {
+            throw new InvalidOperationException(RelationalStrings.JsonReaderCommentHandlingAllowNotSupported);
+        }
+
+        if (options.FindExtension<CoreOptionsExtension>()?.JsonWriterOptions.Indented == true)
+        {
+            throw new InvalidOperationException(RelationalStrings.JsonWriterIndentationNotSupported);
+        }
     }
 
     /// <summary>

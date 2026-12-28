@@ -1,10 +1,39 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
+
 namespace Microsoft.EntityFrameworkCore.Update;
 
 public class NonSharedModelUpdatesSqlServerTest(NonSharedFixture fixture) : NonSharedModelUpdatesTestBase(fixture)
 {
+    [Fact]
+    public async Task Json_paths_use_an_encoder_that_escapes_ascii_names()
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onConfiguring: b => b.UseJsonWriterOptions(new JsonWriterOptions { Encoder = JavaScriptEncoder.Create(UnicodeRanges.CjkUnifiedIdeographs) }),
+            onModelCreating: b => b.Entity<JsonEscapingEntity>(e =>
+            {
+                e.ComplexProperty(x => x.Value, p => p.ToJson().HasColumnType("nvarchar(max)"));
+                e.Ignore(x => x.Values);
+            }),
+            seed: context =>
+            {
+                context.Add(
+                    new JsonEscapingEntity { Value = new JsonEscapingValue { Text = "before", Character = 'X' } });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+        var entity = await context.Set<JsonEscapingEntity>().SingleAsync(e => e.Value.Text == "before");
+        entity.Value.Text = "after";
+        await context.SaveChangesAsync();
+
+        Assert.Equal("after", await context.Set<JsonEscapingEntity>().Select(e => e.Value.Text).SingleAsync());
+    }
+
     public override async Task Partial_json_update_uses_executing_context(string property, bool async)
     {
         await base.Partial_json_update_uses_executing_context(property, async);

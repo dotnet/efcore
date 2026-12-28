@@ -32,7 +32,7 @@ public class RelationalTransactionExtensionsTest
                 new NullDbContextLogger()),
             false,
             new RelationalSqlGenerationHelper(
-                new RelationalSqlGenerationHelperDependencies()));
+                new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions())));
 
         Assert.Equal(dbTransaction, transaction.GetDbTransaction());
     }

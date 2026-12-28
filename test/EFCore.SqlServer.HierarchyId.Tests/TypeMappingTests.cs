@@ -117,7 +117,7 @@ public class TypeMappingTests
 
         Assert.Equal(json, actual);
 
-        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(stream.ToArray()), null);
+        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(stream.ToArray(), default), null);
         readerManager.MoveNext();
         readerManager.MoveNext();
         readerManager.MoveNext();

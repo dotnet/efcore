@@ -1,18 +1,18 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+// ReSharper disable MethodHasAsyncOverload
+
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
+using System.Runtime.CompilerServices;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-
-// ReSharper disable MethodHasAsyncOverload
-
-using System.ComponentModel;
-using System.ComponentModel.DataAnnotations;
-using System.Runtime.CompilerServices;
 
 namespace Microsoft.EntityFrameworkCore.Update;
 
@@ -21,6 +21,156 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
 {
     protected override string NonSharedStoreName
         => "NonSharedModelUpdatesTestBase";
+
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual async Task Json_serialization_uses_configured_options_consistently(bool escapeCharacters)
+    {
+        const string jsonPropertyName = "\u540D'\"\u79F0\\";
+        var encoder = escapeCharacters ? JavaScriptEncoder.Default : JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: b => b.Entity<JsonEscapingEntity>(e =>
+            {
+                e.ToTable("JsonEscaping");
+                e.Property(x => x.Id).ValueGeneratedNever();
+                e.ComplexProperty(x => x.Value, p =>
+                {
+                    p.ToJson("Document");
+                    p.Property(x => x.Text).HasJsonPropertyName(jsonPropertyName);
+                });
+                e.ComplexCollection(x => x.Values, p =>
+                {
+                    p.ToJson("Documents");
+                    p.Property(x => x.Text).HasJsonPropertyName(jsonPropertyName);
+                });
+            }),
+            onConfiguring: b =>
+            {
+                if (escapeCharacters)
+                {
+                    b.UseJsonWriterOptions(new JsonWriterOptions { Encoder = encoder });
+                }
+            });
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(
+                    new JsonEscapingEntity
+                    {
+                        Id = 1,
+                        Tags = ["\u503C"],
+                        Value = new JsonEscapingValue { Text = "\u6D4B\u8BD5", Character = '\u540D', Strings = ["\u503C"] },
+                        Values = [new JsonEscapingValue { Text = "\u6D4B\u8BD5", Character = '\u540D', Strings = ["\u503C"] }]
+                    });
+                await context.SaveChangesAsync();
+                await AssertDocument(context, "\u6D4B\u8BD5");
+                Assert.Equal(
+                    1,
+                    await context.Set<JsonEscapingEntity>().CountAsync(e => e.Values[e.Id - 1].Text == "\u6D4B\u8BD5"));
+            },
+            async context =>
+            {
+                var entity = await context.Set<JsonEscapingEntity>().SingleAsync(e => e.Value.Text == "\u6D4B\u8BD5");
+                entity.Value.Text = "\u66F4\u65B0";
+                await context.SaveChangesAsync();
+                await AssertDocument(context, "\u66F4\u65B0", verifySerialization: false);
+            },
+            async context =>
+            {
+                var value = new JsonEscapingValue { Text = "\u53C2\u6570", Character = '\u540D', Strings = ["\u503C"] };
+                await context.Set<JsonEscapingEntity>().ExecuteUpdateAsync(s => s.SetProperty(e => e.Value, value));
+                await AssertDocument(context, "\u53C2\u6570");
+            },
+            async context =>
+            {
+                await context.Set<JsonEscapingEntity>().ExecuteUpdateAsync(
+                    s => s.SetProperty(
+                        e => e.Value,
+                        new JsonEscapingValue { Text = "\u5E38\u91CF", Character = '\u540D', Strings = new List<string> { "\u503C" } }));
+                await AssertDocument(context, "\u5E38\u91CF");
+            });
+
+        async Task AssertDocument(DbContext context, string text, bool verifySerialization = true)
+        {
+            var helper = context.GetService<ISqlGenerationHelper>();
+            var json = await context.Database.SqlQueryRaw<string>(
+                    $"SELECT {helper.DelimitIdentifier("Document")} AS {helper.DelimitIdentifier("Value")} "
+                    + $"FROM {helper.DelimitIdentifier("JsonEscaping")}")
+                .SingleAsync();
+
+            using var document = JsonDocument.Parse(json);
+            Assert.Equal(text, document.RootElement.GetProperty(jsonPropertyName).GetString());
+            Assert.Equal("\u540D", document.RootElement.GetProperty("Character").GetString());
+            Assert.Equal("\u503C", document.RootElement.GetProperty("Strings")[0].GetString());
+            // Native JSON storage need not preserve the original JSON text.
+            if (verifySerialization
+                && !string.Equals(
+                    context.Model.GetRelationalModel().FindTable("JsonEscaping", schema: null)!.FindColumn("Document")!.StoreType,
+                    "json",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                var encodedName = JsonEncodedText.Encode(jsonPropertyName, encoder).Value;
+                var encodedText = JsonEncodedText.Encode(text, encoder).Value;
+                Assert.Contains($"\"{encodedName}\":", json);
+                Assert.Contains($"\"{encodedText}\"", json);
+                Assert.DoesNotContain('\n', json);
+            }
+
+            Assert.Equal(text, await context.Set<JsonEscapingEntity>().Select(e => e.Value.Text).SingleAsync());
+            Assert.Equal(new[] { "\u503C" }, (await context.Set<JsonEscapingEntity>().SingleAsync()).Tags);
+        }
+    }
+
+    [Fact]
+    public virtual async Task Json_reader_options_apply_to_structural_and_primitive_collections()
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: b => b.Entity<JsonEscapingEntity>(e =>
+            {
+                e.ComplexProperty(x => x.Value, p => p.ToJson("Document"));
+                e.Ignore(x => x.Values);
+            }),
+            onConfiguring: b => b.UseJsonReaderOptions(
+                new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }));
+
+        await using var context = contextFactory.CreateDbContext();
+        var helper = context.GetService<ISqlGenerationHelper>();
+        var entity = await context.Set<JsonEscapingEntity>().FromSqlRaw(
+                $"SELECT 1 AS {helper.DelimitIdentifier("Id")}, "
+                + $"{{0}} AS {helper.DelimitIdentifier("Document")}, {{1}} AS {helper.DelimitIdentifier("Tags")}",
+                """{"Text": /* comment before scalar */ "value","Character":"X","Strings":["nested", /* comment */],}""",
+                """["root", /* comment */]""")
+            .SingleAsync();
+
+        Assert.Equal("value", entity.Value.Text);
+        Assert.Equal('X', entity.Value.Character);
+        Assert.Equal(new[] { "nested" }, entity.Value.Strings);
+        Assert.Equal(new[] { "root" }, entity.Tags);
+        Assert.Equal(
+            new[] { "root" },
+            await context.Set<JsonEscapingEntity>().FromSqlRaw(
+                    $"SELECT 1 AS {helper.DelimitIdentifier("Id")}, "
+                    + $"{{0}} AS {helper.DelimitIdentifier("Document")}, {{1}} AS {helper.DelimitIdentifier("Tags")}",
+                    """{"Text":"value","Character":"X","Strings":[]}""",
+                    """["root",]""")
+                .Select(e => e.Tags).SingleAsync());
+    }
+
+    public class JsonEscapingEntity
+    {
+        public int Id { get; set; }
+        public List<string> Tags { get; set; } = [];
+        public JsonEscapingValue Value { get; set; } = null!;
+        public List<JsonEscapingValue> Values { get; set; } = [];
+    }
+
+    public class JsonEscapingValue
+    {
+        public string Text { get; set; } = null!;
+        public char Character { get; set; }
+        public List<string> Strings { get; set; } = [];
+    }
 
     [Fact]
     public virtual async Task Json_owned_reference_with_uniquified_column_can_be_saved_and_queried()

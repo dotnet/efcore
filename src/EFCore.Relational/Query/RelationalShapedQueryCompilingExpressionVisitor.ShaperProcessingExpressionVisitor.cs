@@ -64,7 +64,10 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             = typeof(object[]).GetProperty("Item")!;
 
         private static readonly ConstructorInfo JsonReaderDataConstructor
-            = typeof(JsonReaderData).GetConstructor([typeof(Stream)])!;
+            = typeof(JsonReaderData).GetConstructor([typeof(Stream), typeof(JsonReaderOptions)])!;
+
+        private static readonly MethodInfo GetJsonReaderOptionsMethod
+            = typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.GetReaderOptions))!;
 
         private static readonly ConstructorInfo JsonReaderManagerConstructor
             = typeof(Utf8JsonReaderManager).GetConstructor(
@@ -2658,7 +2661,12 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 Condition(
                     Equal(jsonStreamVariable, Default(typeof(MemoryStream))),
                     Default(typeof(JsonReaderData)),
-                    New(JsonReaderDataConstructor, jsonStreamVariable)));
+                    New(
+                        JsonReaderDataConstructor,
+                        jsonStreamVariable,
+                        Call(
+                            GetJsonReaderOptionsMethod,
+                            Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))))));
 
             // if (jsonReaderData) != default
             // {

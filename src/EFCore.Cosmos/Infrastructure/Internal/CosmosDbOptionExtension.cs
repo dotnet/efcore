@@ -4,7 +4,10 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Azure.Core;
+using Microsoft.EntityFrameworkCore.Cosmos.Internal;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Infrastructure.Internal;
 
@@ -648,6 +651,10 @@ public class CosmosOptionsExtension : IDbContextOptionsExtension
     /// </summary>
     public virtual void Validate(IDbContextOptions options)
     {
+        if (options.FindExtension<CoreOptionsExtension>()?.JsonReaderOptions.CommentHandling == JsonCommentHandling.Allow)
+        {
+            throw new InvalidOperationException(CosmosStrings.JsonCommentHandlingAllowNotSupported);
+        }
     }
 
     private sealed class ExtensionInfo(IDbContextOptionsExtension extension) : DbContextOptionsExtensionInfo(extension)

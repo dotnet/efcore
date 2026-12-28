@@ -124,7 +124,7 @@ Statement3
 
         var logger = new FakeRelationalCommandDiagnosticsLogger();
         var migrationsLogger = new FakeDiagnosticsLogger<DbLoggerCategory.Migrations>();
-        var generationHelper = new RelationalSqlGenerationHelper(new RelationalSqlGenerationHelperDependencies());
+        var generationHelper = new RelationalSqlGenerationHelper(new RelationalSqlGenerationHelperDependencies(new Microsoft.EntityFrameworkCore.Infrastructure.Internal.CoreSingletonOptions()));
 
         return new MigrationCommandListBuilder(
             new MigrationsSqlGeneratorDependencies(

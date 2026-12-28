@@ -4,7 +4,9 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Infrastructure.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Storage.Json;
 
@@ -26,6 +28,38 @@ public abstract class JsonValueReaderWriter
 {
     private static readonly ConditionalWeakTable<Type, JsonValueReaderWriter?> Instances = new();
     private static readonly ConcurrentDictionary<Type, MethodInfo> FromJsonTypedMethodCache = new();
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static JsonWriterOptions DefaultWriterOptions { get; } = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static JsonReaderOptions GetReaderOptions(DbContext? context)
+        => context?.GetService<ICoreSingletonOptions>().JsonReaderOptions ?? default;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static JsonWriterOptions GetWriterOptions(DbContext? context)
+        => context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? DefaultWriterOptions;
 
     /// <summary>
     ///     Ensures the external types extend from the generic <see cref="JsonValueReaderWriter{TValue}" />
@@ -146,7 +180,8 @@ public abstract class JsonValueReaderWriter
             throw new InvalidOperationException(CoreStrings.EmptyJsonString);
         }
 
-        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(json)), null);
+        var readerManager = new Utf8JsonReaderManager(
+            new JsonReaderData(Encoding.UTF8.GetBytes(json), GetReaderOptions(context)), null);
         readerManager.MoveNext();
         return FromJson(ref readerManager, context, existingObject);
     }
@@ -163,11 +198,14 @@ public abstract class JsonValueReaderWriter
     /// <summary>
     ///     Writes the value to a JSON string using the current context, when available.
     /// </summary>
+    /// <remarks>
+    ///     Uses relaxed JSON escaping by default. JSON produced with relaxed escaping should not be embedded directly in HTML.
+    /// </remarks>
     /// <param name="value">The value to write.</param>
     /// <param name="context">The current context, or <see langword="null" />.</param>
     /// <returns>The JSON representation of the given value.</returns>
     public string ToJsonString(object? value, DbContext? context = null)
-        => Encoding.UTF8.GetString(ToJsonBytes(value, context: context).Span);
+        => Encoding.UTF8.GetString(ToJsonBytes(value, GetWriterOptions(context), context).Span);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -209,7 +247,7 @@ public abstract class JsonValueReaderWriter
         Check.NotNull(propertyName);
 
         using var stream = new MemoryStream();
-        using var writer = new Utf8JsonWriter(stream);
+        using var writer = new Utf8JsonWriter(stream, GetWriterOptions(context));
 
         writer.WriteStartObject();
         writer.WritePropertyName(propertyName);

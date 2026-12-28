@@ -3345,6 +3345,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension WithInternalServiceProvider(System.IServiceProvider? internalServiceProvider);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension WithJsonReaderOptions(System.Text.Json.JsonReaderOptions options);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension WithJsonWriterOptions(System.Text.Json.JsonWriterOptions options);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension WithLoggerFactory(Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory);"
         },
         {
@@ -3420,6 +3426,12 @@
         },
         {
           "Member": "virtual bool IsSensitiveDataLoggingEnabled { get; }"
+        },
+        {
+          "Member": "virtual System.Text.Json.JsonReaderOptions JsonReaderOptions { get; }"
+        },
+        {
+          "Member": "virtual System.Text.Json.JsonWriterOptions JsonWriterOptions { get; }"
         },
         {
           "Member": "virtual Microsoft.Extensions.Logging.ILoggerFactory? LoggerFactory { get; }"
@@ -5713,6 +5725,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder UseInternalServiceProvider(System.IServiceProvider? serviceProvider);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder UseJsonReaderOptions(System.Text.Json.JsonReaderOptions options);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder UseJsonWriterOptions(System.Text.Json.JsonWriterOptions options);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder UseLoggerFactory(Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory);"
         },
         {
@@ -5811,6 +5829,12 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext> UseInternalServiceProvider(System.IServiceProvider? serviceProvider);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext> UseJsonReaderOptions(System.Text.Json.JsonReaderOptions options);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext> UseJsonWriterOptions(System.Text.Json.JsonWriterOptions options);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext> UseLoggerFactory(Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory);"
@@ -11867,6 +11891,12 @@
           "Member": "bool AreThreadSafetyChecksEnabled { get; }"
         },
         {
+          "Member": "System.Text.Json.JsonReaderOptions JsonReaderOptions { get; }"
+        },
+        {
+          "Member": "System.Text.Json.JsonWriterOptions JsonWriterOptions { get; }"
+        },
+        {
           "Member": "System.IServiceProvider? RootApplicationServiceProvider { get; }"
         }
       ]
@@ -16555,10 +16585,17 @@
       "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonReaderData",
       "Methods": [
         {
-          "Member": "JsonReaderData(System.ReadOnlyMemory<byte> buffer);"
+          "Member": "JsonReaderData(System.ReadOnlyMemory<byte> buffer);",
+          "Stage": "Obsolete"
+        },
+        {
+          "Member": "JsonReaderData(System.ReadOnlyMemory<byte> buffer, System.Text.Json.JsonReaderOptions options);"
         },
         {
           "Member": "JsonReaderData(System.IO.Stream stream);"
+        },
+        {
+          "Member": "JsonReaderData(System.IO.Stream stream, System.Text.Json.JsonReaderOptions options);"
         },
         {
           "Member": "virtual void CaptureState(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager);"

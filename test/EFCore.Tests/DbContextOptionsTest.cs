@@ -1,6 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -9,6 +12,56 @@ namespace Microsoft.EntityFrameworkCore;
 
 public class DbContextOptionsTest
 {
+    [Fact]
+    public void Json_options_are_copied_and_participate_in_service_provider_identity()
+    {
+        var builder = new DbContextOptionsBuilder<DbContext>();
+        var original = builder.Options;
+        var readerOptions = new JsonReaderOptions { AllowTrailingCommas = true, MaxDepth = 128 };
+        var writerOptions = new JsonWriterOptions { Encoder = JavaScriptEncoder.Default, Indented = true };
+        Assert.Same(builder, builder.UseJsonReaderOptions(readerOptions).UseJsonWriterOptions(writerOptions));
+
+        var extension = builder.Options.GetExtension<CoreOptionsExtension>();
+        Assert.Equal(readerOptions, extension.JsonReaderOptions);
+        Assert.Equal(writerOptions, extension.JsonWriterOptions);
+        Assert.Null(original.FindExtension<CoreOptionsExtension>());
+
+        var cloned = new DbContextOptionsBuilder(builder.Options).EnableDetailedErrors().Options.GetExtension<CoreOptionsExtension>();
+        Assert.Equal(readerOptions, cloned.JsonReaderOptions);
+        Assert.Equal(writerOptions, cloned.JsonWriterOptions);
+
+        var same = new DbContextOptionsBuilder()
+            .UseJsonReaderOptions(new JsonReaderOptions { AllowTrailingCommas = true, MaxDepth = 128 })
+            .UseJsonWriterOptions(new JsonWriterOptions { Encoder = JavaScriptEncoder.Default, Indented = true })
+            .Options.GetExtension<CoreOptionsExtension>();
+        Assert.True(extension.Info.ShouldUseSameServiceProvider(same.Info));
+        Assert.Equal(extension.Info.GetServiceProviderHashCode(), same.Info.GetServiceProviderHashCode());
+        Assert.False(extension.Info.ShouldUseSameServiceProvider(same.WithJsonReaderOptions(default).Info));
+        Assert.False(extension.Info.ShouldUseSameServiceProvider(same.WithJsonWriterOptions(default).Info));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Json_options_cannot_change_with_an_explicit_internal_service_provider(bool reader)
+    {
+        var singletonOptions = new CoreSingletonOptions();
+        singletonOptions.Initialize(new DbContextOptionsBuilder().Options);
+        var builder = new DbContextOptionsBuilder();
+        if (reader)
+        {
+            builder.UseJsonReaderOptions(new JsonReaderOptions { AllowTrailingCommas = true });
+        }
+        else
+        {
+            builder.UseJsonWriterOptions(new JsonWriterOptions { Indented = true });
+        }
+
+        Assert.Equal(
+            CoreStrings.SingletonOptionChanged(
+                reader ? nameof(DbContextOptionsBuilder.UseJsonReaderOptions) : nameof(DbContextOptionsBuilder.UseJsonWriterOptions),
+                nameof(DbContextOptionsBuilder.UseInternalServiceProvider)),
+            Assert.Throws<InvalidOperationException>(() => singletonOptions.Validate(builder.Options)).Message);
+    }
+
     [Fact]
     public void Warnings_can_be_configured()
     {

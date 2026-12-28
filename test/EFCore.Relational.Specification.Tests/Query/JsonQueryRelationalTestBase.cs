@@ -1194,6 +1194,30 @@ public abstract class JsonQueryRelationalTestBase<TFixture>(TFixture fixture) : 
         Assert.Equal(1, await context.Set<Context37009.Entity>().CountAsync(e => e.Json.NestedCollection.Any(x => x.Int == 2)));
     }
 
+    [Fact]
+    public virtual void Json_writer_indentation_is_not_supported()
+    {
+        var contextFactory = CreateContextFactory<Context37009>(
+            onConfiguring: b => b.UseJsonWriterOptions(new JsonWriterOptions { Indented = true }),
+            usePooling: false);
+
+        Assert.Equal(
+            RelationalStrings.JsonWriterIndentationNotSupported,
+            Assert.Throws<InvalidOperationException>(() => contextFactory.CreateDbContext()).Message);
+    }
+
+    [Fact]
+    public virtual void Json_reader_comment_handling_allow_is_not_supported()
+    {
+        var contextFactory = CreateContextFactory<Context37009>(
+            onConfiguring: b => b.UseJsonReaderOptions(new JsonReaderOptions { CommentHandling = JsonCommentHandling.Allow }),
+            usePooling: false);
+
+        Assert.Equal(
+            RelationalStrings.JsonReaderCommentHandlingAllowNotSupported,
+            Assert.Throws<InvalidOperationException>(() => contextFactory.CreateDbContext()).Message);
+    }
+
     protected class Context37009(DbContextOptions options) : DbContext(options)
     {
         public DbSet<Entity> Entities
