@@ -141,7 +141,7 @@ public partial class PrincipalDerivedEntityType
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<long?, Guid, Point>(default(long? ), default(Guid), default(Point)))));
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<Point>((source.ContainsKey("Point") ? ((Point)(source["Point"])) : null)))));
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<Point>(ShadowValuesFactoryFactory.ReadShadowValue(source, "Point", (Point)(null))))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<Point>(default(Point)))));
         runtimeEntityType.SetRelationshipSnapshotFactory(

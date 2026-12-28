@@ -114,6 +114,59 @@ LIMIT 2
         }
     }
 
+    public override async Task Foreign_key_on_json_complex_property_supports_navigation_queries()
+    {
+        await base.Foreign_key_on_json_complex_property_supports_navigation_queries();
+
+        AssertSql(
+            """
+SELECT "d"."Id", "d"."Value", "d"."Link", "p"."Id"
+FROM "Dependent" AS "d"
+LEFT JOIN "Principal" AS "p" ON "d"."Link" ->> '$.Inner.Value' = "p"."Id"
+ORDER BY "d"."Id"
+""");
+    }
+
+    public override async Task Optional_foreign_key_on_optional_complex_property_supports_navigation_queries()
+    {
+        await base.Optional_foreign_key_on_optional_complex_property_supports_navigation_queries();
+
+        AssertSql(
+            """
+SELECT "d"."Id", "d"."Link_Marker", "d"."Link_PrincipalId", "p"."Id"
+FROM "Dependent" AS "d"
+LEFT JOIN "Principal" AS "p" ON "d"."Link_PrincipalId" = "p"."Id"
+ORDER BY "d"."Id"
+""",
+            //
+            """
+@p2='1'
+@p0='new link' (Size = 8)
+@p1='1' (Nullable = true)
+
+UPDATE "Dependent" SET "Link_Marker" = @p0, "Link_PrincipalId" = @p1
+WHERE "Id" = @p2
+RETURNING 1;
+""",
+            //
+            """
+@p2='2'
+@p0=NULL
+@p1=NULL (DbType = Int32)
+
+UPDATE "Dependent" SET "Link_Marker" = @p0, "Link_PrincipalId" = @p1
+WHERE "Id" = @p2
+RETURNING 1;
+""",
+            //
+            """
+SELECT "d"."Id", "d"."Link_Marker", "d"."Link_PrincipalId", "p"."Id"
+FROM "Dependent" AS "d"
+LEFT JOIN "Principal" AS "p" ON "d"."Link_PrincipalId" = "p"."Id"
+ORDER BY "d"."Id"
+""");
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public async Task Tracking_query_preserves_first_owned_reference(bool json)
     {

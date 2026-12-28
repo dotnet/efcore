@@ -2174,7 +2174,7 @@ public partial class PrincipalDerivedEntityType
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<long?, long?, string>(default(long? ), default(long? ), default(string)))));
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<string, long?>((source.ContainsKey("Discriminator") ? ((string)(source["Discriminator"])) : null), (source.ContainsKey("PrincipalBaseId") ? ((long? )(source["PrincipalBaseId"])) : null)))));
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<string, long?>(ShadowValuesFactoryFactory.ReadShadowValue(source, "Discriminator", (string)(null)), ShadowValuesFactoryFactory.ReadShadowValue(source, "PrincipalBaseId", (long? )(null))))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<string, long?>(default(string), default(long? )))));
         runtimeEntityType.SetRelationshipSnapshotFactory(

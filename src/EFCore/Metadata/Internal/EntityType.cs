@@ -2380,7 +2380,7 @@ public class EntityType : TypeBase, IMutableEntityType, IConventionEntityType, I
             {
                 entityType.EnsureReadOnly();
 
-                return entityType.GetProperties().Where(p => p.IsForeignKey()).ToArray();
+                return entityType.GetFlattenedProperties().Where(p => p.IsForeignKey()).ToArray();
             });
 
     #endregion
@@ -4589,7 +4589,11 @@ public class EntityType : TypeBase, IMutableEntityType, IConventionEntityType, I
         {
             EntityType = entityType;
             Properties = properties ?? new PropertiesSnapshot(null, null, null, null);
-            ComplexProperties = complexProperties;
+            if (complexProperties != null)
+            {
+                Properties.Add(complexProperties);
+            }
+
             if (indexes != null)
             {
                 Properties.Add(indexes);
@@ -4611,7 +4615,6 @@ public class EntityType : TypeBase, IMutableEntityType, IConventionEntityType, I
 
         private EntityType EntityType { [DebuggerStepThrough] get; }
         private PropertiesSnapshot Properties { [DebuggerStepThrough] get; }
-        private List<ComplexPropertySnapshot>? ComplexProperties { [DebuggerStepThrough] get; }
         private List<InternalSkipNavigationBuilder>? SkipNavigations { [DebuggerStepThrough] get; }
         private List<InternalServicePropertyBuilder>? ServiceProperties { [DebuggerStepThrough] get; }
 
@@ -4662,14 +4665,6 @@ public class EntityType : TypeBase, IMutableEntityType, IConventionEntityType, I
                 foreach (var detachedServiceProperty in ServiceProperties)
                 {
                     detachedServiceProperty.Attach(entityTypeBuilder);
-                }
-            }
-
-            if (ComplexProperties != null)
-            {
-                foreach (var detachedComplexProperty in ComplexProperties)
-                {
-                    detachedComplexProperty.Attach(entityTypeBuilder);
                 }
             }
 

@@ -33,6 +33,7 @@ public class PropertiesSnapshot
     private List<RelationshipSnapshot>? Relationships { [DebuggerStepThrough] get; set; }
     private List<InternalIndexBuilder>? Indexes { [DebuggerStepThrough] get; set; }
     private List<(InternalKeyBuilder, ConfigurationSource?)>? Keys { [DebuggerStepThrough] get; set; }
+    private List<ComplexPropertySnapshot>? ComplexProperties { [DebuggerStepThrough] get; set; }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -94,7 +95,33 @@ public class PropertiesSnapshot
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    public virtual void Add(List<ComplexPropertySnapshot> complexProperties)
+    {
+        if (ComplexProperties == null)
+        {
+            ComplexProperties = complexProperties;
+        }
+        else
+        {
+            ComplexProperties.AddRange(complexProperties);
+        }
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public virtual void Attach(InternalTypeBaseBuilder typeBaseBuilder)
+    {
+        var attachment = new Attachment();
+        AttachCore(typeBaseBuilder, attachment);
+        attachment.Add(this, typeBaseBuilder);
+        attachment.Complete();
+    }
+
+    internal void AttachCore(InternalTypeBaseBuilder typeBaseBuilder, Attachment attachment)
     {
         if (Properties != null)
         {
@@ -104,6 +131,17 @@ public class PropertiesSnapshot
             }
         }
 
+        if (ComplexProperties != null)
+        {
+            foreach (var complexProperty in ComplexProperties)
+            {
+                complexProperty.AttachCore(typeBaseBuilder, attachment);
+            }
+        }
+    }
+
+    private void AttachKeysAndIndexes(InternalTypeBaseBuilder typeBaseBuilder)
+    {
         var entityTypeBuilder = typeBaseBuilder as InternalEntityTypeBuilder
             ?? ((InternalComplexTypeBuilder)typeBaseBuilder).Metadata.ContainingEntityType.Builder;
 
@@ -127,12 +165,47 @@ public class PropertiesSnapshot
                 indexBuilder.Attach(targetEntityTypeBuilder);
             }
         }
+    }
 
-        if (Relationships != null)
+    private void AttachRelationships(InternalTypeBaseBuilder typeBaseBuilder)
+    {
+        if (Relationships == null)
         {
-            foreach (var detachedRelationshipTuple in Relationships)
+            return;
+        }
+
+        var entityTypeBuilder = typeBaseBuilder as InternalEntityTypeBuilder
+            ?? ((InternalComplexTypeBuilder)typeBaseBuilder).Metadata.ContainingEntityType.Builder;
+
+        foreach (var detachedRelationshipTuple in Relationships)
+        {
+            detachedRelationshipTuple.Attach(entityTypeBuilder);
+        }
+    }
+
+    internal sealed class Attachment
+    {
+        private readonly List<(PropertiesSnapshot Snapshot, InternalTypeBaseBuilder Builder, bool AttachKeysAndIndexes)> _snapshots = [];
+
+        internal void Add(PropertiesSnapshot snapshot, InternalTypeBaseBuilder typeBaseBuilder)
+            => _snapshots.Add((snapshot, typeBaseBuilder, true));
+
+        internal void AddRelationships(PropertiesSnapshot snapshot, InternalTypeBaseBuilder typeBaseBuilder)
+            => _snapshots.Add((snapshot, typeBaseBuilder, false));
+
+        internal void Complete()
+        {
+            foreach (var (snapshot, typeBaseBuilder, attachKeysAndIndexes) in _snapshots)
             {
-                detachedRelationshipTuple.Attach(entityTypeBuilder);
+                if (attachKeysAndIndexes)
+                {
+                    snapshot.AttachKeysAndIndexes(typeBaseBuilder);
+                }
+            }
+
+            foreach (var (snapshot, typeBaseBuilder, _) in _snapshots)
+            {
+                snapshot.AttachRelationships(typeBaseBuilder);
             }
         }
     }

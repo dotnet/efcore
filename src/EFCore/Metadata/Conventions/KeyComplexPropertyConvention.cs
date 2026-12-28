@@ -75,7 +75,8 @@ public class KeyComplexPropertyConvention(ProviderConventionSetBuilderDependenci
 
             foreach (var complexProperty in EnumerateChain(property))
             {
-                if (complexProperty.GetIsNullableConfigurationSource() != ConfigurationSource.Convention)
+                if (!complexProperty.IsInModel
+                    || complexProperty.GetIsNullableConfigurationSource() != ConfigurationSource.Convention)
                 {
                     continue;
                 }

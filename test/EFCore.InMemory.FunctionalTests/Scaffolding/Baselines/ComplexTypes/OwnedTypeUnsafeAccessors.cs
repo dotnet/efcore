@@ -12,11 +12,11 @@ namespace TestNamespace;
 
 public static class OwnedTypeUnsafeAccessors
 {
-    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_details")]
-    public static extern ref string _details(CompiledModelTestBase.OwnedType @this);
-
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Number>k__BackingField")]
     public static extern ref int Number(CompiledModelTestBase.OwnedType @this);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_details")]
+    public static extern ref string _details(CompiledModelTestBase.OwnedType @this);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_refTypeArray")]
     public static extern ref IPAddress[] _refTypeArray(CompiledModelTestBase.OwnedType @this);

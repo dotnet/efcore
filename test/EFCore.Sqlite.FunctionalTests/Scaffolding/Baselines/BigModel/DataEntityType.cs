@@ -130,7 +130,7 @@ public partial class DataEntityType
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<int>(default(int)))));
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<int, Point>((source.ContainsKey("Id") ? ((int)(source["Id"])) : 0), (source.ContainsKey("Point") ? ((Point)(source["Point"])) : null)))));
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<int, Point>(ShadowValuesFactoryFactory.ReadShadowValue(source, "Id", 0), ShadowValuesFactoryFactory.ReadShadowValue(source, "Point", (Point)(null))))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<int, Point>(default(int), default(Point)))));
         runtimeEntityType.SetRelationshipSnapshotFactory(

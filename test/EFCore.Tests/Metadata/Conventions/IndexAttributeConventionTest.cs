@@ -249,6 +249,13 @@ public class IndexAttributeConventionTest
         var childIndexProperty = Assert.Single(childIndex.Properties);
         Assert.Equal("A", childIndexProperty.Name);
 
+        parentEntityBuilder.HasBaseType(typeof(GrandparentEntityWithIndex));
+
+        childIndex = (Index)Assert.Single(childEntityBuilder.Metadata.GetDeclaredIndexes());
+        Assert.True(childIndex.IsUnique);
+        Assert.Equal(ConfigurationSource.DataAnnotation, childIndex.GetIsUniqueConfigurationSource());
+        Assert.Same(grandparentEntityBuilder.Metadata.FindProperty("A"), Assert.Single(childIndex.Properties));
+
         // Check there are no errors.
         modelBuilder.Model.FinalizeModel();
     }

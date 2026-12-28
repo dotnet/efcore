@@ -2255,7 +2255,7 @@ public abstract partial class ModelBuilderTest
         }
 
         [Fact]
-        public virtual void Key_on_complex_property_of_owned_type_is_not_used_as_ownership_foreign_key()
+        public virtual void Key_on_complex_property_of_owned_type_is_used_as_ownership_foreign_key()
         {
             var modelBuilder = CreateModelBuilder();
 
@@ -2271,15 +2271,14 @@ public abstract partial class ModelBuilderTest
                     });
             });
 
-            // Not finalized: an owned reference whose key isn't its foreign key can't share its owner's table
-            var model = modelBuilder.Model;
+            var model = modelBuilder.FinalizeModel();
 
             var owned = model.FindEntityType(typeof(OwnerOfOwnedWithComplex))!
                 .FindNavigation(nameof(OwnerOfOwnedWithComplex.Owned))!.TargetEntityType;
             var number = owned.FindComplexProperty(nameof(OwnedWithComplex.Complex))!.ComplexType
                 .FindProperty(nameof(ComplexInOwned.Number))!;
             Assert.Same(number, owned.FindPrimaryKey()!.Properties.Single());
-            Assert.Same(owned.FindProperty("OwnerOfOwnedWithComplexId"), owned.FindOwnership()!.Properties.Single());
+            Assert.Same(number, owned.FindOwnership()!.Properties.Single());
         }
 
         [Fact]

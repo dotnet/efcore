@@ -179,7 +179,7 @@ public partial class TemporalEntityEntityType
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<int, DateTime, DateTime>(default(int), default(DateTime), default(DateTime)))));
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<DateTime, DateTime>((source.ContainsKey("PeriodEnd") ? ((DateTime)(source["PeriodEnd"])) : default(DateTime)), (source.ContainsKey("PeriodStart") ? ((DateTime)(source["PeriodStart"])) : default(DateTime))))));
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<DateTime, DateTime>(ShadowValuesFactoryFactory.ReadShadowValue(source, "PeriodEnd", default(DateTime)), ShadowValuesFactoryFactory.ReadShadowValue(source, "PeriodStart", default(DateTime))))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<DateTime, DateTime>(default(DateTime), default(DateTime)))));
         runtimeEntityType.SetRelationshipSnapshotFactory(

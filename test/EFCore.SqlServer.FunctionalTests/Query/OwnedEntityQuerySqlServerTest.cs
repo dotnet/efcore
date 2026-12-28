@@ -607,6 +607,20 @@ ORDER BY [b].[Id], [p0].[BlogId], [p0].[Id]
 """);
     }
 
+    public override async Task Owned_collection_with_owner_key_on_complex_property(bool async)
+    {
+        await base.Owned_collection_with_owner_key_on_complex_property(async);
+
+        AssertSql(
+            """
+SELECT [i].[Value]
+FROM [Roots] AS [r]
+LEFT JOIN [Reference] AS [r0] ON [r].[Id] = [r0].[RootId]
+INNER JOIN [Item] AS [i] ON [r0].[Key_Value] = [i].[ReferenceKey]
+ORDER BY [i].[Value]
+""");
+    }
+
     public override async Task Projecting_correlated_collection_property_for_owned_entity(bool async)
     {
         await base.Projecting_correlated_collection_property_for_owned_entity(async);

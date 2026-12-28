@@ -202,7 +202,7 @@ public partial class DependentBaseEntityType
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<long?, long>(default(long? ), default(long)))));
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<long>((source.ContainsKey("PrincipalId") ? ((long)(source["PrincipalId"])) : 0L)))));
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<long>(ShadowValuesFactoryFactory.ReadShadowValue(source, "PrincipalId", 0L)))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<long>(default(long)))));
         runtimeEntityType.SetRelationshipSnapshotFactory(

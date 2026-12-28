@@ -272,8 +272,7 @@ public class ClrPropertySetterFactory : ClrAccessorFactory<IClrPropertySetter>
                 else
                 {
                     var complexMemberInfo = currentProperty.GetMemberInfo(forMaterialization: false, forSet: false);
-                    var complexPropertyType = complexMemberInfo.GetMemberType();
-                    var currentLevel = Variable(complexPropertyType, $"level{chainCount + 1 - i}");
+                    var currentLevel = Variable(complexMemberInfo.GetMemberType(), $"level{chainCount + 1 - i}");
                     variables.Add(currentLevel);
                     statements.Add(
                         Assign(
@@ -285,6 +284,7 @@ public class ClrPropertySetterFactory : ClrAccessorFactory<IClrPropertySetter>
                                 complexMemberInfo,
                                 fromDeclaringType: true,
                                 fromEntity: false)));
+
                     previousLevel = currentLevel;
                 }
             }

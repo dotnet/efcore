@@ -31,6 +31,10 @@ public class Key : ConventionAnnotatable, IMutableKey, IConventionKey, IRuntimeK
     {
         Properties = properties;
         _configurationSource = configurationSource;
+        foreach (var property in properties)
+        {
+            property.UpdateConfigurationSource(configurationSource);
+        }
 
         _builder = new InternalKeyBuilder(this, DeclaringEntityType.Model.Builder);
     }

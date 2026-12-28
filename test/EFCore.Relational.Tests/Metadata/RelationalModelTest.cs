@@ -13,6 +13,162 @@ namespace Microsoft.EntityFrameworkCore.Metadata
     public class RelationalModelTest
     {
         [Fact]
+        public void GetForeignKey_supports_legacy_scalar_property_names_containing_dots()
+        {
+            var modelBuilder = new ModelBuilder();
+            var principal = modelBuilder.Entity("Principal").Metadata;
+            var principalProperty = principal.AddProperty("Legacy.Principal", typeof(int));
+            var key = principal.AddKey(principalProperty);
+            var dependent = modelBuilder.Entity("Dependent").Metadata;
+            var dependentProperty = dependent.AddProperty("Legacy.Dependent", typeof(int));
+            var foreignKey = dependent.AddForeignKey([dependentProperty], key, principal);
+
+            Assert.Same(
+                foreignKey,
+                RelationalModel.GetForeignKey(
+                    (IModel)modelBuilder.Model, "Dependent", ["Legacy.Dependent"], "Principal", ["Legacy.Principal"]));
+        }
+
+        [Fact]
+        public void GetForeignKey_distinguishes_dotted_scalar_names_from_complex_property_paths()
+        {
+            var modelBuilder = new ModelBuilder();
+            var principalBuilder = modelBuilder.Entity<CollisionPrincipal>();
+            principalBuilder.ComplexProperty(e => e.Legacy).Property(e => e.Value);
+            var principal = principalBuilder.Metadata;
+            var scalarPrincipal = principal.AddProperty("Legacy.Value", typeof(int));
+            var complexPrincipal = principal.FindComplexProperty("Legacy")!.ComplexType.FindProperty("Value")!;
+            var scalarKey = principal.AddKey(scalarPrincipal);
+            var complexKey = principal.AddKey(complexPrincipal);
+
+            var dependentBuilder = modelBuilder.Entity<CollisionDependent>();
+            dependentBuilder.ComplexProperty(e => e.Legacy).Property(e => e.Value);
+            var dependent = dependentBuilder.Metadata;
+            var scalarDependent = dependent.AddProperty("Legacy.Value", typeof(int));
+            var complexDependent = dependent.FindComplexProperty("Legacy")!.ComplexType.FindProperty("Value")!;
+            var scalarForeignKey = dependent.AddForeignKey([scalarDependent], scalarKey, principal);
+            var complexForeignKey = dependent.AddForeignKey([complexDependent], complexKey, principal);
+
+            var model = (IModel)modelBuilder.Model;
+            Assert.Same(
+                scalarForeignKey,
+                RelationalModel.GetForeignKey(model, dependent.Name, ["Legacy.Value"], principal.Name, ["Legacy.Value"]));
+            Assert.Same(
+                complexForeignKey,
+                RelationalModel.GetForeignKey(model, dependent.Name, [new[] { "Legacy", "Value" }], principal.Name, [new[] { "Legacy", "Value" }]));
+            Assert.Same(
+                scalarForeignKey,
+                RelationalModel.GetForeignKey(model, dependent.Name, [new[] { "Legacy.Value" }], principal.Name, [new[] { "Legacy.Value" }]));
+        }
+
+        private class CollisionPrincipal
+        {
+            public CollisionValue Legacy { get; set; } = null!;
+        }
+
+        private class CollisionDependent
+        {
+            public CollisionValue Legacy { get; set; } = null!;
+        }
+
+        private class CollisionValue
+        {
+            public int Value { get; set; }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public void Ignoring_complex_foreign_key_property_removes_its_index(bool explicitIndex)
+        {
+            var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
+            modelBuilder.Entity<ComplexForeignKeyPrincipal>().HasKey(e => e.Id);
+            var dependent = modelBuilder.Entity<ComplexForeignKeyDependent>();
+            dependent.ComplexProperty(e => e.Link);
+            dependent.HasOne(e => e.Principal).WithMany().HasForeignKey("Link.Value");
+            if (explicitIndex)
+            {
+                dependent.HasIndex("Link.Value");
+            }
+
+            var oldIndex = Assert.Single(dependent.Metadata.GetIndexes());
+            Assert.Equal(nameof(ComplexForeignKeyValue.Value), Assert.Single(oldIndex.Properties).Name);
+
+            dependent.Ignore(e => e.Link);
+
+            var model = modelBuilder.FinalizeModel();
+            var dependentType = model.FindEntityType(typeof(ComplexForeignKeyDependent))!;
+            var foreignKey = Assert.Single(dependentType.GetForeignKeys());
+            var index = Assert.Single(dependentType.GetIndexes());
+            Assert.Equal(foreignKey.Properties, index.Properties);
+        }
+
+        [Fact]
+        public void Ignoring_complex_foreign_key_property_removes_index_on_container()
+        {
+            var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
+            modelBuilder.Entity<ComplexForeignKeyPrincipal>().HasKey(e => e.Id);
+            var dependent = modelBuilder.Entity<ComplexForeignKeyDependent>();
+            dependent.ComplexProperty(e => e.Link, b => b.ToJson());
+            dependent.HasOne(e => e.Principal).WithMany().HasForeignKey("Link.Value");
+            dependent.HasIndex(e => e.Link);
+
+            var complexProperty = dependent.Metadata.FindComplexProperty(nameof(ComplexForeignKeyDependent.Link))!;
+            Assert.Contains(dependent.Metadata.GetIndexes(), i => i.Properties.Contains(complexProperty));
+
+            dependent.Ignore(e => e.Link);
+
+            var model = modelBuilder.FinalizeModel();
+            var dependentType = model.FindEntityType(typeof(ComplexForeignKeyDependent))!;
+            var foreignKey = Assert.Single(dependentType.GetForeignKeys());
+            var index = Assert.Single(dependentType.GetIndexes());
+            Assert.Equal(foreignKey.Properties, index.Properties);
+        }
+
+        [Fact]
+        public void Foreign_key_convention_creates_index_on_inherited_complex_property()
+        {
+            var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
+            modelBuilder.Entity<ComplexForeignKeyPrincipal>().HasKey(e => e.Id);
+            var baseEntityType = modelBuilder.Entity<ComplexForeignKeyInheritedBase>();
+            baseEntityType.HasKey(e => e.Id);
+            baseEntityType.ComplexProperty(e => e.Link);
+            var derivedEntityType = modelBuilder.Entity<ComplexForeignKeyInheritedDerived>();
+            derivedEntityType.HasOne<ComplexForeignKeyPrincipal>().WithMany().HasForeignKey("Link.Value");
+
+            var index = Assert.Single(derivedEntityType.Metadata.GetDeclaredIndexes());
+            Assert.Same(
+                baseEntityType.Metadata.FindComplexProperty(nameof(ComplexForeignKeyInheritedBase.Link))!
+                    .ComplexType.FindProperty(nameof(ComplexForeignKeyValue.Value)),
+                Assert.Single(index.Properties));
+        }
+
+        private class ComplexForeignKeyInheritedBase
+        {
+            public int Id { get; set; }
+            public ComplexForeignKeyValue Link { get; set; } = null!;
+        }
+
+        private class ComplexForeignKeyInheritedDerived : ComplexForeignKeyInheritedBase
+        {
+        }
+
+        private class ComplexForeignKeyPrincipal
+        {
+            public int Id { get; set; }
+        }
+
+        private class ComplexForeignKeyDependent
+        {
+            public int Id { get; set; }
+            public ComplexForeignKeyValue Link { get; set; } = null!;
+            public ComplexForeignKeyPrincipal? Principal { get; set; }
+        }
+
+        private class ComplexForeignKeyValue
+        {
+            public int? Value { get; set; }
+        }
+
+        [Fact]
         public void GetRelationalModel_throws_if_convention_has_not_run()
         {
             var modelBuilder = CreateConventionModelBuilder();

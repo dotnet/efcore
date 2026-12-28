@@ -1401,6 +1401,41 @@ ORDER BY "p"."Id_Id"
 """);
     }
 
+    public override async Task Foreign_key_on_complex_property_with_entity_clr_type(bool async, bool explicitLoading)
+    {
+        await base.Foreign_key_on_complex_property_with_entity_clr_type(async, explicitLoading);
+
+        if (explicitLoading)
+        {
+            AssertSql(
+                """
+SELECT "p"."Id"
+FROM "Principal" AS "p"
+WHERE "p"."Id" = 11
+LIMIT 2
+""",
+                //
+                """
+@p='11'
+
+SELECT "d"."Id", "d"."Link_Id"
+FROM "Dependent" AS "d"
+WHERE "d"."Link_Id" = @p
+""");
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT "d"."Id", "d"."Link_Id", "p"."Id"
+FROM "Dependent" AS "d"
+INNER JOIN "Principal" AS "p" ON "d"."Link_Id" = "p"."Id"
+WHERE "d"."Id" = 1
+LIMIT 2
+""");
+        }
+    }
+
     public override async Task Complex_json_collection_inside_left_join_subquery()
     {
         await base.Complex_json_collection_inside_left_join_subquery();
