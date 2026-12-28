@@ -1627,6 +1627,21 @@ GROUP BY "b"."Int"
 """);
     }
 
+    public override async Task Join_with_ordering_by_computed_value()
+    {
+        // group_concat with an ORDER BY clause requires SQLite 3.44.0.
+        Assert.SkipUnless(SqliteTestEnvironment.VersionAtLeast3_44, "Requires SQLite 3.44.0 for ORDER BY in aggregate functions.");
+
+        await base.Join_with_ordering_by_computed_value();
+
+        AssertSql(
+            """
+SELECT "b"."Int" AS "Key", COALESCE(group_concat("b"."String", '|' ORDER BY "b"."Id" * 2 DESC), '') AS "Strings"
+FROM "BasicTypesEntities" AS "b"
+GROUP BY "b"."Int"
+""");
+    }
+
     public override async Task Join_over_non_string_column()
     {
         await base.Join_over_non_string_column();

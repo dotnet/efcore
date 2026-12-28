@@ -960,6 +960,14 @@ public abstract class StringTranslationsTestBase<TFixture>(TFixture fixture) : Q
                 .Select(g => new { g.Key, Strings = string.Join("|", g.OrderByDescending(e => e.Id).Select(e => e.String)) }),
             elementSorter: x => x.Key);
 
+    [Fact]
+    public virtual Task Join_with_ordering_by_computed_value()
+        => AssertQuery(
+            ss => ss.Set<BasicTypesEntity>()
+                .GroupBy(c => c.Int)
+                .Select(g => new { g.Key, Strings = string.Join("|", g.OrderByDescending(e => e.Id * 2).Select(e => e.String)) }),
+            elementSorter: x => x.Key);
+
     [Fact] // #40102
     public virtual Task Join_over_non_string_column()
         => AssertQuery(
