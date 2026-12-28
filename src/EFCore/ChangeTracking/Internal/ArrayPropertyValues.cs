@@ -113,16 +113,65 @@ public class ArrayPropertyValues : PropertyValues
             Check.DebugAssert(
                 !complexProperty.IsShadowProperty(),
                 $"Shadow complex property {complexProperty.Name} is not supported. Issue #31243");
-            var list = (IList)((IRuntimeComplexProperty)complexProperty).GetIndexedCollectionAccessor().Create(propertyValuesList.Count);
-            structuralObject = SetNestedComplexPropertyValue(structuralObject, complexProperty, list);
 
-            foreach (var propertyValues in propertyValuesList)
+            if (complexProperty.TryGetMemberInfo(forMaterialization: false, forSet: true, out var memberInfo, out var errorMessage)
+                && memberInfo is not null
+                && (memberInfo is not PropertyInfo propertyInfo || propertyInfo.CanWrite))
             {
-                list.Add(propertyValues?.ToObject() ?? complexProperty.ComplexType.ClrType.GetDefaultValue());
+                var list = (IList)((IRuntimeComplexProperty)complexProperty).GetIndexedCollectionAccessor().Create(propertyValuesList.Count);
+                structuralObject = SetNestedComplexPropertyValue(structuralObject, complexProperty, list);
+                PopulateCollection(list, propertyValuesList, complexProperty);
+            }
+            else if (TryGetNestedComplexPropertyOwner(structuralObject, complexProperty, out var owner))
+            {
+                var existingCollection = ((IRuntimeComplexProperty)complexProperty).GetGetter().GetClrValue(owner);
+                if (existingCollection is IList existingList)
+                {
+                    existingList.Clear();
+                    PopulateCollection(existingList, propertyValuesList, complexProperty);
+                }
+                else
+                {
+                    throw new InvalidOperationException(errorMessage);
+                }
             }
         }
 
         return structuralObject;
+    }
+
+    private static void PopulateCollection(
+        IList list,
+        List<ArrayPropertyValues?> propertyValuesList,
+        IComplexProperty complexProperty)
+    {
+        foreach (var propertyValues in propertyValuesList)
+        {
+            list.Add(propertyValues?.ToObject() ?? complexProperty.ComplexType.ClrType.GetDefaultValue());
+        }
+    }
+
+    private static bool TryGetNestedComplexPropertyOwner(
+        object structuralObject,
+        IComplexProperty complexProperty,
+        out object owner)
+    {
+        var chain = complexProperty.GetChainToComplexProperty(fromEntity: false);
+        var current = structuralObject;
+        for (var i = 0; i < chain.Count - 1; i++)
+        {
+            var child = ((IRuntimeComplexProperty)chain[i]).GetGetter().GetClrValue(current);
+            if (child is null)
+            {
+                owner = null!;
+                return false;
+            }
+
+            current = child;
+        }
+
+        owner = current;
+        return true;
     }
 
     private object SetNestedComplexPropertyValue(object structuralObject, IComplexProperty complexProperty, object? value)
