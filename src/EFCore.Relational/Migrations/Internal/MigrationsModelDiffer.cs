@@ -693,7 +693,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
         var operations = Diff(source.Columns, target.Columns, diffContext)
             .Concat(Diff(source.UniqueConstraints, target.UniqueConstraints, diffContext))
             .Concat(Diff(source.Indexes, target.Indexes, diffContext))
-            .Concat(Diff(source.CheckConstraints, target.CheckConstraints, diffContext));
+            .Concat(ForTable(Diff(source.CheckConstraints, target.CheckConstraints, diffContext), source, target));
 
         foreach (var operation in operations)
         {
@@ -737,7 +737,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
             target.UniqueConstraints.Where(c => !c.GetIsPrimaryKey()).SelectMany(c => Add(c, diffContext))
                 .Cast<AddUniqueConstraintOperation>());
         createTableOperation.CheckConstraints.AddRange(
-            target.CheckConstraints.SelectMany(c => Add(c, diffContext))
+            ForTable(target.CheckConstraints.SelectMany(c => Add(c, diffContext)), source: null, target)
                 .Cast<AddCheckConstraintOperation>());
 
         diffContext.AddCreate(target, createTableOperation);
@@ -1713,6 +1713,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
     protected virtual IEnumerable<MigrationOperation> Add(ICheckConstraint target, DiffContext diffContext)
     {
         var operation = AddCheckConstraintOperation.CreateFrom(target);
+        operation.Name = GetName(target);
         operation.AddAnnotations(RelationalAnnotationProvider.For(target, designTime: true));
         yield return operation;
     }
@@ -1729,13 +1730,49 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
 
         var operation = new DropCheckConstraintOperation
         {
-            Name = source.Name!,
+            Name = GetName(source),
             Schema = sourceEntityType.GetSchema(),
             Table = sourceEntityType.GetTableName()!
         };
         operation.AddAnnotations(MigrationsAnnotationProvider.ForRemove(source));
 
         yield return operation;
+    }
+
+    // A check constraint declared on a type that isn't mapped to a table, like an abstract TPC base type, only has a name
+    // in the tables of the derived types.
+    private static string GetName(ICheckConstraint checkConstraint)
+        => checkConstraint.Name
+            ?? checkConstraint.EntityType.GetDerivedTypesInclusive()
+                .Select(t => StoreObjectIdentifier.Create(t, StoreObjectType.Table))
+                .Where(t => t != null)
+                .Select(t => checkConstraint.GetName(t!.Value))
+                .First(n => n != null)!;
+
+    // With TPC the same check constraint is present in the table of every concrete type, but it only references
+    // the entity type that declares it, so the operations need to be targeted at the table being processed.
+    private static IEnumerable<MigrationOperation> ForTable(
+        IEnumerable<MigrationOperation> checkConstraintOperations,
+        ITable? source,
+        ITable target)
+    {
+        foreach (var operation in checkConstraintOperations)
+        {
+            switch (operation)
+            {
+                case AddCheckConstraintOperation addOperation:
+                    addOperation.Schema = target.Schema;
+                    addOperation.Table = target.Name;
+                    break;
+
+                case DropCheckConstraintOperation dropOperation when source != null:
+                    dropOperation.Schema = source.Schema;
+                    dropOperation.Table = source.Name;
+                    break;
+            }
+
+            yield return operation;
+        }
     }
 
     #endregion
@@ -2733,8 +2770,10 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
         public virtual void AddMapping<T>(T source, T target)
             where T : notnull
         {
-            _targetToSource.Add(target, source);
-            _sourceToTarget.Add(source, target);
+            // The same object can be paired more than once, e.g. a check constraint declared on a TPC base type
+            // is present in the table of every concrete type.
+            _targetToSource[target] = source;
+            _sourceToTarget[source] = target;
         }
 
         /// <summary>

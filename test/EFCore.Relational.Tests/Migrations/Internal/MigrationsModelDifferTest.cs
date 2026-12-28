@@ -3696,6 +3696,113 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                 Assert.Equal("CK_Penguin_AlternateId", operation.Name);
             });
 
+    [Theory, InlineData(false), InlineData(true)]
+    public void Add_and_drop_check_constraint_on_TPC_base_type(bool mappedBase)
+        => Execute(
+            common => BuildTpcHierarchyForCheckConstraint(common, mappedBase),
+            _ => { },
+            target => target.Entity("Bird").ToTable(tb => tb.HasCheckConstraint("CK_Bird_Wingspan", "Wingspan > 0")),
+            upOperations =>
+            {
+                var tables = mappedBase ? new[] { "Bird", "Eagle", "Kiwi" } : ["Eagle", "Kiwi"];
+                Assert.Equal(tables.Length, upOperations.Count);
+
+                var operations = upOperations.Cast<AddCheckConstraintOperation>().OrderBy(o => o.Table).ToList();
+                for (var i = 0; i < tables.Length; i++)
+                {
+                    Assert.Equal("dbo", operations[i].Schema);
+                    Assert.Equal(tables[i], operations[i].Table);
+                    Assert.Equal("CK_Bird_Wingspan", operations[i].Name);
+                    Assert.Equal("Wingspan > 0", operations[i].Sql);
+                }
+            },
+            downOperations =>
+            {
+                var tables = mappedBase ? new[] { "Bird", "Eagle", "Kiwi" } : ["Eagle", "Kiwi"];
+                Assert.Equal(tables.Length, downOperations.Count);
+
+                var operations = downOperations.Cast<DropCheckConstraintOperation>().OrderBy(o => o.Table).ToList();
+                for (var i = 0; i < tables.Length; i++)
+                {
+                    Assert.Equal("dbo", operations[i].Schema);
+                    Assert.Equal(tables[i], operations[i].Table);
+                    Assert.Equal("CK_Bird_Wingspan", operations[i].Name);
+                }
+            });
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Create_tables_with_check_constraint_on_TPC_base_type(bool mappedBase)
+        => Execute(
+            _ => { },
+            target =>
+            {
+                BuildTpcHierarchyForCheckConstraint(target, mappedBase);
+                target.Entity("Bird").ToTable(tb => tb.HasCheckConstraint("CK_Bird_Wingspan", "Wingspan > 0"));
+            },
+            operations =>
+            {
+                var tables = mappedBase ? new[] { "Bird", "Eagle", "Kiwi" } : ["Eagle", "Kiwi"];
+                var createTableOperations = operations.OfType<CreateTableOperation>().OrderBy(o => o.Name).ToList();
+                Assert.Equal(tables, createTableOperations.Select(o => o.Name));
+
+                foreach (var createTableOperation in createTableOperations)
+                {
+                    var checkConstraint = Assert.Single(createTableOperation.CheckConstraints);
+                    Assert.Equal("dbo", checkConstraint.Schema);
+                    Assert.Equal(createTableOperation.Name, checkConstraint.Table);
+                    Assert.Equal("CK_Bird_Wingspan", checkConstraint.Name);
+                    Assert.Equal("Wingspan > 0", checkConstraint.Sql);
+                }
+            });
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Unchanged_check_constraint_on_TPC_base_type(bool mappedBase)
+        => Execute(
+            common =>
+            {
+                BuildTpcHierarchyForCheckConstraint(common, mappedBase);
+                common.Entity("Bird").ToTable(tb => tb.HasCheckConstraint("CK_Bird_Wingspan", "Wingspan > 0"));
+            },
+            _ => { },
+            _ => { },
+            Assert.Empty,
+            Assert.Empty);
+
+    private static void BuildTpcHierarchyForCheckConstraint(ModelBuilder modelBuilder, bool mappedBase)
+    {
+        modelBuilder.Entity(
+            "Bird",
+            x =>
+            {
+                x.UseTpcMappingStrategy();
+                if (mappedBase)
+                {
+                    x.ToTable("Bird", "dbo");
+                }
+                else
+                {
+                    x.ToTable((string?)null);
+                }
+
+                x.Property<int>("Id");
+                x.Property<int>("Wingspan");
+            });
+        modelBuilder.Entity(
+            "Eagle",
+            x =>
+            {
+                x.HasBaseType("Bird");
+                x.ToTable("Eagle", "dbo");
+            });
+        modelBuilder.Entity(
+            "Kiwi",
+            x =>
+            {
+                x.HasBaseType("Bird");
+                x.ToTable("Kiwi", "dbo");
+            });
+    }
+
     [Fact]
     public void Rename_check_constraint()
         => Execute(
