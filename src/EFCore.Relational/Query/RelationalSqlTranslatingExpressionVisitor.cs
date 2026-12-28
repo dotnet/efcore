@@ -1310,11 +1310,26 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         switch (node.NodeType)
         {
             case ExpressionType.Not:
-                return _sqlExpressionFactory.Not(sqlOperand!);
-
             case ExpressionType.Negate:
             case ExpressionType.NegateChecked:
-                return _sqlExpressionFactory.Negate(sqlOperand!);
+                if (node.Type.UnwrapNullableType() != sqlOperand!.Type.UnwrapNullableType())
+                {
+                    if (Dependencies.TypeMappingSource.FindMapping(node.Type, Dependencies.Model) is not { } resultTypeMapping)
+                    {
+                        return QueryCompilationContext.NotTranslatedExpression;
+                    }
+
+                    sqlOperand = _sqlExpressionFactory.ApplyDefaultTypeMapping(sqlOperand);
+                    return _sqlExpressionFactory.MakeUnary(
+                        node.NodeType == ExpressionType.Not ? ExpressionType.Not : ExpressionType.Negate,
+                        sqlOperand!,
+                        node.Type.UnwrapNullableType(),
+                        resultTypeMapping)!;
+                }
+
+                return node.NodeType == ExpressionType.Not
+                    ? _sqlExpressionFactory.Not(sqlOperand!)
+                    : _sqlExpressionFactory.Negate(sqlOperand!);
 
             case ExpressionType.Convert:
             case ExpressionType.ConvertChecked:
