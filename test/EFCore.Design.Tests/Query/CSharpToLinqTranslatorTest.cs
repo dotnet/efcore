@@ -527,6 +527,36 @@ class TestContainer
             () => typeof(ParameterExpression[]),
             "typeof(ParameterExpression[])");
 
+    [Fact]
+    public void Default_expression_value_type()
+        => AssertExpression(
+            () => default(int),
+            "default(int)");
+
+    [Fact]
+    public void Default_expression_struct()
+        => AssertExpression(
+            () => default(System.Threading.CancellationToken),
+            "default(System.Threading.CancellationToken)");
+
+    [Fact]
+    public void Default_expression_reference_type()
+        => AssertExpression(
+            () => default(string),
+            "default(string)");
+
+    [Fact]
+    public void Default_literal_in_lambda()
+        => AssertExpression(
+            () => (Func<int, bool>)(i => i == default),
+            "(Func<int, bool>)(i => i == default)");
+
+    [Fact]
+    public void Default_literal_in_typed_lambda()
+        => AssertExpression(
+            () => (Func<System.Threading.CancellationToken>)(() => default),
+            "(Func<System.Threading.CancellationToken>)(() => default)");
+
     protected virtual void AssertExpression<T>(Expression<Func<T>> expected, string code)
         => AssertExpression(
             expected.Body,
