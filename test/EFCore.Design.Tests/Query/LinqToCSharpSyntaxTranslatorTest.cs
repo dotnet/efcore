@@ -61,6 +61,15 @@ public class LinqToCSharpSyntaxTranslatorTest(ITestOutputHelper testOutputHelper
     public void Enum_with_unknown_value_of_unsigned_underlying_type()
         => AssertExpression(Constant((UnsignedEnum)ulong.MaxValue), "(LinqToCSharpSyntaxTranslatorTest.UnsignedEnum)18446744073709551615UL");
 
+    [Fact]
+    public void Enum_member_named_with_a_keyword_is_escaped()
+    {
+        AssertExpression(Constant(KeywordEnum.@class), "LinqToCSharpSyntaxTranslatorTest.KeywordEnum.@class");
+        AssertExpression(Constant(KeywordEnum.Plain), "LinqToCSharpSyntaxTranslatorTest.KeywordEnum.Plain");
+        // A contextual keyword is a valid member name without the @.
+        AssertExpression(Constant(KeywordEnum.@var), "LinqToCSharpSyntaxTranslatorTest.KeywordEnum.var");
+    }
+
     [Theory, InlineData(ExpressionType.Add, "+"), InlineData(ExpressionType.Subtract, "-"), InlineData(ExpressionType.Assign, "="),
      InlineData(ExpressionType.AddAssign, "+="), InlineData(ExpressionType.AddAssignChecked, "+="),
      InlineData(ExpressionType.MultiplyAssign, "*="), InlineData(ExpressionType.MultiplyAssignChecked, "*="),
@@ -2816,6 +2825,14 @@ catch
     public enum UnsignedEnum : ulong
     {
         One = 1
+    }
+
+    public enum KeywordEnum
+    {
+        @class = 1,
+        @event = 2,
+        Plain = 3,
+        @var = 4
     }
 
     // ReSharper restore UnusedMember.Local
