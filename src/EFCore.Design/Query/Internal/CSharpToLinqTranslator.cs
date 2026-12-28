@@ -1270,6 +1270,14 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
             {
                 var definition = GetClrType(genericTypeSymbol.OriginalDefinition);
                 var typeArguments = genericTypeSymbol.TypeArguments.Select(a => ResolveType(a, genericParameterMap)).ToArray();
+                if (genericTypeSymbol.ContainingType is { IsGenericType: true } containingType)
+                {
+                    typeArguments = ResolveType(containingType, genericParameterMap)
+                        .GetGenericArguments()
+                        .Concat(typeArguments)
+                        .ToArray();
+                }
+
                 return definition.MakeGenericType(typeArguments);
             }
 

@@ -6,6 +6,9 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Editing;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Design.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
@@ -293,81 +296,39 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .AppendLine();
         }
 
-        mainBuilder
-            .Append(GetAccessibilityModifier(type)).Append(" static class ").Append(className);
         if (type.IsGenericTypeDefinition)
         {
-            var genericParameters = type.GetGenericArguments();
-            mainBuilder
-                .Append("<")
-                .AppendJoin(genericParameters.Select(a => _code.Reference(a)))
-                .AppendLine(">");
-
-            using (mainBuilder.Indent())
+            AddNamespace(typeof(UnsafeAccessorAttribute), namespaces);
+            foreach (var member in members)
             {
-                foreach (var genericParameter in genericParameters)
+                if (member is FieldInfo field)
                 {
-                    if (genericParameter.GetGenericParameterConstraints().Length == 0
-                        && (genericParameter.GenericParameterAttributes & GenericParameterAttributes.SpecialConstraintMask)
-                        == GenericParameterAttributes.None)
+                    AddNamespace(field.FieldType, namespaces);
+                }
+                else if (member is MethodInfo method)
+                {
+                    AddNamespace(method.ReturnType, namespaces);
+                    foreach (var parameter in method.GetParameters())
                     {
-                        continue;
+                        AddNamespace(parameter.ParameterType, namespaces);
                     }
-
-                    mainBuilder
-                        .Append("where ").Append(_code.Reference(genericParameter)).Append(" : ");
-
-                    var constraintList = new List<string>();
-                    var constraintAttributes = genericParameter.GenericParameterAttributes;
-                    if (constraintAttributes != GenericParameterAttributes.None)
-                    {
-                        if (constraintAttributes.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint))
-                        {
-                            constraintList.Add("struct");
-                        }
-
-                        if (constraintAttributes.HasFlag(GenericParameterAttributes.ReferenceTypeConstraint))
-                        {
-                            constraintList.Add("class");
-                        }
-
-                        if (constraintAttributes.HasFlag(GenericParameterAttributes.DefaultConstructorConstraint)
-                            && !constraintAttributes.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint))
-                        {
-                            constraintList.Add("new()");
-                        }
-
-                        Check.DebugAssert(
-                            !constraintAttributes.HasFlag(GenericParameterAttributes.VarianceMask),
-                            "Variance constraints not supported for type: " + type.DisplayName());
-                    }
-
-                    var constraints = genericParameter.GetGenericParameterConstraints();
-                    if (constraints.Length != 0)
-                    {
-                        foreach (var constraint in constraints)
-                        {
-                            if (constraint == typeof(ValueType))
-                            {
-                                continue;
-                            }
-
-                            AddNamespace(constraint, namespaces);
-                            constraintList.Add(_code.Reference(constraint));
-                        }
-                    }
-
-                    mainBuilder
-                        .AppendJoin(constraintList)
-                        .AppendLine();
                 }
             }
+
+            using var workspace = new AdhocWorkspace();
+            var translator = new LinqToCSharpSyntaxTranslator(
+                SyntaxGenerator.GetGenerator(workspace, LanguageNames.CSharp), useSafeKeyword);
+            var declaration = translator.GenerateCompiledModelGenericUnsafeAccessorClass(
+                    type, className, IsPubliclyAccessible(type), members, namespaces)
+                .NormalizeWhitespace(eol: Environment.NewLine);
+            declaration = declaration.ReplaceNodes(
+                declaration.Members.Skip(1),
+                (member, _) => member.WithLeadingTrivia(member.GetLeadingTrivia().Insert(0, SyntaxFactory.EndOfLine(Environment.NewLine))));
+            mainBuilder.AppendLines(declaration.ToFullString());
+            return GenerateHeader(namespaces, @namespace, nullable) + mainBuilder;
         }
-        else
-        {
-            mainBuilder
-                .AppendLine();
-        }
+
+        mainBuilder.Append(GetAccessibilityModifier(type)).Append(" static class ").AppendLine(className);
 
         var methodBuilder = new IndentedStringBuilder();
         var scopeVariables = new BidirectionalDictionary<object, string>();

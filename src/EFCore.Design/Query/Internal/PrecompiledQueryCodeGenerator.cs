@@ -306,20 +306,6 @@ public class PrecompiledQueryCodeGenerator : IPrecompiledQueryCodeGenerator
             return null;
         }
 
-        // Output all the unsafe accessors that were generated for all intercepted shapers, e.g.:
-        // [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Name>k__BackingField")]
-        // static extern ref int GetSet_Foo_Name(Foo f);
-        if (_unsafeAccessors.Count > 0)
-        {
-            _code.AppendLine("#region Unsafe accessors");
-            foreach (var unsafeAccessor in _unsafeAccessors)
-            {
-                _code.AppendLine(unsafeAccessor.NormalizeWhitespace().ToFullString());
-            }
-
-            _code.AppendLine("#endregion Unsafe accessors");
-        }
-
         // The fields are in scope for their own initializers, so a type an initializer refers to by a name one of them has taken
         // has to be written out fully qualified; the translator does that for the names it is told are declared here.
         var runtimeConstantNames = _runtimeConstants.Keys.ToHashSet();
@@ -331,6 +317,24 @@ public class PrecompiledQueryCodeGenerator : IPrecompiledQueryCodeGenerator
                 constant.InitializeExpression, constantReplacements: null, _namespaces, _unsafeAccessors, runtimeConstantNames);
             _code.AppendLine(
                 $"private static readonly {typeSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)} {fieldName} = {syntax.NormalizeWhitespace().ToFullString()};");
+        }
+
+        if (_unsafeAccessors.Count > 0)
+        {
+            _code.AppendLine("#region Unsafe accessors");
+            foreach (var unsafeAccessor in _linqToCSharpTranslator.GetUnsafeAccessorDeclarations(_unsafeAccessors))
+            {
+                if (unsafeAccessor is MethodDeclarationSyntax)
+                {
+                    _code.AppendLine(unsafeAccessor.NormalizeWhitespace().ToFullString());
+                }
+                else
+                {
+                    _code.AppendLines(unsafeAccessor.NormalizeWhitespace().ToFullString());
+                }
+            }
+
+            _code.AppendLine("#endregion Unsafe accessors");
         }
 
         _code

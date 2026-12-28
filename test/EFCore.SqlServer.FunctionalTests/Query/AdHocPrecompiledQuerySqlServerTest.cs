@@ -629,6 +629,27 @@ FROM [NonPublicEntities] AS [n]
 """);
     }
 
+    public override async Task Materialize_entities_with_generic_declaring_types()
+    {
+        await base.Materialize_entities_with_generic_declaring_types();
+
+        AssertSql(
+            """
+SELECT TOP(2) [e].[Id], [e].[Value]
+FROM [Entries] AS [e]
+""",
+            //
+            """
+SELECT TOP(2) [o].[Id], [o].[Value]
+FROM [OrderEntries] AS [o]
+""",
+            //
+            """
+SELECT TOP(2) [n].[Id], [n].[Value]
+FROM [NestedEntries] AS [n]
+""");
+    }
+
     public override async Task Materialize_using_compiled_model_unsafe_accessors()
     {
         await base.Materialize_using_compiled_model_unsafe_accessors();

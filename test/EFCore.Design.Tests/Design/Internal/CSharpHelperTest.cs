@@ -840,7 +840,46 @@ public class CSharpHelperTest
             Assert.Throws<NotSupportedException>(() => new CSharpHelper(typeMapping).UnknownLiteral(new SimpleTestType())).Message);
     }
 
+    [Fact]
+    public void Expression_and_Statement_update_generic_unsafe_accessor_declaration()
+    {
+        var helper = new CSharpHelper(TypeMappingSource);
+        var unsafeAccessors = new HashSet<string>();
+        var parameter = Expression.Parameter(typeof(GenericEntry<string>), "entry");
+
+        helper.Statement(
+            Expression.Assign(
+                Expression.Field(parameter, typeof(GenericEntry<string>).GetField("First", BindingFlags.Instance | BindingFlags.NonPublic)!),
+                Expression.Default(typeof(string))),
+            new HashSet<string>(),
+            unsafeAccessors,
+            constantReplacements: null,
+            memberAccessReplacements: null);
+        helper.Expression(
+            Expression.Field(parameter, typeof(GenericEntry<string>).GetField("Second", BindingFlags.Instance | BindingFlags.NonPublic)!),
+            new HashSet<string>(),
+            unsafeAccessors,
+            constantReplacements: null,
+            memberAccessReplacements: null);
+
+        var unsafeAccessor = Assert.Single(unsafeAccessors);
+        Assert.Contains("First_Set", unsafeAccessor);
+        Assert.Contains("Second_Get", unsafeAccessor);
+    }
+
     private IRelationalTypeMappingSource TypeMappingSource { get; } = CreateTypeMappingSource();
+
+    private sealed class GenericEntry<T>
+    {
+        private T First = default!;
+        private T Second = default!;
+
+        private void ReadFields()
+        {
+            _ = First;
+            _ = Second;
+        }
+    }
 
     private static SqlServerTypeMappingSource CreateTypeMappingSource<T>(Func<T, Expression>? literalExpressionFunc)
         => CreateTypeMappingSource(new TestTypeMappingPlugin<T>(literalExpressionFunc));
