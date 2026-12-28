@@ -75,7 +75,9 @@ public class RuntimeDbFunctionParameter : AnnotatableBase, IRuntimeDbFunctionPar
 
                 var relationalTypeMappingSource =
                     (IRelationalTypeMappingSource)((IModel)parameter.Function.Model).GetModelDependencies().TypeMappingSource;
-                return relationalTypeMappingSource.FindMapping(parameter._storeType)!;
+                // The function can take a type that cannot be mapped, such as 'object', as long as its arguments can be mapped.
+                return (relationalTypeMappingSource.FindMapping(parameter._clrType, parameter._storeType)
+                    ?? relationalTypeMappingSource.FindMapping(parameter._storeType))!;
             });
 
         set => _typeMapping = value;

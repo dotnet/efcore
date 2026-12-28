@@ -168,7 +168,9 @@ public class DbFunctionParameter :
                     var relationalTypeMappingSource =
                         (IRelationalTypeMappingSource)((IModel)parameter.Function.Model).GetModelDependencies().TypeMappingSource;
                     return !string.IsNullOrEmpty(parameter._storeType)
-                        ? relationalTypeMappingSource.FindMapping(parameter._storeType)!
+                        // The function can take a type that cannot be mapped, such as 'object', as long as its arguments can be mapped.
+                        ? (relationalTypeMappingSource.FindMapping(parameter.ClrType, parameter._storeType)
+                            ?? relationalTypeMappingSource.FindMapping(parameter._storeType))!
                         : relationalTypeMappingSource.FindMapping(parameter.ClrType, (IModel)parameter.Function.Model)!;
                 })
             : _typeMapping;

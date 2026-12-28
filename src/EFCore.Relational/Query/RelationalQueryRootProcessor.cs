@@ -44,12 +44,13 @@ public class RelationalQueryRootProcessor : QueryRootProcessor
     protected override Expression VisitMethodCall(MethodCallExpression node)
     {
         // Create query root node for table-valued functions
-        if (_model.FindDbFunction(node.Method) is { IsScalar: false, StoreFunction: var storeFunction })
+        if (_model.FindDbFunction(node.Method) is { IsScalar: false, StoreFunction: var storeFunction } dbFunction)
         {
             // See issue #19970
             return new TableValuedFunctionQueryRootExpression(
                 (IEntityType)storeFunction.EntityTypeMappings.Single().TypeBase,
                 storeFunction,
+                dbFunction,
                 node.Arguments);
         }
 
