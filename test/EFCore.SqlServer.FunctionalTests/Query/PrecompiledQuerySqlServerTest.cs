@@ -312,6 +312,42 @@ WHERE [b].[Id] IN (7, 8)
 """);
     }
 
+    public override async Task DictionaryInit_no_evaluatability()
+    {
+        await base.DictionaryInit_no_evaluatability();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Id] + 1
+FROM [Blogs] AS [b]
+ORDER BY [b].[Id]
+""");
+    }
+
+    public override async Task DictionaryInit_with_evaluatable_with_captured_variable()
+    {
+        await base.DictionaryInit_with_evaluatable_with_captured_variable();
+
+        AssertSql(
+            """
+SELECT [b].[Id]
+FROM [Blogs] AS [b]
+ORDER BY [b].[Id]
+""");
+    }
+
+    public override async Task DictionaryInit_with_object_values()
+    {
+        await base.DictionaryInit_with_object_values();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Name]
+FROM [Blogs] AS [b]
+ORDER BY [b].[Id]
+""");
+    }
+
     public override async Task MethodCallExpression_no_evaluatability()
     {
         await base.MethodCallExpression_no_evaluatability();

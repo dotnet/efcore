@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -2249,6 +2250,51 @@ new List<int>()
 """);
 
     [Fact]
+    public void ListInit_node_with_multiple_arguments()
+        => AssertExpression(
+            ListInit(
+                New(typeof(Dictionary<string, int>)),
+                ElementInit(typeof(Dictionary<string, int>).GetMethod(nameof(Dictionary<string, int>.Add))!, Constant("a"), Constant(8)),
+                ElementInit(typeof(Dictionary<string, int>).GetMethod(nameof(Dictionary<string, int>.Add))!, Constant("b"), Constant(9))),
+            """
+new Dictionary<string, int>()
+{
+    {
+        "a",
+        8
+    },
+    {
+        "b",
+        9
+    }
+}
+""");
+
+    [Fact]
+    public void ListInit_node_with_null_and_overloaded_Add()
+        => AssertExpression(
+            ListInit(
+                New(typeof(CollectionWithAddOverloads)),
+                ElementInit(
+                    typeof(CollectionWithAddOverloads).GetMethod(nameof(CollectionWithAddOverloads.Add), [typeof(string)])!,
+                    Constant(null, typeof(string))),
+                ElementInit(
+                    typeof(CollectionWithAddOverloads).GetMethod(
+                        nameof(CollectionWithAddOverloads.Add), [typeof(string), typeof(Version)])!,
+                    Constant("a"),
+                    Constant(null, typeof(Version)))),
+            """
+new LinqToCSharpSyntaxTranslatorTest.CollectionWithAddOverloads()
+{
+    (string)(null),
+    {
+        "a",
+        (Version)(null)
+    }
+}
+""");
+
+    [Fact]
     public void TypeEqual_node()
         => AssertExpression(
             TypeEqual(Parameter(typeof(object), "p"), typeof(int)),
@@ -2763,6 +2809,26 @@ catch
 
         public static int Static_method_on_nested_type()
             => 3;
+    }
+
+    public class CollectionWithAddOverloads : IEnumerable
+    {
+        private readonly List<object?> _items = [];
+
+        public void Add(string? item)
+            => _items.Add(item);
+
+        public void Add(Version? item)
+            => _items.Add(item);
+
+        public void Add(string key, string? value)
+            => _items.Add((key, value));
+
+        public void Add(string key, Version? value)
+            => _items.Add((key, value));
+
+        public IEnumerator GetEnumerator()
+            => _items.GetEnumerator();
     }
 
     public class BlogDetails
