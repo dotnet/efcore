@@ -4103,8 +4103,10 @@ END)
     {
         await base.Max_over_inline_collection_of_enums_as_string();
 
-        AssertSql(
-            """
+        if (SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            AssertSql(
+                """
 SELECT GREATEST(CASE [c].[EnumAsString]
     WHEN N'Zulu' THEN 0
     WHEN N'Alpha' THEN 1
@@ -4121,14 +4123,34 @@ END)
 FROM [ConvertedValuesEntity] AS [c]
 ORDER BY [c].[Id]
 """);
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT (
+    SELECT MAX(CASE [v].[Value]
+        WHEN N'Zulu' THEN 0
+        WHEN N'Alpha' THEN 1
+        WHEN N'Mike' THEN 2
+        WHEN N'Bravo' THEN 10
+        ELSE TRY_CONVERT(int, [v].[Value])
+    END)
+    FROM (VALUES ([c].[EnumAsString]), ([c].[OtherEnumAsString])) AS [v]([Value]))
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[Id]
+""");
+        }
     }
 
     public override async Task Min_over_inline_collection_of_enum_as_string_and_constant()
     {
         await base.Min_over_inline_collection_of_enum_as_string_and_constant();
 
-        AssertSql(
-            """
+        if (SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            AssertSql(
+                """
 SELECT LEAST(CASE [c].[EnumAsString]
     WHEN N'Zulu' THEN 0
     WHEN N'Alpha' THEN 1
@@ -4139,14 +4161,34 @@ END, 2)
 FROM [ConvertedValuesEntity] AS [c]
 ORDER BY [c].[Id]
 """);
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT (
+    SELECT MIN(CASE [v].[Value]
+        WHEN N'Zulu' THEN 0
+        WHEN N'Alpha' THEN 1
+        WHEN N'Mike' THEN 2
+        WHEN N'Bravo' THEN 10
+        ELSE TRY_CONVERT(int, [v].[Value])
+    END)
+    FROM (VALUES ([c].[EnumAsString]), (N'Mike')) AS [v]([Value]))
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[Id]
+""");
+        }
     }
 
     public override async Task Max_over_inline_collection_of_enum_as_string_and_unconverted_enum()
     {
         await base.Max_over_inline_collection_of_enum_as_string_and_unconverted_enum();
 
-        AssertSql(
-            """
+        if (SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            AssertSql(
+                """
 SELECT GREATEST(CASE [c].[EnumAsString]
     WHEN N'Zulu' THEN 0
     WHEN N'Alpha' THEN 1
@@ -4157,40 +4199,84 @@ END, [c].[UnconvertedEnum])
 FROM [ConvertedValuesEntity] AS [c]
 ORDER BY [c].[Id]
 """);
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT (
+    SELECT MAX([v].[Value])
+    FROM (VALUES (CASE [c].[EnumAsString]
+        WHEN N'Zulu' THEN 0
+        WHEN N'Alpha' THEN 1
+        WHEN N'Mike' THEN 2
+        WHEN N'Bravo' THEN 10
+        ELSE TRY_CONVERT(int, [c].[EnumAsString])
+    END), ([c].[UnconvertedEnum])) AS [v]([Value]))
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[Id]
+""");
+        }
     }
 
     public override async Task Math_Max_of_int_as_string_and_unconverted_int()
     {
         await base.Math_Max_of_int_as_string_and_unconverted_int();
 
-        AssertSql(
-            """
+        if (SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            AssertSql(
+                """
 SELECT GREATEST(TRY_CONVERT(int, [c].[IntAsString]), [c].[Id])
 FROM [ConvertedValuesEntity] AS [c]
 ORDER BY [c].[Id]
 """);
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT [c].[IntAsString], [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[Id]
+""");
+        }
     }
 
     public override async Task Math_Min_of_int_as_string_and_parameter()
     {
         await base.Math_Min_of_int_as_string_and_parameter();
 
-        AssertSql(
-            """
+        if (SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            AssertSql(
+                """
 @value='9'
 
 SELECT LEAST(TRY_CONVERT(int, [c].[IntAsString]), @value)
 FROM [ConvertedValuesEntity] AS [c]
 ORDER BY [c].[Id]
 """);
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT [c].[IntAsString]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[Id]
+""");
+        }
     }
 
     public override async Task Max_over_inline_collection_of_nullable_enum_as_string_logs_what_is_converted_in_the_query()
     {
         await base.Max_over_inline_collection_of_nullable_enum_as_string_logs_what_is_converted_in_the_query();
 
-        AssertSql(
-            """
+        if (SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            AssertSql(
+                """
 SELECT GREATEST(CASE [c].[NullableEnumAsString]
     WHEN N'Zulu' THEN 0
     WHEN N'Alpha' THEN 1
@@ -4207,6 +4293,24 @@ END)
 FROM [ConvertedValuesEntity] AS [c]
 ORDER BY [c].[Id]
 """);
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT (
+    SELECT MAX(CASE [v].[Value]
+        WHEN N'Zulu' THEN 0
+        WHEN N'Alpha' THEN 1
+        WHEN N'Mike' THEN 2
+        WHEN N'Bravo' THEN 10
+        ELSE TRY_CONVERT(int, [v].[Value])
+    END)
+    FROM (VALUES ([c].[NullableEnumAsString]), ([c].[OtherEnumAsString])) AS [v]([Value]))
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[Id]
+""");
+        }
     }
 
     public override async Task Where_int_as_string_plus_constant_greater_than_constant()
@@ -4281,14 +4385,16 @@ WHERE [c].[DoubleAsString] = @value
     }
 
     protected override int ConversionsOfMaxOverTwoNullableValues
-        => 2;
+        => SqlServerTestEnvironment.IsFunctions2022Supported ? 2 : 1;
 
     public override async Task Greatest_of_enum_as_string_and_unconverted_enum()
     {
-        await base.Greatest_of_enum_as_string_and_unconverted_enum();
+        if (SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            await base.Greatest_of_enum_as_string_and_unconverted_enum();
 
-        AssertSql(
-            """
+            AssertSql(
+                """
 SELECT GREATEST(CASE [c].[EnumAsString]
     WHEN N'Zulu' THEN 0
     WHEN N'Alpha' THEN 1
@@ -4299,14 +4405,21 @@ END, [c].[UnconvertedEnum])
 FROM [ConvertedValuesEntity] AS [c]
 ORDER BY [c].[Id]
 """);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => base.Greatest_of_enum_as_string_and_unconverted_enum());
+        }
     }
 
     public override async Task Least_of_enums_as_string()
     {
-        await base.Least_of_enums_as_string();
+        if (SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            await base.Least_of_enums_as_string();
 
-        AssertSql(
-            """
+            AssertSql(
+                """
 SELECT LEAST(CASE [c].[EnumAsString]
     WHEN N'Zulu' THEN 0
     WHEN N'Alpha' THEN 1
@@ -4323,6 +4436,11 @@ END)
 FROM [ConvertedValuesEntity] AS [c]
 ORDER BY [c].[Id]
 """);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => base.Least_of_enums_as_string());
+        }
     }
 
     public override async Task Conditional_with_enum_as_string_and_unconverted_enum()
