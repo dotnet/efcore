@@ -381,7 +381,6 @@ public abstract class EntryPropertyValues : PropertyValues
         var nullableComplexProperties = NullableComplexProperties;
         if (nullableComplexProperties != null)
         {
-            object? materializedObject = null;
             for (var i = 0; i < nullableComplexProperties.Count; i++)
             {
                 if (propertyValues.IsNullableComplexPropertyNull(i))
@@ -389,26 +388,36 @@ public abstract class EntryPropertyValues : PropertyValues
                     nullComplexProperties ??= [];
                     nullComplexProperties.Add(nullableComplexProperties[i]);
                 }
-                else
+            }
+
+            object? materializedObject = null;
+            for (var i = 0; i < nullableComplexProperties.Count; i++)
+            {
+                if (nullComplexProperties != null
+                    && nullComplexProperties.Contains(nullableComplexProperties[i]))
                 {
-                    // Ensure the CLR complex object exists on the target entry so child property setters
-                    // can navigate through it. Create it from the source property values if needed.
-                    var complexProperty = nullableComplexProperties[i];
-                    var currentValue = GetValueInternal(InternalEntry, complexProperty);
-                    if (currentValue == null)
+                    continue;
+                }
+
+                // Ensure the CLR complex object exists on the target entry so child property setters
+                // can navigate through it. Create it from the source property values if needed.
+                var complexProperty = nullableComplexProperties[i];
+                var currentValue = GetValueInternal(InternalEntry, complexProperty);
+                if (currentValue == null)
+                {
+                    materializedObject ??= propertyValues.ToObject();
+                    var chain = complexProperty.GetChainToComplexProperty(fromEntity: false);
+                    var value = materializedObject;
+                    for (var j = 0; j < chain.Count && value != null; j++)
                     {
-                        materializedObject ??= propertyValues.ToObject();
-                        var chain = complexProperty.GetChainToComplexProperty(fromEntity: false);
-                        var value = materializedObject;
-                        for (var j = 0; j < chain.Count && value != null; j++)
-                        {
-                            value = chain[j].GetGetter().GetClrValue(value);
-                        }
+                        value = chain[j].GetGetter().GetClrValue(value);
+                    }
+
+                    value ??= CreateComplexObject(complexProperty, propertyValues, nullComplexProperties);
 
                         if (value != null)
-                        {
-                            SetValueInternal(InternalEntry, complexProperty, value);
-                        }
+                    {
+                        SetValueInternal(InternalEntry, complexProperty, value);
                     }
                 }
             }
@@ -779,6 +788,57 @@ public abstract class EntryPropertyValues : PropertyValues
                     }
                 }
             }
+        }
+
+        return complexObject;
+    }
+
+    // Materializing the source values does not recreate a JSON-mapped complex
+    // object, so create it from the flattened property values instead. Nested
+    // complex objects are recreated recursively, since the materializer can
+    // leave them null as well, while preserving null optional complex objects.
+    private object CreateComplexObject(
+        IComplexProperty complexProperty,
+        PropertyValues propertyValues,
+        HashSet<IComplexProperty>? nullComplexProperties)
+    {
+        var complexType = (IRuntimeComplexType)complexProperty.ComplexType;
+        var valueCount = complexType.ComplexProperty.IsCollection
+            ? complexType.PropertyCount
+            : complexType.ContainingEntryType.PropertyCount;
+        var values = new object?[valueCount];
+
+        foreach (var property in complexType.GetFlattenedProperties())
+        {
+            values[property.GetIndex()] = propertyValues[property];
+        }
+
+        var complexObject = complexType.GetOrCreateMaterializer(MaterializerSource)(
+            new MaterializationContext(new ValueBuffer(values), InternalEntry.Context));
+
+        foreach (var nestedComplexProperty in complexType.GetComplexProperties())
+        {
+            if (nestedComplexProperty.IsShadowProperty())
+            {
+                continue;
+            }
+
+            object? nestedValue;
+            if (nestedComplexProperty.IsCollection)
+            {
+                nestedValue = propertyValues[nestedComplexProperty];
+            }
+            else if (nullComplexProperties != null && nullComplexProperties.Contains(nestedComplexProperty))
+            {
+                nestedValue = null;
+            }
+            else
+            {
+                nestedValue = CreateComplexObject(nestedComplexProperty, propertyValues, nullComplexProperties);
+            }
+
+            complexObject = ((IRuntimePropertyBase)nestedComplexProperty).MaterializationSetter.SetClrValue(
+                complexObject, nestedValue);
         }
 
         return complexObject;

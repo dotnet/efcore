@@ -113,6 +113,10 @@ public class ComplexTypesTrackingProxiesSqlServerTest(
     public override Task Can_track_entity_with_complex_objects_with_fields(EntityState state, bool async)
         => Task.CompletedTask;
 
+    [Fact]
+    public override Task Reload_recreates_null_json_complex_property_with_required_nested_complex_properties()
+        => Task.CompletedTask;
+
     // Fields can't be proxied
     public override void Can_mark_complex_type_properties_modified_with_fields(bool trackFromQuery)
     {
