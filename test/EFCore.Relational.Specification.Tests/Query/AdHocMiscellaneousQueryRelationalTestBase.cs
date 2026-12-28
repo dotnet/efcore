@@ -3709,6 +3709,78 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
 
         #endregion
 
+        #region 40159
+
+        [Theory, InlineData(false), InlineData(true)]
+        public virtual async Task Querying_Tpt_or_Tpc_with_complex_type_key_property(bool useTpc)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context40159>(
+                onModelCreating: modelBuilder =>
+                {
+                    if (useTpc)
+                    {
+                        modelBuilder.Entity<Context40159.Customer>().UseTpcMappingStrategy();
+                    }
+                    else
+                    {
+                        modelBuilder.Entity<Context40159.Customer>().UseTptMappingStrategy();
+                    }
+                },
+                seed: async context =>
+                {
+                    context.Add(
+                        new Context40159.SpecialCustomer
+                        {
+                            Id = 1,
+                            Group = new Context40159.Group { GroupId = 10 },
+                            Notes = "vip"
+                        });
+                    await context.SaveChangesAsync();
+                });
+
+            using var context = contextFactory.CreateDbContext();
+
+            var customers = await context.Set<Context40159.Customer>().ToListAsync();
+            var specialCustomers = await context.Set<Context40159.SpecialCustomer>().ToListAsync();
+
+            Assert.Single(customers);
+            Assert.Equal(10, customers[0].Group.GroupId);
+            Assert.Single(specialCustomers);
+            Assert.Equal("vip", specialCustomers[0].Notes);
+        }
+
+        protected class Context40159(DbContextOptions options) : DbContext(options)
+        {
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+            {
+                modelBuilder.Entity<Customer>(b =>
+                {
+                    b.Property(c => c.Id).ValueGeneratedNever();
+                    b.ComplexProperty(c => c.Group);
+                    b.HasKey(c => new { c.Id, c.Group.GroupId });
+                });
+                modelBuilder.Entity<SpecialCustomer>();
+            }
+
+            public class Customer
+            {
+                public int Id { get; set; }
+                public Group Group { get; set; } = null!;
+            }
+
+            public class SpecialCustomer : Customer
+            {
+                public string? Notes { get; set; }
+            }
+
+            public class Group
+            {
+                public int GroupId { get; set; }
+            }
+        }
+
+        #endregion
+
     }
 }
 

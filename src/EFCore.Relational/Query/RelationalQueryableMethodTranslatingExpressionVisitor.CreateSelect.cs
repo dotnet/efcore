@@ -57,7 +57,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                             joinColumns = [];
                             foreach (var property in keyProperties)
                             {
-                                var columnExpression = propertyMap[property];
+                                var columnExpression = FindKeyColumnExpression(property, propertyMap, complexPropertyMap);
                                 joinColumns.Add(columnExpression);
                                 identifier.Add((columnExpression, property.GetKeyValueComparer()));
                             }
@@ -335,7 +335,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     var identifier = new List<(ColumnExpression Column, ValueComparer Comparer)>();
                     foreach (var property in entityType.FindPrimaryKey()!.Properties)
                     {
-                        var columnExpression = propertyMap[property];
+                        var columnExpression = FindKeyColumnExpression(property, propertyMap, complexPropertyMap);
                         identifier.Add((columnExpression, property.GetKeyValueComparer()));
                     }
 
@@ -576,6 +576,36 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             complexType,
             new StructuralTypeProjectionExpression(complexType, propertyMap, complexPropertyMap, isNullable),
             isNullable);
+    }
+
+    private static ColumnExpression FindKeyColumnExpression(
+        IProperty property,
+        Dictionary<IProperty, ColumnExpression> propertyMap,
+        Dictionary<IComplexProperty, Expression> complexPropertyMap)
+    {
+        if (propertyMap.TryGetValue(property, out var columnExpression))
+        {
+            return columnExpression;
+        }
+
+        var complexChain = new Stack<IComplexProperty>();
+        var declaringType = property.DeclaringType;
+        while (declaringType is IComplexType complexType)
+        {
+            var complexProperty = complexType.ComplexProperty;
+            complexChain.Push(complexProperty);
+            declaringType = complexProperty.DeclaringType;
+        }
+
+        var shaper = (RelationalStructuralTypeShaperExpression)complexPropertyMap[complexChain.Pop()];
+        var projection = (StructuralTypeProjectionExpression)shaper.ValueBufferExpression;
+        while (complexChain.Count > 0)
+        {
+            projection = (StructuralTypeProjectionExpression)
+                ((RelationalStructuralTypeShaperExpression)projection.BindComplexProperty(complexChain.Pop())).ValueBufferExpression;
+        }
+
+        return (ColumnExpression)projection.BindProperty(property);
     }
 
     private static Expression GenerateComplexJsonShaper(
