@@ -1561,6 +1561,38 @@ CREATE TABLE "Products" (
     }
 
     [Fact]
+    public async Task ExecuteNonQueryAsync_with_returning_honors_cancellation_and_releases_locks()
+    {
+        var dbName = Path.GetRandomFileName();
+        var connectionString = $"Data Source={dbName};Pooling=False";
+        try
+        {
+            using var blocker = new SqliteConnection(connectionString);
+            blocker.Open();
+            blocker.ExecuteNonQuery("CREATE TABLE Data (Value); INSERT INTO Data VALUES (0);");
+
+            using (blocker.ExecuteReader("SELECT * FROM Data;"))
+            {
+                using var connection = new SqliteConnection(connectionString);
+                connection.Open();
+
+                var command = connection.CreateCommand();
+                command.CommandText = "INSERT INTO Data VALUES (1) RETURNING rowid;";
+                command.CommandTimeout = 5;
+
+                using var cts = new CancellationTokenSource(200);
+                await Assert.ThrowsAsync<OperationCanceledException>(() => command.ExecuteNonQueryAsync(cts.Token));
+            }
+
+            Assert.Equal(1L, blocker.ExecuteScalar<long>("SELECT COUNT(*) FROM Data;"));
+        }
+        finally
+        {
+            File.Delete(dbName);
+        }
+    }
+
+    [Fact]
     public Task Write_fails_immediately_when_read_snapshot_is_stale()
         => TempDatabase.WithStaleReadSnapshot(
             connection =>
