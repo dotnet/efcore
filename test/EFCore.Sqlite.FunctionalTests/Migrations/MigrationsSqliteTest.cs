@@ -464,11 +464,46 @@ ALTER TABLE "Entity" ADD "OwnedRequiredReference" TEXT NOT NULL DEFAULT '{}';
     {
         await base.Add_column_with_computedSql(stored);
 
-        var storedSql = stored == true ? " STORED" : "";
+        if (stored != true)
+        {
+            AssertSql(
+                """
+ALTER TABLE "People" ADD "Sum" AS ("X" + "Y");
+""");
+
+            return;
+        }
 
         AssertSql(
-            $"""
-ALTER TABLE "People" ADD "Sum" AS ("X" + "Y"){storedSql};
+            """
+CREATE TABLE "ef_temp_People" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_People" PRIMARY KEY AUTOINCREMENT,
+    "Sum" AS ("X" + "Y") STORED,
+    "X" INTEGER NOT NULL,
+    "Y" INTEGER NOT NULL
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_People" ("Id", "X", "Y")
+SELECT "Id", "X", "Y"
+FROM "People";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "People";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_People" RENAME TO "People";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
 """);
     }
 
@@ -538,10 +573,42 @@ ALTER TABLE "People" ADD "Name" TEXT COLLATE "NOCASE" NULL;
     {
         await base.Add_column_computed_with_collation(stored);
 
+        if (!stored)
+        {
+            AssertSql("""ALTER TABLE "People" ADD "Name" AS ('hello') COLLATE "NOCASE";""");
+
+            return;
+        }
+
         AssertSql(
-            stored
-                ? """ALTER TABLE "People" ADD "Name" AS ('hello') STORED COLLATE "NOCASE";"""
-                : """ALTER TABLE "People" ADD "Name" AS ('hello') COLLATE "NOCASE";""");
+            """
+CREATE TABLE "ef_temp_People" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_People" PRIMARY KEY AUTOINCREMENT,
+    "Name" AS ('hello') STORED COLLATE "NOCASE"
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_People" ("Id")
+SELECT "Id"
+FROM "People";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "People";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_People" RENAME TO "People";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""");
     }
 
     public override async Task Add_column_with_check_constraint()
@@ -2460,14 +2527,14 @@ ALTER TABLE "Person" ADD "Id" INTEGER NOT NULL DEFAULT 0;
 """,
             //
             """
-CREATE UNIQUE INDEX "IX_Person_Ssn" ON "Person" ("Ssn");
-""",
-            //
-            """
 CREATE TABLE "ef_temp_Person" (
     "Id" INTEGER NOT NULL CONSTRAINT "PK_Person" PRIMARY KEY AUTOINCREMENT,
     "Ssn" TEXT NULL
 );
+""",
+            //
+            """
+CREATE UNIQUE INDEX "IX_Person_Ssn" ON "ef_temp_Person" ("Ssn");
 """,
             //
             """
@@ -2490,10 +2557,6 @@ ALTER TABLE "ef_temp_Person" RENAME TO "Person";
             //
             """
 PRAGMA foreign_keys = 1;
-""",
-            //
-            """
-CREATE UNIQUE INDEX "IX_Person_Ssn" ON "Person" ("Ssn");
 """);
     }
 
@@ -2655,6 +2718,948 @@ ALTER TABLE "ef_temp_Product" RENAME TO "Product";
             """
 PRAGMA foreign_keys = 1;
 """);
+    }
+
+    [Fact]
+    public virtual async Task Rename_column_to_name_of_dropped_column_in_other_case()
+    {
+        var sourceModel = BuildModel(
+            builder => builder.Entity(
+                "Rows",
+                e =>
+                {
+                    e.Property<int>("Id");
+                    e.Property<string>("Old");
+                    e.Property<string>("Payload");
+                    e.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Old = "Old value",
+                            Payload = "Payload value"
+                        });
+                }));
+
+        var targetModel = BuildModel(
+            builder => builder.Entity(
+                "Rows",
+                e =>
+                {
+                    e.Property<int>("Id");
+                    e.Property<string>("Old").HasColumnName("payload");
+                }));
+
+        await Test(
+            sourceModel,
+            targetModel,
+            [
+                new DropColumnOperation { Table = "Rows", Name = "Payload" },
+                new RenameColumnOperation
+                {
+                    Table = "Rows",
+                    Name = "Old",
+                    NewName = "payload"
+                }
+            ],
+            model =>
+            {
+                var table = Assert.Single(model.Tables);
+                Assert.Equal("Rows", table.Name);
+                Assert.Collection(
+                    table.Columns,
+                    c => Assert.Equal("Id", c.Name),
+                    c => Assert.Equal("payload", c.Name));
+
+                Assert.Equal(["Old value"], QuerySingleRow("""SELECT "payload" FROM "Rows" WHERE "Id" = 1;"""));
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Rows" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Rows" PRIMARY KEY AUTOINCREMENT,
+    "payload" TEXT NULL
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_Rows" ("Id", "payload")
+SELECT "Id", "Old"
+FROM "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Rows";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_Rows" RENAME TO "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
+    public virtual async Task Rename_column_to_name_of_dropped_column_keeps_column_whose_name_differs_by_non_ascii_case()
+    {
+        // SQLite folds only ASCII letters when comparing identifiers, so "Ä" and "ä" are distinct columns
+        await Test(
+            BuildModel(BuildNonAsciiCaseVariantsModel),
+            BuildModel(
+                builder => builder.Entity(
+                    "Rows",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<string>("Old").HasColumnName("Ä");
+                        e.Property<string>("Lower").HasColumnName("ä");
+                    })),
+            [
+                new DropColumnOperation { Table = "Rows", Name = "Ä" },
+                new RenameColumnOperation
+                {
+                    Table = "Rows",
+                    Name = "Old",
+                    NewName = "Ä"
+                }
+            ],
+            model =>
+            {
+                var table = Assert.Single(model.Tables);
+                Assert.Equal(["Id", "Ä", "ä"], table.Columns.Select(c => c.Name).Order(StringComparer.Ordinal));
+                Assert.Equal(
+                    ["Old value", "Retained value"],
+                    QuerySingleRow("""SELECT "Ä", "ä" FROM "Rows" WHERE "Id" = 1;"""));
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Rows" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Rows" PRIMARY KEY AUTOINCREMENT,
+    "Ä" TEXT NULL,
+    "ä" TEXT NULL
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_Rows" ("Id", "Ä", "ä")
+SELECT "Id", "Old", "ä"
+FROM "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Rows";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_Rows" RENAME TO "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
+    public virtual async Task Create_unique_index_on_deferred_renamed_column_referenced_in_other_case()
+    {
+        await Test(
+            BuildModel(
+                builder => builder.Entity(
+                    "Rows",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<string>("Old");
+                        e.Property<string>("Payload");
+                        e.HasData(
+                            new
+                            {
+                                Id = 1,
+                                Old = "First",
+                                Payload = "Duplicate"
+                            },
+                            new
+                            {
+                                Id = 2,
+                                Old = "Second",
+                                Payload = "Duplicate"
+                            });
+                    })),
+            BuildModel(
+                builder => builder.Entity(
+                    "Rows",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<string>("Old").HasColumnName("Payload");
+                        e.HasIndex("Old").IsUnique();
+                    })),
+            [
+                new DropColumnOperation { Table = "Rows", Name = "Payload" },
+                new RenameColumnOperation
+                {
+                    Table = "Rows",
+                    Name = "Old",
+                    NewName = "Payload"
+                },
+                new CreateIndexOperation
+                {
+                    Table = "Rows",
+                    Name = "IX_Rows_Payload",
+                    Columns = ["PAYLOAD"],
+                    IsUnique = true
+                }
+            ],
+            model =>
+            {
+                var table = Assert.Single(model.Tables);
+                Assert.Equal(["Id", "Payload"], table.Columns.Select(c => c.Name));
+                var index = Assert.Single(table.Indexes);
+                Assert.True(index.IsUnique);
+                Assert.Equal("Payload", Assert.Single(index.Columns).Name);
+                Assert.Equal(["First"], QuerySingleRow("""SELECT "Payload" FROM "Rows" WHERE "Id" = 1;"""));
+                Assert.Equal(["Second"], QuerySingleRow("""SELECT "Payload" FROM "Rows" WHERE "Id" = 2;"""));
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Rows" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Rows" PRIMARY KEY AUTOINCREMENT,
+    "Payload" TEXT NULL
+);
+""",
+            //
+            """
+CREATE UNIQUE INDEX "IX_Rows_Payload" ON "ef_temp_Rows" ("Payload");
+""",
+            //
+            """
+INSERT INTO "ef_temp_Rows" ("Id", "Payload")
+SELECT "Id", "Old"
+FROM "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Rows";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_Rows" RENAME TO "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public virtual async Task Rename_index_on_column_renamed_in_rebuild(bool createInMigration)
+    {
+        var migrationBuilder = new MigrationBuilder(ActiveProvider);
+        migrationBuilder.DropColumn(name: "Payload", table: "Rows");
+        migrationBuilder.RenameColumn(name: "Keep", table: "Rows", newName: "Payload");
+        if (createInMigration)
+        {
+            migrationBuilder.CreateIndex(name: "IX_Rows_Keep", table: "Rows", column: "PAYLOAD");
+        }
+
+        migrationBuilder.RenameIndex(name: "IX_Rows_Keep", table: "Rows", newName: "IX_Rows_Payload");
+
+        await Test(
+            BuildModel(
+                builder =>
+                {
+                    BuildKeepAndPayloadModel(builder);
+                    if (!createInMigration)
+                    {
+                        builder.Entity("Rows").HasIndex("Keep");
+                    }
+                }),
+            BuildModel(
+                builder => builder.Entity(
+                    "Rows",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<string>("Keep").HasColumnName("Payload");
+                        e.HasIndex("Keep");
+                    })),
+            migrationBuilder.Operations,
+            model =>
+            {
+                var table = Assert.Single(model.Tables);
+                Assert.Equal(["Id", "Payload"], table.Columns.Select(c => c.Name));
+                var index = Assert.Single(table.Indexes);
+                Assert.Equal("IX_Rows_Payload", index.Name);
+                Assert.Equal("Payload", Assert.Single(index.Columns).Name);
+                Assert.Equal(["Kept value"], QuerySingleRow("""SELECT "Payload" FROM "Rows" WHERE "Id" = 1;"""));
+            });
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("app")]
+    public virtual async Task Drop_index_without_table_created_on_column_renamed_in_rebuild(string? schema)
+    {
+        // SQLite ignores schemas, so the index is dropped by its name alone
+        var migrationBuilder = new MigrationBuilder(ActiveProvider);
+        migrationBuilder.DropColumn(name: "Payload", table: "Rows", schema: schema);
+        migrationBuilder.RenameColumn(name: "Keep", table: "Rows", newName: "Payload", schema: schema);
+        migrationBuilder.CreateIndex(name: "IX_Rows_Payload", table: "Rows", column: "PAYLOAD", schema: schema);
+        migrationBuilder.DropIndex(name: "IX_Rows_Payload");
+
+        await Test(
+            BuildModel(
+                builder =>
+                {
+                    BuildKeepAndPayloadModel(builder);
+                    builder.Entity("Rows").ToTable("Rows", schema);
+                }),
+            BuildModel(
+                builder => builder.Entity(
+                    "Rows",
+                    e =>
+                    {
+                        e.ToTable("Rows", schema);
+                        e.Property<int>("Id");
+                        e.Property<string>("Keep").HasColumnName("Payload");
+                    })),
+            migrationBuilder.Operations,
+            model =>
+            {
+                var table = Assert.Single(model.Tables);
+                Assert.Equal(["Id", "Payload"], table.Columns.Select(c => c.Name));
+                Assert.Empty(table.Indexes);
+                Assert.Equal(["Kept value"], QuerySingleRow("""SELECT "Payload" FROM "Rows" WHERE "Id" = 1;"""));
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Rows" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Rows" PRIMARY KEY AUTOINCREMENT,
+    "Payload" TEXT NULL
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_Rows" ("Id", "Payload")
+SELECT "Id", "Keep"
+FROM "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Rows";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_Rows" RENAME TO "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
+    public virtual async Task Add_computed_column_referring_to_column_renamed_in_rebuild()
+    {
+        // "Keep" is only renamed to "Payload" in the rebuild, so "Extra", which refers to it by its new name, can only be added there
+        var migrationBuilder = new MigrationBuilder(ActiveProvider);
+        migrationBuilder.DropColumn(name: "Payload", table: "Rows");
+        migrationBuilder.RenameColumn(name: "Keep", table: "Rows", newName: "Payload");
+        migrationBuilder.AddColumn<string>(name: "Extra", table: "Rows", nullable: true, computedColumnSql: "\"Payload\" || '?'");
+
+        await Test(
+            BuildModel(BuildKeepAndPayloadModel),
+            BuildModel(
+                builder => builder.Entity(
+                    "Rows",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<string>("Keep").HasColumnName("Payload");
+                        e.Property<string>("Extra").HasComputedColumnSql("\"Payload\" || '?'");
+                    })),
+            migrationBuilder.Operations,
+            model =>
+            {
+                var table = Assert.Single(model.Tables);
+                Assert.Equal(["Extra", "Id", "Payload"], table.Columns.Select(c => c.Name).Order(StringComparer.Ordinal));
+                Assert.Equal(
+                    ["Kept value", "Kept value?"],
+                    QuerySingleRow("""SELECT "Payload", "Extra" FROM "Rows" WHERE "Id" = 1;"""));
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Rows" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Rows" PRIMARY KEY AUTOINCREMENT,
+    "Extra" AS ("Payload" || '?'),
+    "Payload" TEXT NULL
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_Rows" ("Id", "Payload")
+SELECT "Id", "Keep"
+FROM "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Rows";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_Rows" RENAME TO "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public virtual async Task Rename_column_to_name_of_dropped_column_and_make_it_required(bool renameFirst)
+    {
+        var migrationBuilder = new MigrationBuilder(ActiveProvider);
+        migrationBuilder.DropColumn(name: "Payload", table: "Rows");
+        if (renameFirst)
+        {
+            migrationBuilder.RenameColumn(name: "Keep", table: "Rows", newName: "payload");
+        }
+
+        migrationBuilder.AlterColumn<string>(
+            name: renameFirst ? "payload" : "Keep",
+            table: "Rows",
+            nullable: false,
+            defaultValue: "Backfill",
+            oldClrType: typeof(string),
+            oldNullable: true);
+
+        if (!renameFirst)
+        {
+            migrationBuilder.RenameColumn(name: "Keep", table: "Rows", newName: "payload");
+        }
+
+        await Test(
+            BuildModel(BuildKeepAndPayloadModel),
+            BuildModel(
+                builder => builder.Entity(
+                    "Rows",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<string>("Keep").HasColumnName("payload").IsRequired();
+                    })),
+            migrationBuilder.Operations,
+            model =>
+            {
+                var table = Assert.Single(model.Tables);
+                Assert.Equal(["Id", "payload"], table.Columns.Select(c => c.Name));
+                Assert.Equal(["Kept value"], QuerySingleRow("""SELECT "payload" FROM "Rows" WHERE "Id" = 1;"""));
+                Assert.Equal(["Backfill"], QuerySingleRow("""SELECT "payload" FROM "Rows" WHERE "Id" = 2;"""));
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Rows" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Rows" PRIMARY KEY AUTOINCREMENT,
+    "payload" TEXT NOT NULL
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_Rows" ("Id", "payload")
+SELECT "Id", IFNULL("Keep", 'Backfill')
+FROM "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Rows";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_Rows" RENAME TO "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
+    public virtual async Task Make_column_required_and_rename_it()
+    {
+        // The new name is free, so the column is renamed before the rebuild, which must still replace its NULL values
+        var migrationBuilder = new MigrationBuilder(ActiveProvider);
+        migrationBuilder.AlterColumn<string>(
+            name: "Keep",
+            table: "Rows",
+            nullable: false,
+            defaultValue: "Backfill",
+            oldClrType: typeof(string),
+            oldNullable: true);
+        migrationBuilder.RenameColumn(name: "Keep", table: "Rows", newName: "Final");
+
+        await Test(
+            BuildModel(BuildKeepAndPayloadModel),
+            BuildModel(
+                builder => builder.Entity(
+                    "Rows",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<string>("Keep").HasColumnName("Final").IsRequired();
+                        e.Property<string>("Payload");
+                    })),
+            migrationBuilder.Operations,
+            model =>
+            {
+                var table = Assert.Single(model.Tables);
+                Assert.Equal(["Final", "Id", "Payload"], table.Columns.Select(c => c.Name).Order(StringComparer.Ordinal));
+                Assert.Equal(["Kept value"], QuerySingleRow("""SELECT "Final" FROM "Rows" WHERE "Id" = 1;"""));
+                Assert.Equal(["Backfill"], QuerySingleRow("""SELECT "Final" FROM "Rows" WHERE "Id" = 2;"""));
+            });
+
+        AssertSql(
+            """
+ALTER TABLE "Rows" RENAME COLUMN "Keep" TO "Final";
+""",
+            //
+            """
+CREATE TABLE "ef_temp_Rows" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Rows" PRIMARY KEY AUTOINCREMENT,
+    "Final" TEXT NOT NULL,
+    "Payload" TEXT NULL
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_Rows" ("Id", "Final", "Payload")
+SELECT "Id", IFNULL("Final", 'Backfill'), "Payload"
+FROM "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Rows";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_Rows" RENAME TO "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Theory]
+    [InlineData("Add")]
+    [InlineData("Alter")]
+    [InlineData("AlterAndRename")]
+    public virtual async Task Drop_column_discards_its_pending_operations(string pendingOperation)
+    {
+        // The dropped column's operations mustn't apply to "Keep", which is then renamed to its name
+        var migrationBuilder = new MigrationBuilder(ActiveProvider);
+        var name = "Payload";
+        if (pendingOperation == "Add")
+        {
+            migrationBuilder.DropColumn(name: name, table: "Rows");
+            migrationBuilder.AddColumn<string>(name: name, table: "Rows", nullable: true, defaultValue: "Added");
+        }
+        else
+        {
+            migrationBuilder.AlterColumn<string>(
+                name: name,
+                table: "Rows",
+                nullable: false,
+                defaultValue: "Backfill",
+                oldClrType: typeof(string),
+                oldNullable: true);
+        }
+
+        if (pendingOperation == "AlterAndRename")
+        {
+            migrationBuilder.RenameColumn(name: name, table: "Rows", newName: "Final");
+            name = "Final";
+        }
+
+        migrationBuilder.DropColumn(name: name, table: "Rows");
+        migrationBuilder.RenameColumn(name: "Keep", table: "Rows", newName: name.ToLowerInvariant());
+
+        await Test(
+            BuildModel(BuildKeepAndPayloadModel),
+            BuildModel(
+                builder => builder.Entity(
+                    "Rows",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<string>("Keep").HasColumnName(name.ToLowerInvariant());
+                    })),
+            migrationBuilder.Operations,
+            model =>
+            {
+                var table = Assert.Single(model.Tables);
+                Assert.Equal(["Id", name.ToLowerInvariant()], table.Columns.Select(c => c.Name));
+                Assert.Equal(["Kept value"], QuerySingleRow($"""SELECT "{name}" FROM "Rows" WHERE "Id" = 1;"""));
+                Assert.Equal([DBNull.Value], QuerySingleRow($"""SELECT "{name}" FROM "Rows" WHERE "Id" = 2;"""));
+            });
+    }
+
+    [Theory]
+    [InlineData("AlterTwice")]
+    [InlineData("AlterTwiceThenRename")]
+    [InlineData("RenameTwice")]
+    [InlineData("AddThenRename")]
+    [InlineData("AddThenAlterType")]
+    [InlineData("AddThenAlterNullability")]
+    [InlineData("AddThenMakeNotComputed")]
+    public virtual async Task Unsupported_column_operation_sequence_throws(string sequence)
+    {
+        // The model differ doesn't generate these sequences, whose results the rebuild can't always produce from the original table
+        var migrationBuilder = new MigrationBuilder(ActiveProvider);
+        if (!sequence.StartsWith("Alter", StringComparison.Ordinal))
+        {
+            migrationBuilder.DropColumn(name: "Payload", table: "Rows");
+        }
+
+        var (column, computedColumnSql) = ("payload", "\"Keep\" || '!'");
+        switch (sequence)
+        {
+            case "AlterTwice":
+            case "AlterTwiceThenRename":
+                Alter("Payload", type: "INTEGER", oldType: "TEXT");
+                Alter("payload", type: "TEXT", oldType: "INTEGER");
+                if (sequence == "AlterTwiceThenRename")
+                {
+                    Rename("payload");
+                }
+
+                break;
+            case "RenameTwice":
+                migrationBuilder.RenameColumn(name: "Keep", table: "Rows", newName: "Payload");
+                Rename("payload");
+                break;
+            case "AddThenRename":
+                Add();
+                Rename("payload");
+                break;
+            case "AddThenAlterType":
+                Add(type: "INTEGER");
+                Alter("payload", type: "TEXT", oldType: "INTEGER");
+                break;
+            case "AddThenAlterNullability":
+                Add();
+                Alter("payload", nullable: false);
+                break;
+            case "AddThenMakeNotComputed":
+                Add(computedColumnSql: computedColumnSql);
+                Alter("payload", oldComputedColumnSql: computedColumnSql);
+                break;
+        }
+
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(
+            () => Test(
+                BuildModel(BuildKeepAndPayloadModel),
+                BuildModel(
+                    builder => builder.Entity(
+                        "Rows",
+                        e =>
+                        {
+                            e.Property<int>("Id");
+                            e.Property<string>(column);
+                        })),
+                migrationBuilder.Operations,
+                asserter: null));
+
+        Assert.Equal(SqliteStrings.UnsupportedColumnOperations(column, "Rows"), exception.Message);
+
+        void Add(string type = "TEXT", string? computedColumnSql = null)
+            => migrationBuilder.AddColumn<string>(
+                name: "Payload", table: "Rows", type: type, nullable: true, computedColumnSql: computedColumnSql);
+
+        void Alter(
+            string name,
+            string type = "TEXT",
+            string oldType = "TEXT",
+            bool nullable = true,
+            string? oldComputedColumnSql = null)
+            => migrationBuilder.AlterColumn<string>(
+                name: name,
+                table: "Rows",
+                type: type,
+                nullable: nullable,
+                defaultValue: nullable ? null : "Backfill",
+                oldClrType: typeof(string),
+                oldType: oldType,
+                oldNullable: true,
+                oldComputedColumnSql: oldComputedColumnSql);
+
+        void Rename(string name)
+        {
+            column = "Final";
+            migrationBuilder.RenameColumn(name: name, table: "Rows", newName: column);
+        }
+    }
+
+    [Fact]
+    public virtual async Task Add_stored_computed_column_to_table_with_rows()
+    {
+        // SQLite only allows adding a stored computed column to an empty table
+        await Test(
+            BuildKeepAndPayloadModel,
+            builder =>
+            {
+                BuildKeepAndPayloadModel(builder);
+                builder.Entity("Rows").Property<string>("Extra").HasComputedColumnSql("\"Keep\" || '!'", stored: true);
+            },
+            model =>
+            {
+                var column = Assert.Single(Assert.Single(model.Tables).Columns, c => c.Name == "Extra");
+                Assert.True(column.IsStored);
+                Assert.Equal(
+                    ["Kept value", "Dropped value", "Kept value!"],
+                    QuerySingleRow("""SELECT "Keep", "Payload", "Extra" FROM "Rows" WHERE "Id" = 1;"""));
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Rows" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Rows" PRIMARY KEY AUTOINCREMENT,
+    "Extra" AS ("Keep" || '!') STORED,
+    "Keep" TEXT NULL,
+    "Payload" TEXT NULL
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_Rows" ("Id", "Keep", "Payload")
+SELECT "Id", "Keep", "Payload"
+FROM "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Rows";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_Rows" RENAME TO "Rows";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public virtual async Task Create_unique_index_with_name_of_index_dropped_after_foreign_key(bool dropTable, bool addStoredColumn)
+    {
+        // Dropping the foreign key starts the rebuild, which creates the unique index before it copies the rows
+        await Test(
+            builder =>
+            {
+                builder.Entity("Owners").Property<int>("Id");
+                builder.Entity(
+                    "Rows",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<int>("OwnerId");
+                        e.HasOne("Owners").WithMany().HasForeignKey("OwnerId");
+                    });
+
+                if (dropTable)
+                {
+                    builder.Entity("Rows").HasIndex("OwnerId");
+                    builder.Entity("Owners").Property<int>("Value");
+                    builder.Entity("Owners").HasIndex("Value").HasDatabaseName("IX_Lookup");
+                }
+                else
+                {
+                    builder.Entity("Rows").HasIndex("OwnerId").HasDatabaseName("IX_Lookup");
+                }
+            },
+            builder =>
+            {
+                builder.Entity(
+                    "Rows",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<int>("OwnerId");
+                        if (addStoredColumn)
+                        {
+                            e.Property<int>("Computed").HasComputedColumnSql("\"OwnerId\" + 1", stored: true);
+                        }
+
+                        e.HasIndex(addStoredColumn ? "Computed" : "OwnerId").IsUnique().HasDatabaseName("IX_Lookup");
+                    });
+
+                if (!dropTable)
+                {
+                    builder.Entity("Owners").Property<int>("Id");
+                }
+            },
+            model =>
+            {
+                var index = Assert.Single(Assert.Single(model.Tables, t => t.Name == "Rows").Indexes);
+                Assert.Equal("IX_Lookup", index.Name);
+                Assert.True(index.IsUnique);
+                Assert.Equal(addStoredColumn ? "Computed" : "OwnerId", Assert.Single(index.Columns).Name);
+            });
+    }
+
+    [Theory]
+    [InlineData("Original", null)]
+    [InlineData("Original", "Final")]
+    [InlineData(null, "Final")]
+    public virtual async Task Alter_default_of_column_added_in_rebuild(string? addedDefault, string? finalDefault)
+    {
+        // The existing rows get the default that the column was added with, or NULL if it had none, rather than its final default
+        var migrationBuilder = new MigrationBuilder(ActiveProvider);
+        migrationBuilder.DropColumn(name: "Payload", table: "Rows");
+        migrationBuilder.AddColumn<string>(name: "payload", table: "Rows", nullable: true, defaultValue: addedDefault);
+        migrationBuilder.AlterColumn<string>(
+            name: "payload",
+            table: "Rows",
+            nullable: true,
+            defaultValue: finalDefault,
+            oldClrType: typeof(string),
+            oldNullable: true,
+            oldDefaultValue: addedDefault);
+
+        await Test(
+            BuildModel(BuildKeepAndPayloadModel),
+            BuildModel(
+                builder => builder.Entity(
+                    "Rows",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<string>("Keep");
+                        var property = e.Property<string>("New").HasColumnName("payload");
+                        if (finalDefault != null)
+                        {
+                            property.HasDefaultValue(finalDefault);
+                        }
+                    })),
+            migrationBuilder.Operations,
+            model =>
+            {
+                var column = Assert.Single(Assert.Single(model.Tables).Columns, c => c.Name == "payload");
+                Assert.Equal(finalDefault == null ? null : $"'{finalDefault}'", column.DefaultValueSql);
+                Assert.Equal([addedDefault ?? (object)DBNull.Value], QuerySingleRow("""SELECT "payload" FROM "Rows" WHERE "Id" = 1;"""));
+            });
+    }
+
+    private static void BuildKeepAndPayloadModel(ModelBuilder builder)
+        => builder.Entity(
+            "Rows",
+            e =>
+            {
+                e.Property<int>("Id");
+                e.Property<string>("Keep");
+                e.Property<string>("Payload");
+                e.HasData(
+                    new
+                    {
+                        Id = 1,
+                        Keep = "Kept value",
+                        Payload = "Dropped value"
+                    },
+                    new
+                    {
+                        Id = 2,
+                        Keep = (string?)null,
+                        Payload = "Dropped value"
+                    });
+            });
+
+    private const string ActiveProvider = "Microsoft.EntityFrameworkCore.Sqlite";
+
+    private static void BuildNonAsciiCaseVariantsModel(ModelBuilder builder)
+        => builder.Entity(
+            "Rows",
+            e =>
+            {
+                e.Property<int>("Id");
+                e.Property<string>("Old");
+                e.Property<string>("Upper").HasColumnName("Ä");
+                e.Property<string>("Lower").HasColumnName("ä");
+                e.HasData(
+                    new
+                    {
+                        Id = 1,
+                        Old = "Old value",
+                        Upper = "Dropped value",
+                        Lower = "Retained value"
+                    });
+            });
+
+    private object[] QuerySingleRow(string sql)
+    {
+        using var context = CreateContext();
+        context.Database.OpenConnection();
+        using var command = context.Database.GetDbConnection().CreateCommand();
+        command.CommandText = sql;
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        var values = new object[reader.FieldCount];
+        reader.GetValues(values);
+        Assert.False(reader.Read());
+        return values;
+    }
+
+    private IModel BuildModel(Action<ModelBuilder> buildAction)
+    {
+        var modelBuilder = Fixture.TestHelpers.CreateConventionBuilder();
+        buildAction(modelBuilder);
+
+        using var context = CreateContext();
+        return context.GetService<IModelRuntimeInitializer>().Initialize(
+            (IModel)modelBuilder.Model, designTime: true, validationLogger: null);
     }
 
     // Test entities for autoincrement tests

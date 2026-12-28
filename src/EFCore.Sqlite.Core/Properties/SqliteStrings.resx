@@ -242,4 +242,7 @@
   <data name="StoredProceduresNotSupported" xml:space="preserve">
     <value>SQLite does not support stored procedures, but one has been configured on entity type '{entityType}'. See https://go.microsoft.com/fwlink/?LinkId=723262 for more information and examples.</value>
   </data>
+  <data name="UnsupportedColumnOperations" xml:space="preserve">
+    <value>The migration contains a sequence of operations on the column '{column}' of the table '{table}' that isn't supported, because SQLite requires the table to be rebuilt. Move some of the operations on the column to a separate migration.</value>
+  </data>
 </root>

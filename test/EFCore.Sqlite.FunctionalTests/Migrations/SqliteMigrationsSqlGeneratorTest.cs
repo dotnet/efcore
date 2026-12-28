@@ -1736,12 +1736,12 @@ PRAGMA foreign_keys = 1;
             """
 CREATE TABLE "ef_temp_Blog" (
     "Id" INTEGER NOT NULL CONSTRAINT "PK_Blog" PRIMARY KEY AUTOINCREMENT,
-    "Name" TEXT NOT NULL DEFAULT 'Overridden'
+    "Name" TEXT NOT NULL
 );
 GO
 
-INSERT INTO "ef_temp_Blog" ("Id")
-SELECT "Id"
+INSERT INTO "ef_temp_Blog" ("Id", "Name")
+SELECT "Id", 'Overridden'
 FROM "Blog";
 GO
 

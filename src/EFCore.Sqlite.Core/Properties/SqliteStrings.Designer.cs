@@ -131,6 +131,14 @@ namespace Microsoft.EntityFrameworkCore.Sqlite.Internal
                 GetString("StoredProceduresNotSupported", nameof(entityType)),
                 entityType);
 
+        /// <summary>
+        ///     The migration contains a sequence of operations on the column '{column}' of the table '{table}' that isn't supported, because SQLite requires the table to be rebuilt. Move some of the operations on the column to a separate migration.
+        /// </summary>
+        public static string UnsupportedColumnOperations(object? column, object? table)
+            => string.Format(
+                GetString("UnsupportedColumnOperations", nameof(column), nameof(table)),
+                column, table);
+
         private static string GetString(string name, params string[] formatterNames)
         {
             var value = _resourceManager.GetString(name)!;
