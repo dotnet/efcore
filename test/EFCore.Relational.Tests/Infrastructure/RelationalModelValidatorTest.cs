@@ -1661,6 +1661,29 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
     }
 
     [Fact]
+    public void Detects_entity_splitting_with_optional_table_splitting_without_required_properties_or_navigation()
+    {
+        VerifyError(
+            RelationalStrings.EntitySplittingMissingRequiredPropertiesOptionalDependent(
+                nameof(B), "Table", ".HasOne().WithOne().Metadata.IsRequiredDependent = true"),
+            CreateModelBuilder(requiredDependent: false));
+
+        Validate(CreateModelBuilder(requiredDependent: true));
+
+        TestHelpers.TestModelBuilder CreateModelBuilder(bool requiredDependent)
+        {
+            var modelBuilder = CreateConventionModelBuilder();
+
+            modelBuilder.Entity<A>().ToTable("Table");
+            modelBuilder.Entity<A>().HasOne<B>().WithOne(b => b.A).HasForeignKey<B>(b => b.Id).HasPrincipalKey<A>(a => a.Id)
+                .Metadata.IsRequiredDependent = requiredDependent;
+            modelBuilder.Entity<B>().ToTable("Table").SplitToTable("Details", tb => tb.Property(b => b.P0));
+
+            return modelBuilder;
+        }
+    }
+
+    [Fact]
     public void Detects_entity_splitting_with_partial_table_splitting()
     {
         var modelBuilder = CreateConventionModelBuilder();

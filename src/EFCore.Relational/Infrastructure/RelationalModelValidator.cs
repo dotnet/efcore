@@ -2729,7 +2729,9 @@ public class RelationalModelValidator(
                 throw new InvalidOperationException(
                     RelationalStrings.EntitySplittingMissingRequiredPropertiesOptionalDependent(
                         entityType.DisplayName(), mainObject.DisplayName(),
-                        $".Navigation(p => p.{rowInternalFk.PrincipalToDependent!.Name}).IsRequired()"));
+                        rowInternalFk.PrincipalToDependent is { } navigation
+                            ? $".Navigation(p => p.{navigation.Name}).IsRequired()"
+                            : ".HasOne().WithOne().Metadata.IsRequiredDependent = true"));
             }
 
             return mainObject;
