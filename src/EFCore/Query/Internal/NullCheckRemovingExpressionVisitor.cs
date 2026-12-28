@@ -119,11 +119,6 @@ public class NullCheckRemovingExpressionVisitor : ExpressionVisitor
 
     private static ConstantExpression? ProcessNullCheck(Expression expression)
     {
-        // Optimize IQueryable/DbSet null checks for expressions that are guaranteed to be non-null:
-        // * queryableMethodCall != null => true
-        // * queryableMethodCall == null => false
-        // This applies to method calls and member accesses that produce IQueryable results, which can never be null.
-        // We do NOT optimize null checks for parameters/variables, as they could legitimately be null.
         if (expression is BinaryExpression
             {
                 NodeType: ExpressionType.Equal or ExpressionType.NotEqual
@@ -143,11 +138,19 @@ public class NullCheckRemovingExpressionVisitor : ExpressionVisitor
 
                 var nonNullExpression = isLeftNull ? binaryExpression.Right : binaryExpression.Left;
 
-                // Only optimize if the expression is a query operation that cannot be null
-                // (method call returning IQueryable, DbSet property access, or QueryRootExpression)
+                // Only optimize null checks for query roots and query-producing methods.
+                // Parameters and variables of type IQueryable may legitimately be null.
                 if (nonNullExpression.Type.IsAssignableTo(typeof(IQueryable))
-                    && (nonNullExpression is MethodCallExpression or QueryRootExpression))
+                    && nonNullExpression is MethodCallExpression or QueryRootExpression)
                 {
+                    // FirstOrDefault<TSource> can return null even when TSource is IQueryable.
+                    // Check that the method itself is declared to return a query.
+                    if (nonNullExpression is MethodCallExpression { Method.IsGenericMethod: true } call
+                        && !call.Method.GetGenericMethodDefinition().ReturnType.IsAssignableTo(typeof(IQueryable)))
+                    {
+                        return null;
+                    }
+
                     return Expression.Constant(binaryExpression.NodeType is ExpressionType.NotEqual);
                 }
             }

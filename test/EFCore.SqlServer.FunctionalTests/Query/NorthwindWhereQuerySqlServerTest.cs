@@ -2393,6 +2393,145 @@ WHERE (
 """);
     }
 
+    public override async Task FirstOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await base.FirstOrDefault_over_queryable_projection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], CASE
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o]
+        WHERE [c].[CustomerID] = [o].[CustomerID]) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsNull], CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o0]
+        WHERE [c].[CustomerID] = [o0].[CustomerID]) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsNotNull]
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] IN (N'FISSA', N'CENTC')
+""");
+    }
+
+    public override async Task Where_FirstOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await base.Where_FirstOrDefault_over_queryable_projection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID]
+FROM [Customers] AS [c]
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM [Orders] AS [o]
+    WHERE [c].[CustomerID] = [o].[CustomerID])
+""");
+    }
+
+    public override async Task SingleOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await base.SingleOrDefault_over_queryable_projection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], CASE
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o]
+        WHERE [c].[CustomerID] = [o].[CustomerID]) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsNull], CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o0]
+        WHERE [c].[CustomerID] = [o0].[CustomerID]) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsNotNull]
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] IN (N'FISSA', N'CENTC')
+""");
+    }
+
+    public override async Task LastOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await base.LastOrDefault_over_queryable_projection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], CASE
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o]
+        WHERE [c].[CustomerID] = [o].[CustomerID]) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsNull], CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o0]
+        WHERE [c].[CustomerID] = [o0].[CustomerID]) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsNotNull]
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] IN (N'FISSA', N'CENTC', N'ALFKI')
+""");
+    }
+
+    public override async Task ElementAtOrDefault_zero_over_queryable_projection_compared_to_null(bool async)
+    {
+        await base.ElementAtOrDefault_zero_over_queryable_projection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], CASE
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o]
+        WHERE [c].[CustomerID] = [o].[CustomerID]) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsNull], CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o0]
+        WHERE [c].[CustomerID] = [o0].[CustomerID]) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsNotNull]
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] IN (N'FISSA', N'CENTC', N'ALFKI')
+""");
+    }
+
+    public override async Task ElementAtOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await base.ElementAtOrDefault_over_queryable_projection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], CASE
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o]
+        WHERE [c].[CustomerID] = [o].[CustomerID]
+        ORDER BY [o].[OrderID]
+        OFFSET 1 ROWS) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsNull], CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o0]
+        WHERE [c].[CustomerID] = [o0].[CustomerID]
+        ORDER BY [o0].[OrderID]
+        OFFSET 1 ROWS) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsNotNull]
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] IN (N'FISSA', N'CENTC', N'ALFKI')
+""");
+    }
+
     public override async Task FirstOrDefault_over_custom_projection_compared_to_null(bool async)
     {
         await base.FirstOrDefault_over_custom_projection_compared_to_null(async);

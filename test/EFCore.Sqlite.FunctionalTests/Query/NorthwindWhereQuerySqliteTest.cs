@@ -137,6 +137,115 @@ WHERE CAST("p"."UnitPrice" AS REAL) > 100.0
         AssertSql();
     }
 
+    public override async Task FirstOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await base.FirstOrDefault_over_queryable_projection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT "c"."CustomerID", NOT EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID") AS "IsNull", EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o0"
+    WHERE "c"."CustomerID" = "o0"."CustomerID") AS "IsNotNull"
+FROM "Customers" AS "c"
+WHERE "c"."CustomerID" IN ('FISSA', 'CENTC')
+""");
+    }
+
+    public override async Task Where_FirstOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await base.Where_FirstOrDefault_over_queryable_projection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT "c"."CustomerID"
+FROM "Customers" AS "c"
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID")
+""");
+    }
+
+    public override async Task SingleOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await base.SingleOrDefault_over_queryable_projection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT "c"."CustomerID", NOT EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID") AS "IsNull", EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o0"
+    WHERE "c"."CustomerID" = "o0"."CustomerID") AS "IsNotNull"
+FROM "Customers" AS "c"
+WHERE "c"."CustomerID" IN ('FISSA', 'CENTC')
+""");
+    }
+
+    public override async Task LastOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await base.LastOrDefault_over_queryable_projection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT "c"."CustomerID", NOT EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID") AS "IsNull", EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o0"
+    WHERE "c"."CustomerID" = "o0"."CustomerID") AS "IsNotNull"
+FROM "Customers" AS "c"
+WHERE "c"."CustomerID" IN ('FISSA', 'CENTC', 'ALFKI')
+""");
+    }
+
+    public override async Task ElementAtOrDefault_zero_over_queryable_projection_compared_to_null(bool async)
+    {
+        await base.ElementAtOrDefault_zero_over_queryable_projection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT "c"."CustomerID", NOT EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID") AS "IsNull", EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o0"
+    WHERE "c"."CustomerID" = "o0"."CustomerID") AS "IsNotNull"
+FROM "Customers" AS "c"
+WHERE "c"."CustomerID" IN ('FISSA', 'CENTC', 'ALFKI')
+""");
+    }
+
+    public override async Task ElementAtOrDefault_over_queryable_projection_compared_to_null(bool async)
+    {
+        await base.ElementAtOrDefault_over_queryable_projection_compared_to_null(async);
+
+        AssertSql(
+            """
+SELECT "c"."CustomerID", NOT EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID"
+    ORDER BY "o"."OrderID"
+    LIMIT -1 OFFSET 1) AS "IsNull", EXISTS (
+    SELECT 1
+    FROM "Orders" AS "o0"
+    WHERE "c"."CustomerID" = "o0"."CustomerID"
+    ORDER BY "o0"."OrderID"
+    LIMIT -1 OFFSET 1) AS "IsNotNull"
+FROM "Customers" AS "c"
+WHERE "c"."CustomerID" IN ('FISSA', 'CENTC', 'ALFKI')
+""");
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 }

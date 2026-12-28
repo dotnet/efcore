@@ -1753,6 +1753,102 @@ public abstract class NorthwindWhereQueryTestBase<TFixture>(TFixture fixture) : 
             ss => ss.Set<Customer>().Where(c => c.Orders.Select(o => (int?)o.OrderID).FirstOrDefault() != null));
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task FirstOrDefault_over_queryable_projection_compared_to_null(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID == "FISSA" || c.CustomerID == "CENTC")
+                .Select(c => new
+                {
+                    c.CustomerID,
+                    IsNull = c.Orders.Select(o => ss.Set<Order>().Where(i => i.OrderID < 0 && i.CustomerID == o.CustomerID))
+                        .FirstOrDefault() == null,
+                    IsNotNull = c.Orders.Select(o => ss.Set<Order>().Where(i => i.OrderID < 0 && i.CustomerID == o.CustomerID))
+                        .FirstOrDefault() != null
+                }),
+            elementSorter: e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Where_FirstOrDefault_over_queryable_projection_compared_to_null(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.Orders.Select(o => ss.Set<Order>().Where(i => i.CustomerID == o.CustomerID)).FirstOrDefault() == null)
+                .Select(c => c.CustomerID));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task SingleOrDefault_over_queryable_projection_compared_to_null(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID == "FISSA" || c.CustomerID == "CENTC")
+                .Select(c => new
+                {
+                    c.CustomerID,
+                    IsNull = c.Orders
+                        .Select(o => ss.Set<Order>().Where(i => i.OrderID < 0 && i.CustomerID == o.CustomerID))
+                        .SingleOrDefault() == null,
+                    IsNotNull = c.Orders
+                        .Select(o => ss.Set<Order>().Where(i => i.OrderID < 0 && i.CustomerID == o.CustomerID))
+                        .SingleOrDefault() != null
+                }),
+            elementSorter: e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task LastOrDefault_over_queryable_projection_compared_to_null(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID == "FISSA" || c.CustomerID == "CENTC" || c.CustomerID == "ALFKI")
+                .Select(c => new
+                {
+                    c.CustomerID,
+                    IsNull = c.Orders.OrderBy(o => o.OrderID)
+                        .Select(o => ss.Set<Order>().Where(i => i.OrderID < 0 && i.CustomerID == o.CustomerID))
+                        .LastOrDefault() == null,
+                    IsNotNull = c.Orders.OrderBy(o => o.OrderID)
+                        .Select(o => ss.Set<Order>().Where(i => i.OrderID < 0 && i.CustomerID == o.CustomerID))
+                        .LastOrDefault() != null
+                }),
+            elementSorter: e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task ElementAtOrDefault_zero_over_queryable_projection_compared_to_null(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID == "FISSA" || c.CustomerID == "CENTC" || c.CustomerID == "ALFKI")
+                .Select(c => new
+                {
+                    c.CustomerID,
+                    IsNull = c.Orders.OrderBy(o => o.OrderID)
+                        .Select(o => ss.Set<Order>().Where(i => i.OrderID < 0 && i.CustomerID == o.CustomerID))
+                        .ElementAtOrDefault(0) == null,
+                    IsNotNull = c.Orders.OrderBy(o => o.OrderID)
+                        .Select(o => ss.Set<Order>().Where(i => i.OrderID < 0 && i.CustomerID == o.CustomerID))
+                        .ElementAtOrDefault(0) != null
+                }),
+            elementSorter: e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task ElementAtOrDefault_over_queryable_projection_compared_to_null(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID == "FISSA" || c.CustomerID == "CENTC" || c.CustomerID == "ALFKI")
+                .Select(c => new
+                {
+                    c.CustomerID,
+                    IsNull = c.Orders.OrderBy(o => o.OrderID)
+                        .Select(o => ss.Set<Order>().Where(i => i.OrderID < 0 && i.CustomerID == o.CustomerID))
+                        .ElementAtOrDefault(1) == null,
+                    IsNotNull = c.Orders.OrderBy(o => o.OrderID)
+                        .Select(o => ss.Set<Order>().Where(i => i.OrderID < 0 && i.CustomerID == o.CustomerID))
+                        .ElementAtOrDefault(1) != null
+                }),
+            elementSorter: e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task FirstOrDefault_over_custom_projection_compared_to_null(bool async)
         => AssertQuery(
             async,

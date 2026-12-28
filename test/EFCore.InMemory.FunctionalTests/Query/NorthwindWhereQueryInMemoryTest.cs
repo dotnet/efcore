@@ -23,6 +23,13 @@ public class NorthwindWhereQueryInMemoryTest(NorthwindQueryInMemoryFixture<NoopM
     public override Task ElementAtOrDefault_over_custom_projection_compared_to_null(bool async)
         => Task.CompletedTask;
 
+    // ElementAt/ElementAtOrDefault are not translated by the InMemory provider.
+    public override Task ElementAtOrDefault_zero_over_queryable_projection_compared_to_null(bool async)
+        => AssertTranslationFailed(() => base.ElementAtOrDefault_zero_over_queryable_projection_compared_to_null(async));
+
+    public override Task ElementAtOrDefault_over_queryable_projection_compared_to_null(bool async)
+        => AssertTranslationFailed(() => base.ElementAtOrDefault_over_queryable_projection_compared_to_null(async));
+
     public override Task Where_compare_constructed_equal(bool async)
         => Task.CompletedTask;
 
