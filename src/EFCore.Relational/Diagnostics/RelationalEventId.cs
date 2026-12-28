@@ -43,6 +43,7 @@ public static class RelationalEventId
         CommandCreated = CoreEventId.RelationalBaseId + 104,
         CommandCanceled = CoreEventId.RelationalBaseId + 105,
         CommandInitialized = CoreEventId.RelationalBaseId + 106,
+        BulkImportFallback = CoreEventId.RelationalBaseId + 107,
 
         // Transaction events
         TransactionStarted = CoreEventId.RelationalBaseId + 200,
@@ -277,6 +278,16 @@ public static class RelationalEventId
     ///     </para>
     /// </remarks>
     public static readonly EventId CommandCanceled = MakeCommandId(Id.CommandCanceled);
+
+    /// <summary>
+    ///     A bulk import operation is falling back to batched INSERT statements instead of a native provider bulk copy.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This event is in the <see cref="DbLoggerCategory.Database.Command" /> category.
+    ///     </para>
+    /// </remarks>
+    public static readonly EventId BulkImportFallback = MakeCommandId(Id.BulkImportFallback);
 
     /// <summary>
     ///     A <see cref="DbCommand" /> is being created.

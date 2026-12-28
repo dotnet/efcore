@@ -822,6 +822,10 @@
     <value>An error occurred while releasing a transaction savepoint during `SaveChanges`.</value>
     <comment>Debug RelationalEventId.BatchExecutorFailedToReleaseSavepoint</comment>
   </data>
+  <data name="LogBulkImportFallback" xml:space="preserve">
+    <value>Bulk import for entity type '{entityType}' is falling back to batched INSERT statements.</value>
+    <comment>Debug RelationalEventId.BulkImportFallback</comment>
+  </data>
   <data name="LogBatchExecutorFailedToRollbackToSavepoint" xml:space="preserve">
     <value>An error occurred while rolling back the transaction to a savepoint, after an exception occurred during `SaveChanges`.</value>
     <comment>Debug RelationalEventId.BatchExecutorFailedToRollbackToSavepoint</comment>
