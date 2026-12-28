@@ -146,6 +146,29 @@ public class CSharpRuntimeModelCodeGeneratorTest
             secondFiles.Single(f => f.Path == "DbContextModel.cs").Code);
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public void Compiled_model_supports_default_value_and_sentinel_with_value_converter(bool nativeAot)
+    {
+        var modelBuilder = SqliteTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<VersionEntity>(b =>
+        {
+            b.Property(e => e.Version)
+                .HasConversion(v => v.ToString(), v => new Version(v))
+                .HasDefaultValue(new Version(1, 0))
+                .HasSentinel(new Version(2, 0));
+        });
+
+        var model = modelBuilder.FinalizeModel(designTime: true);
+        var compiledModelType = CompileModel(model, nativeAot);
+        var compiledModel = (IModel)compiledModelType.GetProperty("Instance")!.GetValue(null)!;
+        var runtimeServices = SqliteTestHelpers.Instance.CreateContextServices();
+        compiledModel = runtimeServices.GetRequiredService<IModelRuntimeInitializer>().Initialize(compiledModel);
+
+        var property = compiledModel.FindEntityType(typeof(VersionEntity))!.FindProperty(nameof(VersionEntity.Version))!;
+        Assert.Equal(new Version(1, 0), property.GetDefaultValue());
+        Assert.Equal(new Version(2, 0), property.Sentinel);
+    }
+
     private static Type CompileModel(IModel model, bool nativeAot)
     {
         var options = new CompiledModelCodeGenerationOptions
@@ -228,5 +251,11 @@ public class CSharpRuntimeModelCodeGeneratorTest
 
         public override Expression ConstructorExpression
             => Expression.Property(null, typeof(SingletonReaderWriter), nameof(Instance));
+    }
+
+    public class VersionEntity
+    {
+        public int Id { get; set; }
+        public Version Version { get; set; } = null!;
     }
 }

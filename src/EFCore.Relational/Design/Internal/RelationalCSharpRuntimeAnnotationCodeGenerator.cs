@@ -2357,6 +2357,26 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             annotations.Remove(RelationalAnnotationNames.Comment);
             annotations.Remove(RelationalAnnotationNames.Collation);
 
+            if (annotations.TryGetAndRemove(RelationalAnnotationNames.DefaultValue, out object? defaultValue))
+            {
+                if (defaultValue != null
+                    && defaultValue != DBNull.Value
+                    && property.FindTypeMapping()?.Converter is { } converter)
+                {
+                    GenerateSimpleAnnotation(
+                        RelationalAnnotationNames.DefaultValue,
+                        Dependencies.CSharpHelper.UnknownLiteral(converter.ConvertToProvider(defaultValue, null)),
+                        parameters);
+                }
+                else
+                {
+                    GenerateSimpleAnnotation(
+                        RelationalAnnotationNames.DefaultValue,
+                        Dependencies.CSharpHelper.UnknownLiteral(defaultValue),
+                        parameters);
+                }
+            }
+
             if (annotations.TryGetAndRemove(
                     RelationalAnnotationNames.RelationalOverrides,
                     out IReadOnlyStoreObjectDictionary<IRelationalPropertyOverrides>? tableOverrides))
