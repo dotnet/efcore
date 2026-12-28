@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 
@@ -1277,9 +1278,10 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 #pragma warning disable EF1001 // Internal EF Core API usage.
             InternalEntityEntry? entry = null;
             var applyNullness = false;
-            if (nullableCollection)
+            if (nullableCollection
+                && structuralProperty is INavigation navigation)
             {
-                nullableNavigation = (INavigation)structuralProperty;
+                nullableNavigation = navigation;
                 entry = queryContext.TryGetEntry(entity);
                 applyNullness = queryContext.CanLoadCollectionNullness(nullableNavigation, entry);
             }
@@ -1287,12 +1289,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
             if (jsonReaderData == null)
             {
-                if (applyNullness)
-                {
-#pragma warning disable EF1001 // Internal EF Core API usage.
-                    queryContext.SetCollectionNullnessLoaded(nullableNavigation!, entity, entry, storedAsNull: true);
-#pragma warning restore EF1001 // Internal EF Core API usage.
-                }
+                LoadNull();
 
                 return;
             }
@@ -1303,12 +1300,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             switch (tokenType)
             {
                 case JsonTokenType.Null:
-                    if (applyNullness)
-                    {
-#pragma warning disable EF1001 // Internal EF Core API usage.
-                        queryContext.SetCollectionNullnessLoaded(nullableNavigation!, entity, entry, storedAsNull: true);
-#pragma warning restore EF1001 // Internal EF Core API usage.
-                    }
+                    LoadNull();
 
                     return;
 
@@ -1337,7 +1329,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             if (nullableNavigation == null
                 || applyNullness)
             {
-                getOrCreateCollectionObject(entity);
+                InitializeCollection();
             }
 
             object[]? newKeyPropertyValues = null;
@@ -1401,6 +1393,50 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             }
 
             manager.CaptureState();
+
+            void LoadNull()
+            {
+                if (applyNullness)
+                {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                    queryContext.SetCollectionNullnessLoaded(nullableNavigation!, entity, entry, storedAsNull: true);
+#pragma warning restore EF1001 // Internal EF Core API usage.
+                }
+
+                // The instance declaring the collection is null for an optional owned type sharing the table that is null
+                if (structuralProperty is not IComplexProperty complexProperty
+                    || entity == null)
+                {
+                    return;
+                }
+
+                if (nullableCollection)
+                {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                    ((IRuntimePropertyBase)complexProperty).MaterializationSetter.SetClrValue(entity, null);
+#pragma warning restore EF1001 // Internal EF Core API usage.
+                }
+                // A required collection is loaded as empty, as when it's nested in a JSON document
+                else if (!complexProperty.IsNullable
+                         || complexProperty.GetGetter().GetClrValue(entity) != null)
+                {
+                    InitializeCollection();
+                }
+            }
+
+            // A complex collection holds exactly what is stored, so what the instance's collection already has (e.g. from a property
+            // initializer) is removed. An empty one is left alone, since it may be one that can't be cleared (e.g. an empty array).
+            void InitializeCollection()
+            {
+                getOrCreateCollectionObject(entity);
+
+                if (structuralProperty is IComplexProperty
+                    && (ICollection<TIncludedCollectionElement>)structuralProperty.GetCollectionAccessor()!
+                        .GetOrCreate(entity, forMaterialization: true) is { Count: > 0 } collection)
+                {
+                    collection.Clear();
+                }
+            }
         }
 
         /// <summary>

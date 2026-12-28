@@ -2746,6 +2746,172 @@ LIMIT 2
 """);
     }
 
+    public override async Task Json_complex_collection_with_an_initializer_is_loaded_as_stored(
+        bool async,
+        NullableJsonCollectionQuery queryKind)
+    {
+        await base.Json_complex_collection_with_an_initializer_is_loaded_as_stored(async, queryKind);
+
+        AssertSql(
+            """
+@p0='{"Tags":[{"Value":"Stored"}]}' (Nullable = false) (Size = 29)
+@p1='[{"Tags":[{"Value":"Stored"}]}]' (Nullable = false) (Size = 31)
+@p2='[]' (Nullable = false) (Size = 2)
+@p3='[{"Value":"Stored"}]' (Nullable = false) (Size = 20)
+@p4='[{"Value":"Stored"}]' (Nullable = false) (Size = 20)
+@p5=NULL (Nullable = false)
+@p6='[{"Value":"Stored"}]' (Nullable = false) (Size = 20)
+@p7='[{"Value":"Stored"}]' (Nullable = false) (Size = 20)
+@p8='[{"Value":"Stored"}]' (Nullable = false) (Size = 20)
+@p9='[{"Value":"Stored"}]' (Nullable = false) (Size = 20)
+@p10='InitializedJsonComplexCollectionOwner' (Nullable = false) (Size = 37)
+@p11='A' (Nullable = false) (Size = 1)
+@p12='A' (Size = 1)
+
+INSERT INTO "InitializedJsonComplexCollectionBase" ("Document", "Documents", "EmptyArrayItems", "Items", "ItemsWithoutInitializer", "NullItemsWithoutSetter", "ObservableItems", "OptionalItems", "OptionalItemsWithoutSetter", "Extra_OptionalItems", "Discriminator", "Name", "Extra_Name")
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12)
+RETURNING "Id";
+""",
+            //
+            """
+@p0='{"Tags":[]}' (Nullable = false) (Size = 11)
+@p1='[{"Tags":[]}]' (Nullable = false) (Size = 13)
+@p2='[]' (Nullable = false) (Size = 2)
+@p3='[]' (Nullable = false) (Size = 2)
+@p4='[]' (Nullable = false) (Size = 2)
+@p5=NULL (Nullable = false)
+@p6='[]' (Nullable = false) (Size = 2)
+@p7='[]' (Nullable = false) (Size = 2)
+@p8='[]' (Nullable = false) (Size = 2)
+@p9='[]' (Nullable = false) (Size = 2)
+@p10='InitializedJsonComplexCollectionOwner' (Nullable = false) (Size = 37)
+@p11='B' (Nullable = false) (Size = 1)
+@p12='B' (Size = 1)
+
+INSERT INTO "InitializedJsonComplexCollectionBase" ("Document", "Documents", "EmptyArrayItems", "Items", "ItemsWithoutInitializer", "NullItemsWithoutSetter", "ObservableItems", "OptionalItems", "OptionalItemsWithoutSetter", "Extra_OptionalItems", "Discriminator", "Name", "Extra_Name")
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12)
+RETURNING "Id";
+""",
+            //
+            """
+@p0='{"Tags":[]}' (Nullable = false) (Size = 11)
+@p1='[{"Tags":[]}]' (Nullable = false) (Size = 13)
+@p2='[]' (Nullable = false) (Size = 2)
+@p3='[]' (Nullable = false) (Size = 2)
+@p4='[]' (Nullable = false) (Size = 2)
+@p5=NULL (Nullable = false)
+@p6='[]' (Nullable = false) (Size = 2)
+@p7='[]' (Nullable = false) (Size = 2)
+@p8='[]' (Nullable = false) (Size = 2)
+@p9=NULL (Nullable = false)
+@p10='InitializedJsonComplexCollectionOwner' (Nullable = false) (Size = 37)
+@p11='C' (Nullable = false) (Size = 1)
+@p12='C' (Size = 1)
+
+INSERT INTO "InitializedJsonComplexCollectionBase" ("Document", "Documents", "EmptyArrayItems", "Items", "ItemsWithoutInitializer", "NullItemsWithoutSetter", "ObservableItems", "OptionalItems", "OptionalItemsWithoutSetter", "Extra_OptionalItems", "Discriminator", "Name", "Extra_Name")
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12)
+RETURNING "Id";
+""",
+            //
+            """
+@p0='{"Tags":[]}' (Nullable = false) (Size = 11)
+@p1='[{"Tags":[]}]' (Nullable = false) (Size = 13)
+@p2='[]' (Nullable = false) (Size = 2)
+@p3='[]' (Nullable = false) (Size = 2)
+@p4='[]' (Nullable = false) (Size = 2)
+@p5=NULL (Nullable = false)
+@p6='[]' (Nullable = false) (Size = 2)
+@p7='[]' (Nullable = false) (Size = 2)
+@p8='[]' (Nullable = false) (Size = 2)
+@p9='InitializedJsonComplexCollectionOwner' (Nullable = false) (Size = 37)
+@p10='D' (Nullable = false) (Size = 1)
+
+INSERT INTO "InitializedJsonComplexCollectionBase" ("Document", "Documents", "EmptyArrayItems", "Items", "ItemsWithoutInitializer", "NullItemsWithoutSetter", "ObservableItems", "OptionalItems", "OptionalItemsWithoutSetter", "Discriminator", "Name")
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10)
+RETURNING "Id";
+""",
+            //
+            """
+UPDATE "InitializedJsonComplexCollectionBase" SET "Items" = NULL, "ItemsWithoutInitializer" = NULL, "ObservableItems" = NULL, "EmptyArrayItems" = NULL, "OptionalItems" = NULL, "OptionalItemsWithoutSetter" = NULL, "NullItemsWithoutSetter" = NULL WHERE "Name" = 'C'
+""",
+            //
+            """
+UPDATE "InitializedJsonComplexCollectionBase" SET "Items" = 'null', "ItemsWithoutInitializer" = 'null', "ObservableItems" = 'null', "EmptyArrayItems" = 'null', "OptionalItems" = 'null', "OptionalItemsWithoutSetter" = 'null', "NullItemsWithoutSetter" = 'null' WHERE "Name" = 'D'
+""",
+            //
+            """
+SELECT "i"."Id", "i"."Discriminator", "i"."Name", "i"."Document", "i"."Documents", "i"."EmptyArrayItems", "i"."Items", "i"."ItemsWithoutInitializer", "i"."NullItemsWithoutSetter", "i"."ObservableItems", "i"."OptionalItems", "i"."OptionalItemsWithoutSetter", "i"."Extra_Name", "i"."Extra_OptionalItems"
+FROM "InitializedJsonComplexCollectionBase" AS "i"
+WHERE "i"."Discriminator" = 'InitializedJsonComplexCollectionOwner'
+ORDER BY "i"."Name"
+""",
+            //
+            """
+SELECT "d"."value" ->> 'Tags'
+FROM "InitializedJsonComplexCollectionBase" AS "i"
+CROSS JOIN json_each("i"."Documents", '$') AS "d"
+WHERE "i"."Discriminator" = 'InitializedJsonComplexCollectionOwner'
+ORDER BY "i"."Name"
+""");
+    }
+
+    public override async Task Json_complex_collection_with_an_initializer_loaded_by_a_tracking_query_saves_changes(bool async)
+    {
+        await base.Json_complex_collection_with_an_initializer_loaded_by_a_tracking_query_saves_changes(async);
+
+        AssertSql(
+            """
+@p0='{"Tags":[{"Value":"Stored"}]}' (Nullable = false) (Size = 29)
+@p1='[{"Tags":[{"Value":"Stored"}]}]' (Nullable = false) (Size = 31)
+@p2='[]' (Nullable = false) (Size = 2)
+@p3='[{"Value":"Stored"}]' (Nullable = false) (Size = 20)
+@p4='[{"Value":"Stored"}]' (Nullable = false) (Size = 20)
+@p5=NULL (Nullable = false)
+@p6='[{"Value":"Stored"}]' (Nullable = false) (Size = 20)
+@p7=NULL (Nullable = false)
+@p8='[{"Value":"Stored"}]' (Nullable = false) (Size = 20)
+@p9='[{"Value":"Stored"}]' (Nullable = false) (Size = 20)
+@p10='InitializedJsonComplexCollectionOwner' (Nullable = false) (Size = 37)
+@p11='A' (Nullable = false) (Size = 1)
+@p12='A' (Size = 1)
+
+INSERT INTO "InitializedJsonComplexCollectionBase" ("Document", "Documents", "EmptyArrayItems", "Items", "ItemsWithoutInitializer", "NullItemsWithoutSetter", "ObservableItems", "OptionalItems", "OptionalItemsWithoutSetter", "Extra_OptionalItems", "Discriminator", "Name", "Extra_Name")
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12)
+RETURNING "Id";
+""",
+            //
+            """
+SELECT "i"."Id", "i"."Discriminator", "i"."Name", "i"."Document", "i"."Documents", "i"."EmptyArrayItems", "i"."Items", "i"."ItemsWithoutInitializer", "i"."NullItemsWithoutSetter", "i"."ObservableItems", "i"."OptionalItems", "i"."OptionalItemsWithoutSetter", "i"."Extra_Name", "i"."Extra_OptionalItems"
+FROM "InitializedJsonComplexCollectionBase" AS "i"
+WHERE "i"."Discriminator" = 'InitializedJsonComplexCollectionOwner'
+LIMIT 2
+""",
+            //
+            """
+SELECT "i"."Id", "i"."Discriminator", "i"."Name", "i"."Document", "i"."Documents", "i"."EmptyArrayItems", "i"."Items", "i"."ItemsWithoutInitializer", "i"."NullItemsWithoutSetter", "i"."ObservableItems", "i"."OptionalItems", "i"."OptionalItemsWithoutSetter", "i"."Extra_Name", "i"."Extra_OptionalItems"
+FROM "InitializedJsonComplexCollectionBase" AS "i"
+WHERE "i"."Discriminator" = 'InitializedJsonComplexCollectionOwner'
+LIMIT 2
+""",
+            //
+            """
+@p0='[{"Value":"Stored"},{"Value":"Added"}]' (Nullable = false) (Size = 38)
+@p1='[{"Value":"Added"}]' (Nullable = false) (Size = 19)
+@p2='1'
+
+UPDATE "InitializedJsonComplexCollectionBase" SET "Items" = @p0, "OptionalItems" = @p1
+WHERE "Id" = @p2
+RETURNING 1;
+""",
+            //
+            """
+SELECT "i"."Id", "i"."Discriminator", "i"."Name", "i"."Document", "i"."Documents", "i"."EmptyArrayItems", "i"."Items", "i"."ItemsWithoutInitializer", "i"."NullItemsWithoutSetter", "i"."ObservableItems", "i"."OptionalItems", "i"."OptionalItemsWithoutSetter", "i"."Extra_Name", "i"."Extra_OptionalItems"
+FROM "InitializedJsonComplexCollectionBase" AS "i"
+WHERE "i"."Discriminator" = 'InitializedJsonComplexCollectionOwner'
+LIMIT 2
+""");
+    }
+
     protected override ITestStoreFactory NonSharedTestStoreFactory
         => SqliteTestStoreFactory.Instance;
 }
