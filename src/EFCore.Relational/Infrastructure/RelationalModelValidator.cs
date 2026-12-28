@@ -51,6 +51,8 @@ public class RelationalModelValidator(
 
         var tables = new Dictionary<StoreObjectIdentifier, List<IEntityType>>();
         var views = new Dictionary<StoreObjectIdentifier, List<IEntityType>>();
+        var functions = new Dictionary<StoreObjectIdentifier, List<IEntityType>>();
+        var sqlQueries = new Dictionary<StoreObjectIdentifier, List<IEntityType>>();
         var storedProcedures = new Dictionary<StoreObjectIdentifier, List<IEntityType>>();
         foreach (var entityType in model.GetEntityTypes())
         {
@@ -80,6 +82,32 @@ public class RelationalModelValidator(
                 viewMappedTypes.Add(entityType);
             }
 
+            var functionId = StoreObjectIdentifier.Create(entityType, StoreObjectType.Function);
+            if (functionId != null)
+            {
+                var function = functionId.Value;
+                if (!functions.TryGetValue(function, out var functionMappedTypes))
+                {
+                    functionMappedTypes = [];
+                    functions[function] = functionMappedTypes;
+                }
+
+                functionMappedTypes.Add(entityType);
+            }
+
+            if (entityType.GetSqlQuery() != null)
+            {
+                // The default id is based on the entity type name, so use the root type to validate the whole hierarchy together
+                var sqlQuery = StoreObjectIdentifier.SqlQuery(entityType.GetRootType());
+                if (!sqlQueries.TryGetValue(sqlQuery, out var sqlQueryMappedTypes))
+                {
+                    sqlQueryMappedTypes = [];
+                    sqlQueries[sqlQuery] = sqlQueryMappedTypes;
+                }
+
+                sqlQueryMappedTypes.Add(entityType);
+            }
+
             AddStoredProcedure(StoreObjectType.DeleteStoredProcedure, entityType, storedProcedures);
             AddStoredProcedure(StoreObjectType.InsertStoredProcedure, entityType, storedProcedures);
             AddStoredProcedure(StoreObjectType.UpdateStoredProcedure, entityType, storedProcedures);
@@ -93,6 +121,16 @@ public class RelationalModelValidator(
         foreach (var (view, mappedTypes) in views)
         {
             ValidateView(mappedTypes, view, logger);
+        }
+
+        foreach (var (function, mappedTypes) in functions)
+        {
+            ValidateSharedColumnsCompatibility(mappedTypes, function, logger);
+        }
+
+        foreach (var (sqlQuery, mappedTypes) in sqlQueries)
+        {
+            ValidateSharedColumnsCompatibility(mappedTypes, sqlQuery, logger);
         }
 
         foreach (var dbFunction in model.GetDbFunctions())

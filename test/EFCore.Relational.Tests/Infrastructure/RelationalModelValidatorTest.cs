@@ -1068,6 +1068,66 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
     }
 
     [Fact]
+    public virtual void Detects_properties_mapped_to_the_same_column_in_SQL_query()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+
+        var entityTypeBuilder = modelBuilder.Entity<A>().ToSqlQuery("sql");
+        entityTypeBuilder.Property(a => a.P0).HasColumnName("Shared");
+        entityTypeBuilder.Property(a => a.P1).HasColumnName("Shared");
+
+        VerifyError(
+            RelationalStrings.DuplicateColumnNameSameHierarchy(
+                nameof(A), nameof(A.P0), nameof(A), nameof(A.P1), "Shared",
+                entityTypeBuilder.Metadata.GetDefaultSqlQueryName()),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Detects_properties_mapped_to_the_same_column_in_function()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+
+        var entityTypeBuilder = modelBuilder.Entity<C>().ToFunction(TestMethods.MethodFMi);
+        entityTypeBuilder.Property(c => c.P0).HasColumnName("Shared");
+        entityTypeBuilder.Property(c => c.P1).HasColumnName("Shared");
+
+        VerifyError(
+            RelationalStrings.DuplicateColumnNameSameHierarchy(
+                nameof(C), nameof(C.P0), nameof(C), nameof(C.P1), "Shared",
+                entityTypeBuilder.Metadata.GetFunctionName()!),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Detects_incompatible_properties_mapped_to_the_same_column_on_sibling_entities_in_SQL_query()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+
+        var entityTypeBuilder = modelBuilder.Entity<Animal>().ToSqlQuery("sql");
+        modelBuilder.Entity<Cat>().Property(c => c.Breed).HasColumnName("Breed").HasMaxLength(30);
+        modelBuilder.Entity<Dog>().Property(d => d.Breed).HasColumnName("Breed").HasMaxLength(15);
+
+        VerifyError(
+            RelationalStrings.DuplicateColumnNameMaxLengthMismatch(
+                nameof(Cat), nameof(Cat.Breed), nameof(Dog), nameof(Dog.Breed), "Breed",
+                entityTypeBuilder.Metadata.GetDefaultSqlQueryName(), "30", "15"),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Passes_for_compatible_properties_mapped_to_the_same_column_on_sibling_entities_in_SQL_query()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+
+        modelBuilder.Entity<A>().ToSqlQuery("sql");
+        modelBuilder.Entity<C>().Property<int?>("Shared");
+        modelBuilder.Entity<D>().Property<int?>("Shared");
+
+        Validate(modelBuilder);
+    }
+
+    [Fact]
     public virtual void Detects_properties_mapped_to_the_same_column_on_complex_type()
     {
         var modelBuilder = CreateConventionModelBuilder();
