@@ -3,6 +3,7 @@
 
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
 using NameSpace1;
 
 namespace Microsoft.EntityFrameworkCore.Query
@@ -3704,6 +3705,181 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
             public class Address
             {
                 public string City { get; set; } = "";
+            }
+        }
+
+        #endregion
+
+        #region 39310
+
+        // The filtered unique index doesn't apply to the inactive orders, so a customer can have several of them.
+        [Fact]
+        public virtual async Task FirstOrDefault_on_collection_navigation_with_filtered_unique_index_issues_warning()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39310>(
+                onModelCreating: mb => mb.Entity<Context39310.Order>()
+                    .HasIndex(o => o.CustomerId)
+                    .IsUnique()
+                    .HasFilter(ActiveOrderFilter39310),
+                seed: Seed39310);
+            using var context = contextFactory.CreateDbContext();
+
+            Assert.Equal(3, context.Orders.Count(o => o.CustomerId == 1));
+            ClearLog();
+
+            AssertFirstWithoutOrderByAndFilterWarning39310(
+                () => context.Customers.Select(c => c.Orders.FirstOrDefault()!.Name).ToList());
+        }
+
+        [Fact]
+        public virtual async Task FirstOrDefault_on_collection_navigation_with_composite_filtered_unique_index_issues_warning()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39310>(
+                onModelCreating: mb => mb.Entity<Context39310.CompositeOrder>()
+                    .HasIndex(o => new { o.CustomerKey1, o.CustomerKey2 })
+                    .IsUnique()
+                    .HasFilter(ActiveOrderFilter39310),
+                seed: Seed39310);
+            using var context = contextFactory.CreateDbContext();
+
+            Assert.Equal(3, context.CompositeOrders.Count(o => o.CustomerKey1 == 1 && o.CustomerKey2 == 1));
+            ClearLog();
+
+            AssertFirstWithoutOrderByAndFilterWarning39310(
+                () => context.CompositeCustomers.Select(c => c.Orders.FirstOrDefault()!.Name).ToList());
+        }
+
+        // The unique indexes allow several rows with a null foreign key, but those can't match the correlation.
+        [Fact]
+        public virtual async Task FirstOrDefault_on_collection_navigation_with_unique_index_on_nullable_foreign_key_doesnt_issue_warning()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39310>(
+                onModelCreating: mb =>
+                {
+                    mb.Entity<Context39310.Order>().HasIndex(o => o.NullableCustomerId).IsUnique();
+                    mb.Entity<Context39310.CompositeOrder>()
+                        .HasIndex(o => new { o.NullableCustomerKey1, o.NullableCustomerKey2 })
+                        .IsUnique();
+                },
+                seed: Seed39310);
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            Assert.Equal<string?>(
+                ["Active", null],
+                context.Customers.OrderBy(c => c.Id).Select(c => c.NullableOrders.FirstOrDefault()!.Name).ToList());
+            Assert.Equal(
+                ["Active", null],
+                context.CompositeCustomers
+                    .OrderBy(c => c.Key1)
+                    .Select(c => c.NullableOrders.Select(o => o.Name).FirstOrDefault())
+                    .ToList());
+        }
+
+        protected virtual string ActiveOrderFilter39310
+            => "\"IsActive\" = 1";
+
+        protected virtual async Task Seed39310(Context39310 context)
+        {
+            // Only the active orders reference the customers through the nullable foreign keys, the others leave them null, or
+            // partially null for the composite one.
+            context.Customers.AddRange(new Context39310.Customer { Id = 1 }, new Context39310.Customer { Id = 2 });
+            context.Orders.AddRange(
+                new Context39310.Order { Name = "Active", IsActive = true, CustomerId = 1, NullableCustomerId = 1 },
+                new Context39310.Order { Name = "Inactive1", CustomerId = 1 },
+                new Context39310.Order { Name = "Inactive2", CustomerId = 1 },
+                new Context39310.Order { Name = "Other", CustomerId = 2 });
+
+            context.CompositeCustomers.AddRange(
+                new Context39310.CompositeCustomer { Key1 = 1, Key2 = 1 },
+                new Context39310.CompositeCustomer { Key1 = 2, Key2 = 2 });
+            context.CompositeOrders.AddRange(
+                new Context39310.CompositeOrder
+                {
+                    Name = "Active",
+                    IsActive = true,
+                    CustomerKey1 = 1,
+                    CustomerKey2 = 1,
+                    NullableCustomerKey1 = 1,
+                    NullableCustomerKey2 = 1
+                },
+                new Context39310.CompositeOrder { Name = "Inactive1", CustomerKey1 = 1, CustomerKey2 = 1 },
+                new Context39310.CompositeOrder { Name = "Inactive2", CustomerKey1 = 1, CustomerKey2 = 1, NullableCustomerKey1 = 1 },
+                new Context39310.CompositeOrder { Name = "Other", CustomerKey1 = 2, CustomerKey2 = 2, NullableCustomerKey2 = 2 });
+
+            await context.SaveChangesAsync();
+        }
+
+        private static void AssertFirstWithoutOrderByAndFilterWarning39310(Action query)
+            => Assert.Equal(
+                CoreStrings.WarningAsErrorTemplate(
+                    CoreEventId.FirstWithoutOrderByAndFilterWarning,
+                    CoreResources.LogFirstWithoutOrderByAndFilter(new TestLogger<TestLoggingDefinitions>()).GenerateMessage(),
+                    "CoreEventId.FirstWithoutOrderByAndFilterWarning"),
+                Assert.Throws<InvalidOperationException>(query).Message);
+
+        public class Context39310(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Customer> Customers => Set<Customer>();
+            public DbSet<Order> Orders => Set<Order>();
+            public DbSet<CompositeCustomer> CompositeCustomers => Set<CompositeCustomer>();
+            public DbSet<CompositeOrder> CompositeOrders => Set<CompositeOrder>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+            {
+                modelBuilder.Entity<Customer>(
+                    b =>
+                    {
+                        b.Property(c => c.Id).ValueGeneratedNever();
+                        b.HasMany(c => c.Orders).WithOne().HasForeignKey(o => o.CustomerId);
+                        b.HasMany(c => c.NullableOrders).WithOne().HasForeignKey(o => o.NullableCustomerId);
+                    });
+
+                modelBuilder.Entity<CompositeCustomer>(
+                    b =>
+                    {
+                        b.HasKey(c => new { c.Key1, c.Key2 });
+                        b.HasMany(c => c.Orders).WithOne().HasForeignKey(o => new { o.CustomerKey1, o.CustomerKey2 });
+                        b.HasMany(c => c.NullableOrders).WithOne()
+                            .HasForeignKey(o => new { o.NullableCustomerKey1, o.NullableCustomerKey2 });
+                    });
+
+                modelBuilder.Entity<CompositeOrder>().Property(o => o.NullableCustomerKey2).HasColumnName("nullable_customer_key_2");
+            }
+
+            public class Customer
+            {
+                public int Id { get; set; }
+                public List<Order> Orders { get; set; } = [];
+                public List<Order> NullableOrders { get; set; } = [];
+            }
+
+            public class Order
+            {
+                public int Id { get; set; }
+                public string Name { get; set; } = "";
+                public bool IsActive { get; set; }
+                public int CustomerId { get; set; }
+                public int? NullableCustomerId { get; set; }
+            }
+
+            public class CompositeCustomer
+            {
+                public int Key1 { get; set; }
+                public int Key2 { get; set; }
+                public List<CompositeOrder> Orders { get; set; } = [];
+                public List<CompositeOrder> NullableOrders { get; set; } = [];
+            }
+
+            public class CompositeOrder
+            {
+                public int Id { get; set; }
+                public string Name { get; set; } = "";
+                public bool IsActive { get; set; }
+                public int CustomerKey1 { get; set; }
+                public int CustomerKey2 { get; set; }
+                public int? NullableCustomerKey1 { get; set; }
+                public int? NullableCustomerKey2 { get; set; }
             }
         }
 

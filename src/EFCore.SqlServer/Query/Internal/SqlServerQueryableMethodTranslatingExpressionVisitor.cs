@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
@@ -29,6 +30,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
     private readonly IRelationalTypeMappingSource _typeMappingSource;
     private readonly ISqlExpressionFactory _sqlExpressionFactory;
     private readonly ISqlServerSingletonOptions _sqlServerSingletonOptions;
+    private readonly ISqlGenerationHelper _sqlGenerationHelper;
 
     private HashSet<ColumnExpression>? _columnsWithMultipleSetters;
 
@@ -42,13 +44,15 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         QueryableMethodTranslatingExpressionVisitorDependencies dependencies,
         RelationalQueryableMethodTranslatingExpressionVisitorDependencies relationalDependencies,
         SqlServerQueryCompilationContext queryCompilationContext,
-        ISqlServerSingletonOptions sqlServerSingletonOptions)
+        ISqlServerSingletonOptions sqlServerSingletonOptions,
+        ISqlGenerationHelper sqlGenerationHelper)
         : base(dependencies, relationalDependencies, queryCompilationContext)
     {
         _queryCompilationContext = queryCompilationContext;
         _typeMappingSource = relationalDependencies.TypeMappingSource;
         _sqlExpressionFactory = relationalDependencies.SqlExpressionFactory;
         _sqlServerSingletonOptions = sqlServerSingletonOptions;
+        _sqlGenerationHelper = sqlGenerationHelper;
     }
 
     /// <summary>
@@ -65,6 +69,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         _typeMappingSource = parentVisitor._typeMappingSource;
         _sqlExpressionFactory = parentVisitor._sqlExpressionFactory;
         _sqlServerSingletonOptions = parentVisitor._sqlServerSingletonOptions;
+        _sqlGenerationHelper = parentVisitor._sqlGenerationHelper;
     }
 
     /// <inheritdoc />
@@ -87,6 +92,22 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
     /// <inheritdoc />
     protected override bool SupportsExtremalKeyLookup
         => true;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override bool IsNullExcludingFilter(ITableIndex index)
+    {
+        // The convention generates the filter for the nullable index properties. They are looked up in the table of the index, as the
+        // entity type that declares an inherited index might not be mapped to a table, and a column that they share with other
+        // properties might have a different nullability.
+        var table = StoreObjectIdentifier.Table(index.Table.Name, index.Table.Schema);
+        return index.MappedIndexes.Any(i => SqlServerIndexConvention.GetNullableColumns(i, table) is { } nullableColumns
+            && SqlServerIndexConvention.IsNullExcludingFilter(index.Filter, nullableColumns, _sqlGenerationHelper));
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

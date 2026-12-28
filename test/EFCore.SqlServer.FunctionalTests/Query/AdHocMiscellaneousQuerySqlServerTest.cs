@@ -7,6 +7,7 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Data;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
 using NetTopologySuite.Geometries;
@@ -5444,12 +5445,13 @@ HAVING COUNT(*) > 0 AND ISNULL(SUM([s].[Amount]), 0) <> 3
     private sealed class FilteringVisitorFactory37532(
         QueryableMethodTranslatingExpressionVisitorDependencies dependencies,
         RelationalQueryableMethodTranslatingExpressionVisitorDependencies relationalDependencies,
-        ISqlServerSingletonOptions sqlServerSingletonOptions) : IQueryableMethodTranslatingExpressionVisitorFactory
+        ISqlServerSingletonOptions sqlServerSingletonOptions,
+        ISqlGenerationHelper sqlGenerationHelper) : IQueryableMethodTranslatingExpressionVisitorFactory
     {
         public QueryableMethodTranslatingExpressionVisitor Create(QueryCompilationContext queryCompilationContext)
             => new FilteringVisitor37532(
                 dependencies, relationalDependencies, (SqlServerQueryCompilationContext)queryCompilationContext,
-                sqlServerSingletonOptions);
+                sqlServerSingletonOptions, sqlGenerationHelper);
     }
 
     // SQL Server doesn't return the row, so this only shows that the filter is there and leaves the other rows alone.
@@ -5457,12 +5459,327 @@ HAVING COUNT(*) > 0 AND ISNULL(SUM([s].[Amount]), 0) <> 3
         QueryableMethodTranslatingExpressionVisitorDependencies dependencies,
         RelationalQueryableMethodTranslatingExpressionVisitorDependencies relationalDependencies,
         SqlServerQueryCompilationContext queryCompilationContext,
-        ISqlServerSingletonOptions sqlServerSingletonOptions)
+        ISqlServerSingletonOptions sqlServerSingletonOptions,
+        ISqlGenerationHelper sqlGenerationHelper)
         : SqlServerQueryableMethodTranslatingExpressionVisitor(
-            dependencies, relationalDependencies, queryCompilationContext, sqlServerSingletonOptions)
+            dependencies, relationalDependencies, queryCompilationContext, sqlServerSingletonOptions, sqlGenerationHelper)
     {
         protected override bool EmptyGroupingSetReturnsRowForEmptySource
             => true;
+    }
+
+    #endregion
+
+    #region 39310
+
+    public override async Task FirstOrDefault_on_collection_navigation_with_filtered_unique_index_issues_warning()
+    {
+        await base.FirstOrDefault_on_collection_navigation_with_filtered_unique_index_issues_warning();
+
+        AssertSql();
+    }
+
+    public override async Task FirstOrDefault_on_collection_navigation_with_composite_filtered_unique_index_issues_warning()
+    {
+        await base.FirstOrDefault_on_collection_navigation_with_composite_filtered_unique_index_issues_warning();
+
+        AssertSql();
+    }
+
+    public override async Task FirstOrDefault_on_collection_navigation_with_unique_index_on_nullable_foreign_key_doesnt_issue_warning()
+    {
+        await base.FirstOrDefault_on_collection_navigation_with_unique_index_on_nullable_foreign_key_doesnt_issue_warning();
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [o].[Name]
+    FROM [Orders] AS [o]
+    WHERE [c].[Id] = [o].[NullableCustomerId])
+FROM [Customers] AS [c]
+ORDER BY [c].[Id]
+""",
+            //
+            """
+SELECT (
+    SELECT TOP(1) [c0].[Name]
+    FROM [CompositeOrders] AS [c0]
+    WHERE [c].[Key1] = [c0].[NullableCustomerKey1] AND [c].[Key2] = [c0].[nullable_customer_key_2])
+FROM [CompositeCustomers] AS [c]
+ORDER BY [c].[Key1]
+""");
+    }
+
+    // SQL Server returns the filter of an existing index in parentheses, and that is what scaffolding generates.
+    [Theory]
+    [InlineData("[NullableCustomerId] IS NOT NULL")]
+    [InlineData("([NullableCustomerId] IS NOT NULL)")]
+    public virtual async Task FirstOrDefault_on_collection_navigation_with_null_excluding_filtered_unique_index_doesnt_issue_warning(
+        string filter)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39310>(
+            onModelCreating: mb => mb.Entity<Context39310.Order>().HasIndex(o => o.NullableCustomerId).IsUnique().HasFilter(filter),
+            seed: Seed39310);
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        Assert.Equal<string?>(
+            ["Active", null],
+            context.Customers.OrderBy(c => c.Id).Select(c => c.NullableOrders.FirstOrDefault()!.Name).ToList());
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [o].[Name]
+    FROM [Orders] AS [o]
+    WHERE [c].[Id] = [o].[NullableCustomerId])
+FROM [Customers] AS [c]
+ORDER BY [c].[Id]
+""");
+    }
+
+    [Fact]
+    public virtual async Task FirstOrDefault_on_collection_navigation_with_composite_null_excluding_filtered_index_doesnt_issue_warning()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39310>(
+            onModelCreating: mb => mb.Entity<Context39310.CompositeOrder>()
+                .HasIndex(o => new { o.NullableCustomerKey1, o.NullableCustomerKey2 })
+                .IsUnique()
+                .HasFilter("[NullableCustomerKey1] IS NOT NULL AND [nullable_customer_key_2] IS NOT NULL"),
+            seed: Seed39310);
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        Assert.Equal(
+            ["Active", null],
+            context.CompositeCustomers
+                .OrderBy(c => c.Key1)
+                .Select(c => c.NullableOrders.Select(o => o.Name).FirstOrDefault())
+                .ToList());
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [c0].[Name]
+    FROM [CompositeOrders] AS [c0]
+    WHERE [c].[Key1] = [c0].[NullableCustomerKey1] AND [c].[Key2] = [c0].[nullable_customer_key_2])
+FROM [CompositeCustomers] AS [c]
+ORDER BY [c].[Key1]
+""");
+    }
+
+    // The filter also excludes the inactive orders, which can match the correlation.
+    [Fact]
+    public virtual async Task FirstOrDefault_on_collection_navigation_with_filtered_unique_index_also_excluding_nulls_issues_warning()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39310>(
+            onModelCreating: mb => mb.Entity<Context39310.Order>()
+                .HasIndex(o => o.NullableCustomerId)
+                .IsUnique()
+                .HasFilter("[NullableCustomerId] IS NOT NULL AND [IsActive] = CAST(1 AS bit)"),
+            seed: async context =>
+            {
+                await Seed39310(context);
+
+                context.Orders.AddRange(
+                    new Context39310.Order { Name = "Inactive3", CustomerId = 2, NullableCustomerId = 2 },
+                    new Context39310.Order { Name = "Inactive4", CustomerId = 2, NullableCustomerId = 2 });
+                await context.SaveChangesAsync();
+            });
+        using var context = contextFactory.CreateDbContext();
+
+        Assert.Equal(
+            ["Inactive3", "Inactive4"],
+            context.Customers
+                .Where(c => c.Id == 2)
+                .SelectMany(c => c.NullableOrders.Where(o => !o.IsActive))
+                .Select(o => o.Name)
+                .OrderBy(n => n)
+                .ToList());
+        ClearLog();
+
+        Assert.Equal(
+            CoreStrings.WarningAsErrorTemplate(
+                CoreEventId.FirstWithoutOrderByAndFilterWarning,
+                CoreResources.LogFirstWithoutOrderByAndFilter(new TestLogger<TestLoggingDefinitions>()).GenerateMessage(),
+                "CoreEventId.FirstWithoutOrderByAndFilterWarning"),
+            Assert.Throws<InvalidOperationException>(
+                () => context.Customers.Select(c => c.NullableOrders.FirstOrDefault()!.Name).ToList()).Message);
+
+        AssertSql();
+    }
+
+    // The index is declared on the abstract TPC base type, which isn't mapped to a table, but it's created on the concrete table.
+    [Fact]
+    public virtual async Task FirstOrDefault_on_collection_navigation_with_null_excluding_filtered_index_on_TPC_base_doesnt_issue_warning()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39310Tpc>(
+            seed: async context =>
+            {
+                context.Customers.AddRange(new Context39310Tpc.Customer { Id = 1 }, new Context39310Tpc.Customer { Id = 2 });
+                context.Orders.AddRange(
+                    new Context39310Tpc.ConcreteOrder { Id = 1, Name = "Assigned", CustomerId = 1 },
+                    new Context39310Tpc.ConcreteOrder { Id = 2, Name = "Unassigned1" },
+                    new Context39310Tpc.ConcreteOrder { Id = 3, Name = "Unassigned2" });
+                await context.SaveChangesAsync();
+            });
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        Assert.Equal<string?>(
+            ["Assigned", null],
+            context.Customers.OrderBy(c => c.Id).Select(c => c.Orders.FirstOrDefault()!.Name).ToList());
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [c0].[Name]
+    FROM [ConcreteOrder] AS [c0]
+    WHERE [c].[Id] = [c0].[CustomerId])
+FROM [Customers] AS [c]
+ORDER BY [c].[Id]
+""");
+    }
+
+    protected class Context39310Tpc(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Customer> Customers
+            => Set<Customer>();
+
+        public DbSet<Order> Orders
+            => Set<Order>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Customer>().Property(c => c.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Order>(
+                b =>
+                {
+                    b.UseTpcMappingStrategy();
+                    b.Property(o => o.Id).ValueGeneratedNever();
+                    b.HasIndex(o => o.CustomerId).IsUnique().HasFilter("[CustomerId] IS NOT NULL");
+                });
+            modelBuilder.Entity<ConcreteOrder>();
+        }
+
+        public class Customer
+        {
+            public int Id { get; set; }
+            public List<Order> Orders { get; set; } = [];
+        }
+
+        public abstract class Order
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = "";
+            public int? CustomerId { get; set; }
+        }
+
+        public class ConcreteOrder : Order;
+    }
+
+    // The column is shared with a required property, so it isn't nullable, but the filter is the one that the convention generates
+    // for the nullable index property.
+    [Fact]
+    public virtual async Task FirstOrDefault_on_collection_navigation_with_null_excluding_index_on_shared_column_doesnt_issue_warning()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39310Sharing>(
+            seed: async context =>
+            {
+                context.Customers.AddRange(new Context39310Sharing.Customer { Id = 1 }, new Context39310Sharing.Customer { Id = 2 });
+                context.Rows.Add(
+                    new Context39310Sharing.Row
+                    {
+                        Id = 1,
+                        Order = new Context39310Sharing.Order { Name = "Order1", CustomerId = 1 },
+                        Detail = new Context39310Sharing.Detail { CustomerNumber = 1 }
+                    });
+                await context.SaveChangesAsync();
+            });
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        Assert.Equal<string?>(
+            ["Order1", null],
+            context.Customers.OrderBy(c => c.Id).Select(c => c.Orders.FirstOrDefault()!.Name).ToList());
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [r].[Name]
+    FROM [Rows] AS [r]
+    WHERE [c].[Id] = [r].[CustomerId])
+FROM [Customers] AS [c]
+ORDER BY [c].[Id]
+""");
+    }
+
+    protected class Context39310Sharing(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Customer> Customers
+            => Set<Customer>();
+
+        public DbSet<Row> Rows
+            => Set<Row>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Customer>(
+                b =>
+                {
+                    b.Property(c => c.Id).ValueGeneratedNever();
+                    b.HasMany(c => c.Orders).WithOne().HasForeignKey(o => o.CustomerId);
+                });
+            modelBuilder.Entity<Row>(
+                b =>
+                {
+                    b.ToTable("Rows");
+                    b.Property(r => r.Id).ValueGeneratedNever();
+                    b.HasOne(r => r.Order).WithOne().HasForeignKey<Order>(o => o.Id);
+                    b.Navigation(r => r.Order).IsRequired();
+                    b.HasOne(r => r.Detail).WithOne().HasForeignKey<Detail>(d => d.Id);
+                    b.Navigation(r => r.Detail).IsRequired();
+                });
+            modelBuilder.Entity<Order>(
+                b =>
+                {
+                    b.ToTable("Rows");
+                    b.Property(o => o.CustomerId).HasColumnName("CustomerId");
+                    b.HasIndex(o => o.CustomerId).IsUnique().HasFilter("[CustomerId] IS NOT NULL");
+                });
+            modelBuilder.Entity<Detail>(
+                b =>
+                {
+                    b.ToTable("Rows");
+                    b.Property(d => d.CustomerNumber).HasColumnName("CustomerId");
+                });
+        }
+
+        public class Customer
+        {
+            public int Id { get; set; }
+            public List<Order> Orders { get; set; } = [];
+        }
+
+        public class Row
+        {
+            public int Id { get; set; }
+            public Order Order { get; set; } = null!;
+            public Detail Detail { get; set; } = null!;
+        }
+
+        public class Order
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = "";
+            public int? CustomerId { get; set; }
+        }
+
+        public class Detail
+        {
+            public int Id { get; set; }
+            public int CustomerNumber { get; set; }
+        }
     }
 
     #endregion

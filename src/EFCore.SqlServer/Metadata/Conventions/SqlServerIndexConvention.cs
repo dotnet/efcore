@@ -245,30 +245,32 @@ public class SqlServerIndexConvention :
     /// </summary>
     [EntityFrameworkInternal]
     public static bool IsNullExcludingFilter(IReadOnlyIndex index, ISqlGenerationHelper sqlGenerationHelper)
+        => index.GetFilter() is { } filter
+            && GetNullableColumns(index) is { } nullableColumns
+            && IsNullExcludingFilter(filter, nullableColumns, sqlGenerationHelper);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static bool IsNullExcludingFilter(
+        string? filter,
+        IEnumerable<string> nullableColumns,
+        ISqlGenerationHelper sqlGenerationHelper)
     {
-        var filter = index.GetFilter();
-        var tableName = index.DeclaringEntityType.GetTableName();
-        if (filter == null
-            || tableName == null)
+        if (filter == null)
         {
             return false;
         }
 
         // Builds the filter that this convention would generate for the index, without creating a string for it
         var builder = new StringBuilder(filter.Length);
-        var table = StoreObjectIdentifier.Table(tableName, index.DeclaringEntityType.GetSchema());
-        foreach (var propertyBase in index.Properties)
+        foreach (var nullableColumn in nullableColumns)
         {
-            if (propertyBase is not IReadOnlyProperty property
-                || property.GetColumnName(table) is not { } columnName)
-            {
-                return false;
-            }
-
-            if (property.IsColumnNullable(table))
-            {
-                AppendIndexFilter(builder, sqlGenerationHelper, columnName);
-            }
+            AppendIndexFilter(builder, sqlGenerationHelper, nullableColumn);
         }
 
         // SQL Server returns the filter of an existing index in parentheses, and that is what scaffolding generates
@@ -283,13 +285,21 @@ public class SqlServerIndexConvention :
     private static List<string>? GetNullableColumns(IReadOnlyIndex index)
     {
         var tableName = index.DeclaringEntityType.GetTableName();
-        if (tableName == null)
-        {
-            return null;
-        }
+        return tableName == null
+            ? null
+            : GetNullableColumns(index, StoreObjectIdentifier.Table(tableName, index.DeclaringEntityType.GetSchema()));
+    }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static List<string>? GetNullableColumns(IReadOnlyIndex index, in StoreObjectIdentifier table)
+    {
         var nullableColumns = new List<string>();
-        var table = StoreObjectIdentifier.Table(tableName, index.DeclaringEntityType.GetSchema());
         foreach (var propertyBase in index.Properties)
         {
             if (propertyBase is not IReadOnlyProperty property)

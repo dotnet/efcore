@@ -1324,4 +1324,48 @@ LEFT JOIN (
     }
 
     #endregion
+
+    #region 39310
+
+    public override async Task FirstOrDefault_on_collection_navigation_with_filtered_unique_index_issues_warning()
+    {
+        await base.FirstOrDefault_on_collection_navigation_with_filtered_unique_index_issues_warning();
+
+        AssertSql();
+    }
+
+    public override async Task FirstOrDefault_on_collection_navigation_with_composite_filtered_unique_index_issues_warning()
+    {
+        await base.FirstOrDefault_on_collection_navigation_with_composite_filtered_unique_index_issues_warning();
+
+        AssertSql();
+    }
+
+    public override async Task FirstOrDefault_on_collection_navigation_with_unique_index_on_nullable_foreign_key_doesnt_issue_warning()
+    {
+        await base.FirstOrDefault_on_collection_navigation_with_unique_index_on_nullable_foreign_key_doesnt_issue_warning();
+
+        AssertSql(
+            """
+SELECT (
+    SELECT "o"."Name"
+    FROM "Orders" AS "o"
+    WHERE "c"."Id" = "o"."NullableCustomerId"
+    LIMIT 1)
+FROM "Customers" AS "c"
+ORDER BY "c"."Id"
+""",
+            //
+            """
+SELECT (
+    SELECT "c0"."Name"
+    FROM "CompositeOrders" AS "c0"
+    WHERE "c"."Key1" = "c0"."NullableCustomerKey1" AND "c"."Key2" = "c0"."nullable_customer_key_2"
+    LIMIT 1)
+FROM "CompositeCustomers" AS "c"
+ORDER BY "c"."Key1"
+""");
+    }
+
+    #endregion
 }
