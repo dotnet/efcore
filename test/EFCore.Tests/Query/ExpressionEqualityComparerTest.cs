@@ -150,6 +150,46 @@ public class ExpressionEqualityComparerTest
     }
 
     [Fact]
+    public void Parameters_are_compared_by_their_declaration()
+    {
+        var (x1, x2) = (Parameter(typeof(int), "x"), Parameter(typeof(int), "x"));
+        var (y1, y2) = (Parameter(typeof(int), "x"), Parameter(typeof(int), "x"));
+
+        // Two parameters or variables with the same name, returning the first or the second
+        AssertEquality(false, Lambda(x1, x1, x2), Lambda(y2, y1, y2));
+        AssertEquality(false, Block([x1, x2], x1), Block([y1, y2], y2));
+
+        // A parameter of the lambda and one of an outer lambda that isn't being compared
+        AssertEquality(false, Lambda(x1, x2), Lambda(y1, y1));
+
+        // The same body on both sides, x1 - x2 or x2 - x1
+        var difference = Subtract(x1, x2);
+        AssertEquality(true, Lambda(difference, x1, x2), Lambda(difference, x1, x2));
+        AssertEquality(false, Lambda(difference, x1, x2), Lambda(difference, x2, x1));
+
+        // Debug info can't be compared, except to itself. It has no hash code.
+        var debugInfo = Block(DebugInfo(SymbolDocument("test.cs"), 1, 1, 1, 2), Empty());
+        Assert.True(ExpressionEqualityComparer.Instance.Equals(Lambda(debugInfo, x1), Lambda(debugInfo, y1)));
+
+        // A nested lambda declaring a parameter that's already in scope shadows it, on one side or both, until it ends
+        AssertEquality(true, Lambda(Lambda(x1, x1), x1), Lambda(Lambda(y1, y1), y1));
+        AssertEquality(true, Lambda(Lambda(x2, x2), x1), Lambda(Lambda(y1, y1), y1));
+        AssertEquality(false, Lambda(Lambda(x1, x2), x1), Lambda(Lambda(y1, y1), y1));
+        AssertEquality(true, Lambda(Block(Lambda(x1, x1), x1), x1), Lambda(Block(Lambda(y2, y2), y1), y1));
+        AssertEquality(false, Lambda(Block(Lambda(x1, x1), x1), x1), Lambda(Block(Lambda(y2, y2), y2), y1));
+
+        // Nested catch blocks returning the message of the outer or the inner exception
+        var (e1, e2) = (Parameter(typeof(Exception), "e"), Parameter(typeof(Exception), "e"));
+        AssertEquality(true, NestedCatch(e1, e2, e1), NestedCatch(e2, e1, e2));
+        AssertEquality(false, NestedCatch(e1, e2, e1), NestedCatch(e1, e2, e2));
+
+        static Expression NestedCatch(ParameterExpression outer, ParameterExpression inner, ParameterExpression returned)
+            => TryCatch(
+                Constant(""),
+                Catch(outer, TryCatch(Constant(""), Catch(inner, Property(returned, nameof(Exception.Message))))));
+    }
+
+    [Fact]
     public void Entity_query_roots_of_different_types_are_not_equal()
     {
         var expressionComparer = ExpressionEqualityComparer.Instance;
@@ -163,6 +203,20 @@ public class ExpressionEqualityComparerTest
         Assert.Equal(expressionComparer.GetHashCode(root1), expressionComparer.GetHashCode(root2));
         Assert.False(expressionComparer.Equals(root1, derivedRoot));
         Assert.False(expressionComparer.Equals(derivedRoot, root1));
+    }
+
+    // Compares in both directions, and checks that equal expressions have the same hash code
+    private static void AssertEquality(bool expected, Expression a, Expression b)
+    {
+        var expressionComparer = ExpressionEqualityComparer.Instance;
+
+        Assert.Equal(expected, expressionComparer.Equals(a, b));
+        Assert.Equal(expected, expressionComparer.Equals(b, a));
+
+        if (expected)
+        {
+            Assert.Equal(expressionComparer.GetHashCode(a), expressionComparer.GetHashCode(b));
+        }
     }
 
     private class DerivedEntityQueryRootExpression(IEntityType entityType) : EntityQueryRootExpression(entityType);

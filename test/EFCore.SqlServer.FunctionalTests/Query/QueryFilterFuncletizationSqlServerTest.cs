@@ -30,6 +30,32 @@ WHERE [f].[IsEnabled] = @ef_filter__Field AND [f].[IsEnabled] = @Field
 """);
     }
 
+    public override void DbContext_property_parameter_does_not_clash_with_closure_parameter_of_same_name()
+    {
+        base.DbContext_property_parameter_does_not_clash_with_closure_parameter_of_same_name();
+
+        AssertSql(
+            """
+@ef_filter__Field1='False'
+@ef_filter__Field='True'
+@ef_filter__Field0='True'
+
+SELECT [f].[Id], [f].[IsEnabled]
+FROM [FieldFilter] AS [f]
+WHERE [f].[IsEnabled] = @ef_filter__Field1 AND [f].[IsEnabled] <> @ef_filter__Field AND [f].[IsEnabled] <> @ef_filter__Field0
+""",
+            //
+            """
+@ef_filter__Field1='True'
+@ef_filter__Field='False'
+@ef_filter__Field0='False'
+
+SELECT [f].[Id], [f].[IsEnabled]
+FROM [FieldFilter] AS [f]
+WHERE [f].[IsEnabled] = @ef_filter__Field1 AND [f].[IsEnabled] <> @ef_filter__Field AND [f].[IsEnabled] <> @ef_filter__Field0
+""");
+    }
+
     public override void DbContext_field_is_parameterized()
     {
         base.DbContext_field_is_parameterized();

@@ -557,6 +557,64 @@ public abstract class NonSharedModelBulkUpdatesRelationalTestBase(NonSharedFixtu
             });
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Update_complex_type_with_flattened_parameter_name_collision(bool async)
+    {
+        var factory = await InitializeNonSharedTest<PoolableDbContext>(
+            onModelCreating: b =>
+            {
+                var entity = b.Entity<FlattenedNameCustomer>();
+                entity.Property(e => e.Id).ValueGeneratedNever();
+                entity.ComplexProperty(
+                    e => e.Billing, cb =>
+                    {
+                        // Billing.Address_City and Billing.Address.City would otherwise both map to Billing_Address_City
+                        cb.Property(e => e.Address_City).HasColumnName("LegacyCity");
+                        cb.ComplexProperty(e => e.Address);
+                    });
+            },
+            seed: context =>
+            {
+                context.Add(
+                    new FlattenedNameCustomer
+                    {
+                        Id = 1,
+                        Billing = new FlattenedNameDetails { Address_City = "Calliaqua", Address = new FlattenedNameAddress { City = "Kingstown" } }
+                    });
+                return context.SaveChangesAsync();
+            });
+        await using var context = factory.CreateDbContext();
+        var query = context.Set<FlattenedNameCustomer>();
+        // Both properties are set from runtime parameters named complex_type_{parameter}_Address_City
+        var details = new FlattenedNameDetails { Address_City = "Kingstown", Address = new FlattenedNameAddress { City = "Calliaqua" } };
+        ClearLog();
+
+        Assert.Equal(
+            1, async
+                ? await query.ExecuteUpdateAsync(s => s.SetProperty(e => e.Billing, details))
+                : query.ExecuteUpdate(s => s.SetProperty(e => e.Billing, details)));
+        var customer = async ? await query.AsNoTracking().SingleAsync() : query.AsNoTracking().Single();
+        Assert.Equal("Kingstown", customer.Billing.Address_City);
+        Assert.Equal("Calliaqua", customer.Billing.Address.City);
+    }
+
+    protected class FlattenedNameCustomer
+    {
+        public int Id { get; set; }
+        public FlattenedNameDetails Billing { get; set; } = null!;
+    }
+
+    protected class FlattenedNameDetails
+    {
+        public string Address_City { get; set; } = null!;
+        public FlattenedNameAddress Address { get; set; } = null!;
+    }
+
+    protected class FlattenedNameAddress
+    {
+        public string City { get; set; } = null!;
+    }
+
     protected class JsonPairItem
     {
         public int Id { get; set; }

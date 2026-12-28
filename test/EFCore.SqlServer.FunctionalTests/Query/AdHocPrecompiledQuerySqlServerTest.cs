@@ -8,6 +8,30 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class AdHocPrecompiledQuerySqlServerTest(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
     : AdHocPrecompiledQueryRelationalTestBase(fixture, testOutputHelper)
 {
+    public override async Task Query_filter_parameter_name_collision(bool async)
+    {
+        await base.Query_filter_parameter_name_collision(async);
+
+        AssertSql(
+            """
+@ef_filter__Tenant1='1'
+@ef_filter__Tenant='2'
+
+SELECT TOP(2) [i].[Id]
+FROM [Items] AS [i]
+WHERE [i].[Tenant] = @ef_filter__Tenant1 AND [i].[Tenant] <> @ef_filter__Tenant
+""",
+            //
+            """
+@ef_filter__Tenant1='2'
+@ef_filter__Tenant='1'
+
+SELECT TOP(2) [i].[Id]
+FROM [Items] AS [i]
+WHERE [i].[Tenant] = @ef_filter__Tenant1 AND [i].[Tenant] <> @ef_filter__Tenant
+""");
+    }
+
     public override async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
     {
         await base.Model_JSON_reader_is_not_used_for_native_collection_transport(async);
@@ -581,6 +605,21 @@ ORDER BY [o].[Id]
             """
 SELECT [o].[Owned_Address_City], [o].[Owned_Address_Country_Code], [o].[Owned_JsonAddress], JSON_VALUE([o].[JsonOwned], '$.Address.City') AS [JsonOwnedCity]
 FROM [Owners] AS [o]
+""");
+    }
+
+    public override async Task Complex_property_compared_to_same_parameter_twice()
+    {
+        await base.Complex_property_compared_to_same_parameter_twice();
+
+        AssertSql(
+            """
+@entity_equality_address_City='Perth' (Size = 4000)
+@entity_equality_address_Country_Code='AU' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [Customers] AS [c]
+WHERE [c].[Home_City] = @entity_equality_address_City AND [c].[Home_Country_Code] = @entity_equality_address_Country_Code
 """);
     }
 

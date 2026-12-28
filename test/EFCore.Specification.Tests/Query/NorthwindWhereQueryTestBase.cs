@@ -1007,6 +1007,42 @@ public abstract class NorthwindWhereQueryTestBase<TFixture>(TFixture fixture) : 
             ss => ss.Set<Customer>().Where(lambda));
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))] // #30383
+    public virtual async Task Where_expression_invoke_parameters_are_compared_by_declaration_in_query_cache(bool async)
+    {
+        // The nested lambda declares the same parameter as the outer lambda. The second query is compared with the cached one.
+        await AssertQuery(async, ss => ss.Set<Customer>().Where(SharedParameter()));
+        await AssertQuery(async, ss => ss.Set<Customer>().Where(SharedParameter()));
+
+        // The nested lambda has two parameters with the same name, and uses one or the other
+        await AssertQuery(async, ss => ss.Set<Customer>().Where(SameName(useCity: true)));
+        await AssertQuery(async, ss => ss.Set<Customer>().Where(SameName(useCity: false)));
+
+        static Expression<Func<Customer, bool>> SharedParameter()
+        {
+            Expression<Func<Customer, bool>> predicate = c => c.CustomerID == "ALFKI";
+
+            return Expression.Lambda<Func<Customer, bool>>(
+                Expression.Invoke(predicate, predicate.Parameters), predicate.Parameters);
+        }
+
+        static Expression<Func<Customer, bool>> SameName(bool useCity)
+        {
+            var customer = Expression.Parameter(typeof(Customer), "c");
+            var city = Expression.Parameter(typeof(string), "s");
+            var contactTitle = Expression.Parameter(typeof(string), "s");
+            var predicate = Expression.Lambda<Func<string, string, bool>>(
+                Expression.NotEqual(useCity ? city : contactTitle, Expression.Constant("Owner")), city, contactTitle);
+
+            return Expression.Lambda<Func<Customer, bool>>(
+                Expression.Invoke(
+                    predicate,
+                    Expression.Property(customer, nameof(Customer.City)),
+                    Expression.Property(customer, nameof(Customer.ContactTitle))),
+                customer);
+        }
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Where_ternary_boolean_condition_true(bool async)
     {

@@ -1292,6 +1292,30 @@ WHERE (c["Fax"] = null)
                 AssertSql("ReadItem(None, ALFKI)");
             });
 
+    public override Task Where_expression_invoke_parameters_are_compared_by_declaration_in_query_cache(bool async)
+        => Fixture.NoSyncTest(
+            async, async a =>
+            {
+                await base.Where_expression_invoke_parameters_are_compared_by_declaration_in_query_cache(a);
+
+                AssertSql(
+                    "ReadItem(None, ALFKI)",
+                    //
+                    "ReadItem(None, ALFKI)",
+                    //
+                    """
+SELECT VALUE c
+FROM root c
+WHERE (c["City"] != "Owner")
+""",
+                    //
+                    """
+SELECT VALUE c
+FROM root c
+WHERE (c["ContactTitle"] != "Owner")
+""");
+            });
+
     public override Task Where_ternary_boolean_condition_true(bool async)
         => Fixture.NoSyncTest(
             async, async a =>
