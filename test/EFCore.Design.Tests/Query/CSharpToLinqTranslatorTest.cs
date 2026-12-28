@@ -527,6 +527,18 @@ class TestContainer
             () => typeof(ParameterExpression[]),
             "typeof(ParameterExpression[])");
 
+    [Fact]
+    public void Implicit_conversion_to_nullable_in_lambda()
+        => AssertExpression(
+            () => (Func<IQueryable<int>, IQueryable<int?>>)(q => q.Select<int, int?>(x => x)),
+            "(Func<IQueryable<int>, IQueryable<int?>>)(q => q.Select<int, int?>(x => x))");
+
+    [Fact]
+    public void Implicit_conversion_to_nullable_in_argument()
+        => AssertExpression(
+            () => (Func<int, IEnumerable<int?>>)(n => Enumerable.Empty<int?>().Append(n)),
+            "(Func<int, IEnumerable<int?>>)(n => Enumerable.Empty<int?>().Append(n))");
+
     protected virtual void AssertExpression<T>(Expression<Func<T>> expected, string code)
         => AssertExpression(
             expected.Body,
