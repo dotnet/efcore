@@ -106,6 +106,53 @@ public abstract class ToSqlQueryTestBase(NonSharedFixture fixture) : NonSharedMo
         public long? Count { get; set; }
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task FromSql_uses_the_same_owner_key_for_projection_and_owned_navigation_join(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<OwnedRowWithDefiningQueryContext>(
+            seed: async context =>
+            {
+                context.Add(new OwnedRowWithDefiningQueryContext.OwnedRow
+                {
+                    Details = new OwnedRowWithDefiningQueryContext.OwnedDetails { Value = "owned value" }
+                });
+                await context.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<OwnedRowWithDefiningQueryContext.OwnedRow>()
+            .FromSqlRaw("SELECT StoredId AS Id FROM OwnedRows")
+            .AsNoTracking();
+        var rows = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal("owned value", Assert.Single(rows).Details.Value);
+    }
+
+    protected class OwnedRowWithDefiningQueryContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<OwnedRow>(b =>
+            {
+                b.ToTable("OwnedRows", t => t.Property(r => r.Id).HasColumnName("StoredId"));
+                b.ToSqlQuery("SELECT StoredId AS Id FROM OwnedRows");
+                b.OwnsOne(r => r.Details, o => o.ToTable("OwnedRows"));
+                b.Navigation(r => r.Details).IsRequired();
+            });
+
+        public class OwnedRow
+        {
+            public int Id { get; set; }
+            public OwnedDetails Details { get; set; } = null!;
+        }
+
+        public class OwnedDetails
+        {
+            public string Value { get; set; } = null!;
+        }
+    }
+
     public void UseTransaction(DatabaseFacade facade, IDbContextTransaction transaction)
         => facade.UseTransaction(transaction.GetDbTransaction());
 

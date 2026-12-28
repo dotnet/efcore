@@ -5,6 +5,13 @@ namespace Microsoft.EntityFrameworkCore.Query;
 
 public class AdHocMiscellaneousQuerySqliteTest(NonSharedFixture fixture) : AdHocMiscellaneousQueryRelationalTestBase(fixture)
 {
+    public override async Task FromSql_reads_table_columns_when_the_entity_also_maps_to_a_view(bool async)
+    {
+        await base.FromSql_reads_table_columns_when_the_entity_also_maps_to_a_view(async);
+
+        AssertSql("SELECT Id, Note FROM Entries");
+    }
+
     protected override ITestStoreFactory NonSharedTestStoreFactory
         => SqliteTestStoreFactory.Instance;
 

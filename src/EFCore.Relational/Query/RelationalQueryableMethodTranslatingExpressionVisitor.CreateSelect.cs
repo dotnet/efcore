@@ -506,26 +506,31 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         return null;
     }
 
-    private SelectExpression GenerateSingleTableSelect(IEntityType entityType, ITableBase table, TableExpressionBase tableExpression)
+    private SelectExpression GenerateSingleTableSelect(
+        IEntityType entityType,
+        ITableBase table,
+        TableExpressionBase tableExpression,
+        ITableBase? columnNameTable = null)
     {
         var alias = tableExpression.Alias!;
 
         var propertyMap = new Dictionary<IProperty, ColumnExpression>();
         foreach (var property in entityType.GetPropertiesInHierarchy())
         {
-            propertyMap[property] = CreateColumnExpression(property, table, alias, nullable: false);
+            propertyMap[property] = CreateColumnExpression(property, table, alias, nullable: false, columnNameTable);
         }
 
         var complexPropertyMap = new Dictionary<IComplexProperty, Expression>();
         foreach (var complexProperty in entityType.GetAllBaseTypes().Concat(entityType.GetDerivedTypesInclusive())
                      .SelectMany(t => t.GetDeclaredComplexProperties()))
         {
-            complexPropertyMap[complexProperty] = ProcessComplexProperty(complexProperty, table, alias, containerNullable: false);
+            complexPropertyMap[complexProperty] = ProcessComplexProperty(
+                complexProperty, table, alias, containerNullable: false, columnNameTable);
         }
 
         var tableMap = new Dictionary<ITableBase, string> { [table] = alias };
         var projection = new StructuralTypeProjectionExpression(entityType, propertyMap, complexPropertyMap, tableMap: tableMap);
-        AddJsonNavigationBindings(entityType, projection, propertyMap, tableMap);
+        AddJsonNavigationBindings(entityType, projection, propertyMap, tableMap, columnNameTable);
 
         var identifier = new List<(ColumnExpression Column, ValueComparer Comparer)>();
 
@@ -551,25 +556,27 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         IComplexProperty complexProperty,
         ITableBase table,
         string tableAlias,
-        bool containerNullable)
+        bool containerNullable,
+        ITableBase? columnNameTable = null)
     {
         var complexType = complexProperty.ComplexType;
         var isNullable = containerNullable || complexProperty.IsNullable;
         if (complexType.IsMappedToJson())
         {
-            return GenerateComplexJsonShaper(complexProperty, table, tableAlias, containerNullable);
+            return GenerateComplexJsonShaper(complexProperty, table, tableAlias, containerNullable, columnNameTable);
         }
 
         var propertyMap = new Dictionary<IProperty, ColumnExpression>();
         foreach (var property in complexType.GetProperties())
         {
-            propertyMap[property] = CreateColumnExpression(property, table, tableAlias, isNullable);
+            propertyMap[property] = CreateColumnExpression(property, table, tableAlias, isNullable, columnNameTable);
         }
 
         var complexPropertyMap = new Dictionary<IComplexProperty, Expression>();
         foreach (var nestedComplexProperty in complexType.GetComplexProperties())
         {
-            complexPropertyMap[nestedComplexProperty] = ProcessComplexProperty(nestedComplexProperty, table, tableAlias, isNullable);
+            complexPropertyMap[nestedComplexProperty] = ProcessComplexProperty(
+                nestedComplexProperty, table, tableAlias, isNullable, columnNameTable);
         }
 
         return new RelationalStructuralTypeShaperExpression(
@@ -582,7 +589,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         IComplexProperty complexProperty,
         ITableBase table,
         string tableAlias,
-        bool containerNullable)
+        bool containerNullable,
+        ITableBase? columnNameTable)
     {
         Check.DebugAssert(complexProperty.ComplexType.IsMappedToJson());
 
@@ -592,7 +600,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         return GenerateComplexJsonShaper(
             complexProperty,
             containerColumn,
-            containerColumn.Name,
+            GetColumnName(complexProperty, containerColumn, columnNameTable),
             containerColumn.ProviderClrType,
             containerColumn.StoreTypeMapping,
             tableAlias,
@@ -646,9 +654,13 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
     /// <summary>
     ///     Used to create a <see cref="SelectExpression" /> representing a query of the given entity type, when its table expression has
     ///     already been constructed externally. This overload is used for cases such as <see cref="FromSqlExpression" />,
-    ///     <see cref="TableValuedFunctionExpression" />, etc.
+    ///     <see cref="TableValuedFunctionExpression" />, etc. The columns are the ones of the table of the table expression, with the names
+    ///     that they have in <paramref name="columnNameTable" />, if given.
     /// </summary>
-    private SelectExpression CreateSelect(IEntityType entityType, TableExpressionBase tableExpressionBase)
+    private SelectExpression CreateSelect(
+        IEntityType entityType,
+        TableExpressionBase tableExpressionBase,
+        ITableBase? columnNameTable = null)
     {
         if ((entityType.BaseType != null || entityType.GetDirectlyDerivedTypes().Any())
             && entityType.FindDiscriminatorProperty() == null)
@@ -661,7 +673,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             throw new UnreachableException("SelectExpression with unexpected missing table");
         }
 
-        var select = GenerateSingleTableSelect(entityType, table, tableExpressionBase);
+        var select = GenerateSingleTableSelect(entityType, table, tableExpressionBase, columnNameTable);
         AddEntitySelectConditions(select, entityType);
 
         return select;
@@ -797,7 +809,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         IEntityType entityType,
         StructuralTypeProjectionExpression projection,
         Dictionary<IProperty, ColumnExpression> propertyExpressions,
-        Dictionary<ITableBase, string> tableMap)
+        Dictionary<ITableBase, string> tableMap,
+        ITableBase? columnNameTable = null)
     {
         foreach (var ownedJsonNavigation in entityType.GetNavigationsInHierarchy()
                      .Where(n => n.ForeignKey.IsOwnership
@@ -824,7 +837,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 || ownedJsonNavigation.IsCollection;
 
             var column = new ColumnExpression(
-                containerColumn.Name,
+                GetColumnName(ownedJsonNavigation, containerColumn, columnNameTable),
                 tableAlias,
                 containerColumn,
                 containerColumnTypeMapping.ClrType,
@@ -1021,8 +1034,25 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         IProperty property,
         ITableBase table,
         string tableAlias,
-        bool nullable)
-        => CreateColumnExpression(property, table.FindColumn(property)!, tableAlias, nullable);
+        bool nullable,
+        ITableBase? columnNameTable = null)
+    {
+        var column = CreateColumnExpression(property, table.FindColumn(property)!, tableAlias, nullable);
+
+        // The properties sharing a column can be different ones in the two tables, so only the nullability of the property matters
+        return columnNameTable == null || columnNameTable == table
+            ? column
+            : new ColumnExpression(
+                GetColumnName(property, column.Column!, columnNameTable),
+                tableAlias,
+                column.Column,
+                column.Type,
+                column.TypeMapping,
+                nullable || property.IsColumnNullable());
+    }
+
+    private static string GetColumnName(IPropertyBase property, IColumnBase column, ITableBase? columnNameTable)
+        => (columnNameTable?.FindColumn(property) ?? column).Name;
 
     private static ColumnExpression CreateColumnExpression(
         IProperty property,
