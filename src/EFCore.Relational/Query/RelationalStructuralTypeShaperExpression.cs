@@ -112,7 +112,9 @@ public class RelationalStructuralTypeShaperExpression : StructuralTypeShaperExpr
             var body = baseCondition.Body;
             var valueBufferParameter = baseCondition.Parameters[0];
             Expression? condition = null;
-            var requiredNonPkProperties = entityType.GetRequiredNonPkProperties();
+            var requiredNonPkProperties = entityType.GetRequiredNonPkProperties()
+                .Where(p => p is not IProperty property || property.IsAutoLoaded)
+                .ToList();
             if (requiredNonPkProperties.Count > 0)
             {
                 condition = requiredNonPkProperties
@@ -122,7 +124,9 @@ public class RelationalStructuralTypeShaperExpression : StructuralTypeShaperExpr
                     .Aggregate(AndAlso);
             }
 
-            var allNonPrincipalSharedNonPkProperties = entityType.GetNonPrincipalSharedNonPkProperties(table);
+            var allNonPrincipalSharedNonPkProperties = entityType.GetNonPrincipalSharedNonPkProperties(table)
+                .Where(p => p is not IProperty property || property.IsAutoLoaded)
+                .ToList();
             // We don't need condition for nullable property if there exist at least one required property which is non shared.
             if (allNonPrincipalSharedNonPkProperties.Count != 0
                 && allNonPrincipalSharedNonPkProperties.All(p => p.IsNullable()))
