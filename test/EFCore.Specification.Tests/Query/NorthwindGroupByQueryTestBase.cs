@@ -4931,6 +4931,65 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
                 .Select(g => new { g.Key, S = g.Sum(od => new[] { g.Count(), 0 }.Contains(2) ? od.UnitPrice : 0m) }),
             elementSorter: e => e.Key);
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_in_nested_Any_and_All_predicate(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Any = ss.Set<Employee>().Any(e => e.EmployeeID > g.Max<Order, uint?>(o => o.EmployeeID)),
+                    All = ss.Set<Employee>().All(e => e.EmployeeID <= g.Max<Order, uint?>(o => o.EmployeeID)),
+                    AnyOverEmpty = ss.Set<Employee>().Where(e => e.City == "Nowhere")
+                        .Any(e => e.EmployeeID > g.Max<Order, uint?>(o => o.EmployeeID)),
+                    AllOverEmpty = ss.Set<Employee>().Where(e => e.City == "Nowhere")
+                        .All(e => e.EmployeeID <= g.Max<Order, uint?>(o => o.EmployeeID))
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_projected_aggregate_in_nested_Any_in_Where(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new { g.Key, Max = g.Max<Order, uint?>(o => o.EmployeeID) })
+                .Where(x => ss.Set<Employee>().Any(e => e.EmployeeID > x.Max)),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_projected_aggregate_in_nested_Any_over_Join_and_in_doubly_nested_Any(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new { g.Key, Max = g.Max<Order, uint?>(o => o.EmployeeID) })
+                .Select(x => new
+                {
+                    x.Key,
+                    Join = ss.Set<Employee>()
+                        .Join(ss.Set<Employee>(), e => (uint?)e.EmployeeID, e2 => e2.EmployeeID + x.Max, (e, e2) => e.EmployeeID)
+                        .Any(),
+                    Nested = ss.Set<Employee>().Any(
+                        e => ss.Set<Employee>().Any(e2 => e2.ReportsTo == e.EmployeeID && e2.EmployeeID > x.Max))
+                }),
+            elementSorter: e => e.Key);
+
+    // The minimum is null for some groups, and so is ReportsTo for one employee.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_nullable_aggregate_as_item_of_nested_Contains(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Contains = ss.Set<Employee>().Select(e => e.ReportsTo)
+                        .Contains(g.Min<Order, uint?>(o => o.EmployeeID < 5 ? null : o.EmployeeID)),
+                    NotContains = !ss.Set<Employee>().Select(e => e.ReportsTo)
+                        .Contains(g.Min<Order, uint?>(o => o.EmployeeID < 5 ? null : o.EmployeeID))
+                }),
+            elementSorter: e => e.Key);
+
     #endregion
 
     #region GroupByAndDistinctWithCorrelatedCollection

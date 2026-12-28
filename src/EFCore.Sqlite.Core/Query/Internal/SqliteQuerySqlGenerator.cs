@@ -38,6 +38,22 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
             return;
         }
 
+        // SQLite allows an outer query's aggregate in a subquery's WHERE and ON only if the subquery is
+        // itself an aggregate query, so count the rows instead of checking for their existence (#40030).
+        if (existsExpression.Subquery is { GroupBy: [], Having: null, Offset: null, Limit: null } subquery
+            && OuterAggregateFindingVisitor.ContainsOuterAggregate(subquery))
+        {
+            Sql.Append("(");
+            var projection = new ProjectionExpression(new SqlFragmentExpression("COUNT(*)"), "");
+            Visit(
+                new ScalarSubqueryExpression(
+                    subquery.Update(
+                        subquery.Tables, subquery.Predicate, projections: [projection],
+                        groupBy: [], having: null, orderings: [], offset: null, limit: null)));
+            Sql.Append(negated ? " = 0)" : " > 0)");
+            return;
+        }
+
         base.GenerateExists(existsExpression, negated);
 
         static SqlExpression? SingletonValue(SelectExpression select)
@@ -678,5 +694,52 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
         };
 
         return precedence != default;
+    }
+
+    // Finds aggregates in the WHERE and ON of a subquery. As the subquery's own aggregates aren't allowed there,
+    // these can only be over an outer query. Nested subqueries are skipped, since SQLite applies its rule to
+    // each of them separately; that includes VALUES, whose rows are generated as a SELECT.
+    private sealed class OuterAggregateFindingVisitor : ExpressionVisitor
+    {
+        private bool _found;
+
+        public static bool ContainsOuterAggregate(SelectExpression subquery)
+        {
+            var visitor = new OuterAggregateFindingVisitor();
+            visitor.Visit(subquery.Predicate);
+            foreach (var table in subquery.Tables)
+            {
+                visitor.Visit(table);
+            }
+
+            return visitor._found;
+        }
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+        {
+            switch (node)
+            {
+                case SelectExpression or ValuesExpression:
+                    return node;
+
+                case SqliteAggregateFunctionExpression:
+                case SqlFunctionExpression { IsBuiltIn: true } function when IsAggregate(function):
+                    _found = true;
+                    return node;
+
+                default:
+                    return _found ? node : base.Visit(node);
+            }
+        }
+
+        private static bool IsAggregate(SqlFunctionExpression function)
+            => function.Name.ToUpperInvariant() switch
+            {
+                "COUNT" or "SUM" or "AVG" or "GROUP_CONCAT" or "EF_SUM" or "EF_AVG" or "EF_MIN" or "EF_MAX" or "EXTENT" => true,
+                // With several arguments, these are scalar functions.
+                "MIN" or "MAX" or "COLLECT" or "GUNION" => function.Arguments is [_],
+                _ => false
+            };
     }
 }
