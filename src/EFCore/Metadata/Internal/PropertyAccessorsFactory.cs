@@ -400,43 +400,62 @@ public class PropertyAccessorsFactory
             [Expression.Constant(collectionDepth)]);
 
         var listCountProperty = GetCollectionCountProperty(instanceExpression.Type);
-        var isNull = Expression.Equal(instanceExpression, Expression.Constant(null, instanceExpression.Type));
-        var isOutOfRange = Expression.OrElse(
-            Expression.LessThan(indexExpression, Expression.Constant(0)),
-            Expression.GreaterThanOrEqual(
-                indexExpression, Expression.Property(instanceExpression, listCountProperty)));
 
-        isMissingExpression = shouldThrowIfMissing ? null : Expression.OrElse(isNull, isOutOfRange);
-
-        if (shouldThrowIfMissing
-            && complexProperty.DeclaringType.Model
-                .FindRuntimeAnnotationValue(CoreAnnotationNames.DetailedErrorsEnabled) is true)
+        if (shouldThrowIfMissing)
         {
-            instanceExpression = Expression.Condition(
-                isNull,
-                Expression.Throw(
-                    Expression.New(
-                        InvalidOperationConstructor,
-                        Expression.Call(
-                            ComplexCollectionNotInitializedMethod,
-                            Expression.Constant(complexProperty.DeclaringType.ShortNameChain()),
-                            Expression.Constant(complexProperty.Name))),
-                    instanceExpression.Type),
-                Expression.Condition(
-                    isOutOfRange,
-                    Expression.Throw(
-                        Expression.New(
-                            InvalidOperationConstructor,
-                            Expression.Call(
-                                ComplexCollectionOrdinalOutOfRangeMethod,
-                                Expression.Convert(indexExpression, typeof(object)),
-                                Expression.Constant(complexProperty.DeclaringType.ShortNameChain()),
-                                Expression.Constant(complexProperty.Name),
-                                Expression.Convert(
-                                    Expression.Property(instanceExpression, listCountProperty),
-                                    typeof(object)))),
-                        instanceExpression.Type),
-                    instanceExpression));
+            isMissingExpression = null;
+
+            if (complexProperty.DeclaringType.Model
+                .FindRuntimeAnnotationValue(CoreAnnotationNames.DetailedErrorsEnabled) is true)
+            {
+                var collectionVariable = Expression.Variable(instanceExpression.Type, "collection");
+                var isNull = Expression.Equal(
+                    collectionVariable, Expression.Constant(null, instanceExpression.Type));
+                var isOutOfRange = Expression.OrElse(
+                    Expression.LessThan(indexExpression, Expression.Constant(0)),
+                    Expression.GreaterThanOrEqual(
+                        indexExpression, Expression.Property(collectionVariable, listCountProperty)));
+
+                instanceExpression = Expression.Block(
+                    [collectionVariable],
+                    Expression.Assign(collectionVariable, instanceExpression),
+                    Expression.Condition(
+                        isNull,
+                        Expression.Throw(
+                            Expression.New(
+                                InvalidOperationConstructor,
+                                Expression.Call(
+                                    ComplexCollectionNotInitializedMethod,
+                                    Expression.Constant(complexProperty.DeclaringType.ShortNameChain()),
+                                    Expression.Constant(complexProperty.Name))),
+                            instanceExpression.Type),
+                        Expression.Condition(
+                            isOutOfRange,
+                            Expression.Throw(
+                                Expression.New(
+                                    InvalidOperationConstructor,
+                                    Expression.Call(
+                                        ComplexCollectionOrdinalOutOfRangeMethod,
+                                        Expression.Convert(indexExpression, typeof(object)),
+                                        Expression.Constant(complexProperty.DeclaringType.ShortNameChain()),
+                                        Expression.Constant(complexProperty.Name),
+                                        Expression.Convert(
+                                            Expression.Property(collectionVariable, listCountProperty),
+                                            typeof(object)))),
+                                instanceExpression.Type),
+                            collectionVariable)));
+            }
+        }
+        else
+        {
+            var isNull = Expression.Equal(
+                instanceExpression, Expression.Constant(null, instanceExpression.Type));
+            var isOutOfRange = Expression.OrElse(
+                Expression.LessThan(indexExpression, Expression.Constant(0)),
+                Expression.GreaterThanOrEqual(
+                    indexExpression, Expression.Property(instanceExpression, listCountProperty)));
+
+            isMissingExpression = Expression.OrElse(isNull, isOutOfRange);
         }
 
         return Expression.MakeIndex(
