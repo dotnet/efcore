@@ -1,6 +1,8 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Sqlite.Internal;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 public class AdHocMiscellaneousQuerySqliteTest(NonSharedFixture fixture) : AdHocMiscellaneousQueryRelationalTestBase(fixture)
@@ -1324,4 +1326,16 @@ LEFT JOIN (
     }
 
     #endregion
+
+    public override async Task DefaultIfEmpty_with_outer_value_using_same_value_converter(bool async)
+        => Assert.Equal(
+            SqliteStrings.ApplyNotSupported,
+            (await Assert.ThrowsAsync<InvalidOperationException>(()
+                => base.DefaultIfEmpty_with_outer_value_using_same_value_converter(async))).Message);
+
+    public override async Task DefaultIfEmpty_with_conditional_constants_over_value_converter(bool async)
+        => Assert.Equal(
+            SqliteStrings.ApplyNotSupported,
+            (await Assert.ThrowsAsync<InvalidOperationException>(()
+                => base.DefaultIfEmpty_with_conditional_constants_over_value_converter(async))).Message);
 }
