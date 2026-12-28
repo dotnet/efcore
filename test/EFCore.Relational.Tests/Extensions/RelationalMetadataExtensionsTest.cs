@@ -348,6 +348,40 @@ public class RelationalMetadataExtensionsTest
     }
 
     [Fact]
+    public void GetConstraintName_uses_base_table_for_TPT_alternate_key()
+    {
+        var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
+
+        modelBuilder.Entity<TptPerson>().UseTptMappingStrategy().ToTable("People");
+        modelBuilder.Entity<TptCustomer>().ToTable("Customers");
+        var foreignKey = modelBuilder.Entity<TptOrder>().ToTable("Orders")
+            .HasOne(o => o.Customer).WithMany()
+            .HasForeignKey(o => o.CustomerCode)
+            .HasPrincipalKey(c => c.Code)
+            .Metadata;
+
+        modelBuilder.FinalizeModel();
+
+        Assert.Equal("FK_Orders_People_CustomerCode", foreignKey.GetDefaultName());
+        Assert.Equal("FK_Orders_People_CustomerCode", foreignKey.GetConstraintName());
+    }
+
+    private class TptPerson
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = null!;
+    }
+
+    private sealed class TptCustomer : TptPerson;
+
+    private sealed class TptOrder
+    {
+        public int Id { get; set; }
+        public string CustomerCode { get; set; } = null!;
+        public TptCustomer Customer { get; set; } = null!;
+    }
+
+    [Fact]
     public void Can_get_and_set_foreign_key_excluded_from_migrations()
     {
         var modelBuilder = new ModelBuilder();
