@@ -673,6 +673,11 @@ public abstract partial class ModelBuilderTest
         public abstract TestPropertyBuilder<TProperty> HasConversion<TProvider>(
             Expression<Func<TProperty, TProvider>> convertToProviderExpression,
             Expression<Func<TProvider, TProperty>> convertFromProviderExpression,
+            ProviderValueSemantics providerValueSemantics);
+
+        public abstract TestPropertyBuilder<TProperty> HasConversion<TProvider>(
+            Expression<Func<TProperty, TProvider>> convertToProviderExpression,
+            Expression<Func<TProvider, TProperty>> convertFromProviderExpression,
             ValueComparer? valueComparer);
 
         public abstract TestPropertyBuilder<TProperty> HasConversion<TProvider>(
@@ -850,6 +855,11 @@ public abstract partial class ModelBuilderTest
         public abstract TestComplexTypePropertyBuilder<TProperty> HasConversion<TProvider>(
             Expression<Func<TProperty, TProvider>> convertToProviderExpression,
             Expression<Func<TProvider, TProperty>> convertFromProviderExpression,
+            ProviderValueSemantics providerValueSemantics);
+
+        public abstract TestComplexTypePropertyBuilder<TProperty> HasConversion<TProvider>(
+            Expression<Func<TProperty, TProvider>> convertToProviderExpression,
+            Expression<Func<TProvider, TProperty>> convertFromProviderExpression,
             ValueComparer? valueComparer);
 
         public abstract TestComplexTypePropertyBuilder<TProperty> HasConversion<TProvider>(
@@ -921,6 +931,11 @@ public abstract partial class ModelBuilderTest
         public abstract TestComplexCollectionTypePropertyBuilder<TProperty> HasConversion<TProvider>(
             Expression<Func<TProperty, TProvider>> convertToProviderExpression,
             Expression<Func<TProvider, TProperty>> convertFromProviderExpression);
+
+        public abstract TestComplexCollectionTypePropertyBuilder<TProperty> HasConversion<TProvider>(
+            Expression<Func<TProperty, TProvider>> convertToProviderExpression,
+            Expression<Func<TProvider, TProperty>> convertFromProviderExpression,
+            ProviderValueSemantics providerValueSemantics);
 
         public abstract TestComplexCollectionTypePropertyBuilder<TProperty> HasConversion<TProvider>(
             Expression<Func<TProperty, TProvider>> convertToProviderExpression,

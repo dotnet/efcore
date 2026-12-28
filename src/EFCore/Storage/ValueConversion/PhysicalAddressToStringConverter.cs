@@ -40,7 +40,8 @@ public class PhysicalAddressToStringConverter : ValueConverter<PhysicalAddress?,
         : base(
             ToString(),
             ToPhysicalAddress(),
-            DefaultHints.With(mappingHints))
+            DefaultHints.With(mappingHints),
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: false))
     {
     }
 

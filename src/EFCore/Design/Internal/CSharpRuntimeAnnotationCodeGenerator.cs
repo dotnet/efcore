@@ -372,6 +372,19 @@ public class CSharpRuntimeAnnotationCodeGenerator(CSharpRuntimeAnnotationCodeGen
         ValueConverter converter,
         CSharpRuntimeAnnotationCodeGeneratorParameters parameters,
         ICSharpHelper codeHelper)
+        => Create(converter, parameters, codeHelper, forConversionOnly: false);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static void Create(
+        ValueConverter converter,
+        CSharpRuntimeAnnotationCodeGeneratorParameters parameters,
+        ICSharpHelper codeHelper,
+        bool forConversionOnly)
     {
         if (TryCreateInstanceConverter(converter, parameters, codeHelper))
         {
@@ -385,11 +398,14 @@ public class CSharpRuntimeAnnotationCodeGenerator(CSharpRuntimeAnnotationCodeGen
             || jsonReaderWriterProperty == null)
         {
             var missingUnsafeAccessors = new HashSet<string>();
-            mainBuilder
-                .AppendLines(
-                    codeHelper.Expression(
-                        converter.ConstructorExpressionWithoutMappingHints, parameters.Namespaces, missingUnsafeAccessors),
-                    skipFinalNewline: true);
+            mainBuilder.AppendLines(
+                codeHelper.Expression(
+                    forConversionOnly
+                        ? converter.ConstructorExpressionForConversionOnly
+                        : converter.ConstructorExpressionWithoutMappingHints,
+                    parameters.Namespaces,
+                    missingUnsafeAccessors),
+                skipFinalNewline: true);
 
             Check.DebugAssert(
                 missingUnsafeAccessors.Count == 0,
@@ -582,7 +598,7 @@ public class CSharpRuntimeAnnotationCodeGenerator(CSharpRuntimeAnnotationCodeGen
                 .IncrementIndent();
             CreateJsonValueReaderWriter(jsonConvertedValueReaderWriter.InnerReaderWriter, parameters, codeHelper);
             mainBuilder.AppendLine(",");
-            Create(jsonConvertedValueReaderWriter.Converter, parameters, codeHelper);
+            Create(jsonConvertedValueReaderWriter.Converter, parameters, codeHelper, forConversionOnly: true);
             mainBuilder
                 .Append(")")
                 .DecrementIndent();
