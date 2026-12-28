@@ -438,6 +438,18 @@ class TestContainer
                 typeof(SomeEnum)),
             "CSharpToLinqTranslatorTest.SomeEnum.One | CSharpToLinqTranslatorTest.SomeEnum.Two");
 
+    [Theory, InlineData("CSharpToLinqTranslatorTest.SomeEnum.One < CSharpToLinqTranslatorTest.SomeEnum.Two", ExpressionType.LessThan),
+     InlineData("CSharpToLinqTranslatorTest.SomeEnum.One <= CSharpToLinqTranslatorTest.SomeEnum.Two", ExpressionType.LessThanOrEqual),
+     InlineData("CSharpToLinqTranslatorTest.SomeEnum.One > CSharpToLinqTranslatorTest.SomeEnum.Two", ExpressionType.GreaterThan),
+     InlineData("CSharpToLinqTranslatorTest.SomeEnum.One >= CSharpToLinqTranslatorTest.SomeEnum.Two", ExpressionType.GreaterThanOrEqual)]
+    public void Binary_enum_comparison(string code, ExpressionType binaryType)
+        => AssertExpression(
+            MakeBinary(
+                binaryType,
+                Convert(Constant(SomeEnum.One), typeof(int)),
+                Convert(Constant(SomeEnum.Two), typeof(int))),
+            code);
+
     [Fact]
     public void MemberAccess_array_length()
         => AssertExpression(
