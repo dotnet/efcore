@@ -445,6 +445,7 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
 
     [Theory, InlineData(typeof(SqliteDateTimeOffsetTypeMapping), typeof(DateTimeOffset)),
      InlineData(typeof(SqliteDateTimeTypeMapping), typeof(DateTime)), InlineData(typeof(SqliteDecimalTypeMapping), typeof(decimal)),
+     InlineData(typeof(SqliteDoubleTypeMapping), typeof(double)), InlineData(typeof(SqliteFloatTypeMapping), typeof(float)),
      InlineData(typeof(SqliteGuidTypeMapping), typeof(Guid)), InlineData(typeof(SqliteHalfTypeMapping), typeof(Half)),
      InlineData(typeof(SqliteULongTypeMapping), typeof(ulong))]
     public override void Create_and_clone_with_converter(Type mappingType, Type type)
@@ -812,6 +813,28 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
     }
 
     [Fact]
+    public override void Double_literal_generated_correctly()
+    {
+        var typeMapping = GetMapping(typeof(double));
+
+        Test_GenerateSqlLiteral_helper(typeMapping, double.PositiveInfinity, "9.0e+999");
+        Test_GenerateSqlLiteral_helper(typeMapping, double.NegativeInfinity, "-9.0e+999");
+        Test_GenerateSqlLiteral_helper(typeMapping, double.MinValue, "-1.7976931348623157E+308");
+        Test_GenerateSqlLiteral_helper(typeMapping, double.MaxValue, "1.7976931348623157E+308");
+    }
+
+    [Fact]
+    public override void Float_literal_generated_correctly()
+    {
+        var typeMapping = GetMapping(typeof(float));
+
+        Test_GenerateSqlLiteral_helper(typeMapping, float.PositiveInfinity, "9.0e+999");
+        Test_GenerateSqlLiteral_helper(typeMapping, float.NegativeInfinity, "-9.0e+999");
+        Test_GenerateSqlLiteral_helper(typeMapping, float.MinValue, "-3.4028235E+38");
+        Test_GenerateSqlLiteral_helper(typeMapping, float.MaxValue, "3.4028235E+38");
+    }
+
+    [Fact]
     public void Half_literal_generated_correctly()
     {
         var typeMapping = SqliteHalfTypeMapping.Default;
@@ -819,6 +842,8 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         Test_GenerateSqlLiteral_helper(typeMapping, Half.MinValue, "-65504");
         Test_GenerateSqlLiteral_helper(typeMapping, Half.MaxValue, "65504");
         Test_GenerateSqlLiteral_helper(typeMapping, (Half)3.14f, "3.140625");
+        Test_GenerateSqlLiteral_helper(typeMapping, Half.PositiveInfinity, "9.0e+999");
+        Test_GenerateSqlLiteral_helper(typeMapping, Half.NegativeInfinity, "-9.0e+999");
     }
 
     protected override DbContextOptions ContextOptions { get; }
