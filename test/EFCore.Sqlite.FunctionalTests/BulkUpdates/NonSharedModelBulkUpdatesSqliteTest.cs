@@ -145,6 +145,27 @@ ORDER BY "j"."Id"
 """);
     }
 
+    public override async Task Update_complex_type_with_flattened_parameter_name_collision(bool async)
+    {
+        await base.Update_complex_type_with_flattened_parameter_name_collision(async);
+
+        AssertSql(
+            """
+@complex_type_p_Address_City='Kingstown' (Size = 9)
+@complex_type_p_Address_City1='Calliaqua' (Size = 9)
+
+UPDATE "FlattenedNameCustomer" AS "f"
+SET "LegacyCity" = @complex_type_p_Address_City,
+    "Billing_Address_City" = @complex_type_p_Address_City1
+""",
+            //
+            """
+SELECT "f"."Id", "f"."LegacyCity", "f"."Billing_Address_City"
+FROM "FlattenedNameCustomer" AS "f"
+LIMIT 2
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
@@ -426,6 +447,53 @@ SET "ComplexThing_Prop1" = @complex_type_p_Prop1,
 
 UPDATE "Blogs" AS "b"
 SET "ComplexThing_Prop1" = @p
+""");
+    }
+
+    public override async Task Update_complex_type_preserves_distinct_paths_with_underscores(bool async)
+    {
+        await base.Update_complex_type_preserves_distinct_paths_with_underscores(async);
+
+        AssertSql(
+            """
+@complex_type_p_Address_Region_State='VIC' (Size = 3)
+@complex_type_p_Address_City='Perth' (Size = 5)
+@complex_type_p_Address_Region_State1='WA' (Size = 2)
+
+UPDATE "RegionCustomer" AS "r"
+SET "ReportedState" = @complex_type_p_Address_Region_State,
+    "Billing_Address_City" = @complex_type_p_Address_City,
+    "ActualState" = @complex_type_p_Address_Region_State1
+""",
+            //
+            """
+SELECT "r"."Id", "r"."ReportedState", "r"."Billing_Address_City", "r"."ActualState"
+FROM "RegionCustomer" AS "r"
+LIMIT 2
+""");
+    }
+
+    public override async Task Update_complex_type_with_nested_complex_types_to_parameter(bool async)
+    {
+        await base.Update_complex_type_with_nested_complex_types_to_parameter(async);
+
+        AssertSql(
+            """
+@complex_type_p_Recipient='Updated' (Size = 7)
+@complex_type_p_Address_City='Perth' (Size = 5)
+@complex_type_p_Address_Region_State='WA' (Size = 2)
+
+UPDATE "NestedComplexCustomer" AS "n"
+SET "Billing_Recipient" = @complex_type_p_Recipient,
+    "Billing_Address_City" = @complex_type_p_Address_City,
+    "Billing_Address_Region_State" = @complex_type_p_Address_Region_State
+WHERE "n"."Id" = 2
+""",
+            //
+            """
+SELECT "n"."Id", "n"."Billing_Recipient", "n"."Billing_Address_City", "n"."Billing_Address_Region_State"
+FROM "NestedComplexCustomer" AS "n"
+ORDER BY "n"."Id"
 """);
     }
 

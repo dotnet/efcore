@@ -2374,12 +2374,14 @@ WHERE [a].[Id] = @p
             """
 @entity_equality_a_Id='1' (Nullable = true)
 @entity_equality_b_Id='2' (Nullable = true)
+@entity_equality_b_Id1='2' (Nullable = true)
+@entity_equality_a_Id1='1' (Nullable = true)
 
 SELECT [e].[Id], [e].[AnotherAutoId], [e].[AutoId]
 FROM [EqualAutos] AS [e]
 LEFT JOIN [Autos] AS [a] ON [e].[AutoId] = [a].[Id]
 LEFT JOIN [Autos] AS [a0] ON [e].[AnotherAutoId] = [a0].[Id]
-WHERE ([a].[Id] = @entity_equality_a_Id AND [a0].[Id] = @entity_equality_b_Id) OR ([a].[Id] = @entity_equality_b_Id AND [a0].[Id] = @entity_equality_a_Id)
+WHERE ([a].[Id] = @entity_equality_a_Id AND [a0].[Id] = @entity_equality_b_Id) OR ([a].[Id] = @entity_equality_b_Id1 AND [a0].[Id] = @entity_equality_a_Id1)
 """);
     }
 

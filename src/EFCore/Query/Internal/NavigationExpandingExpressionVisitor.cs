@@ -59,6 +59,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     private readonly Dictionary<QueryFiltersCacheKey, LambdaExpression> _parameterizedQueryFilterPredicateCache = [];
 
     private readonly Dictionary<string, object?> _parameters = [];
+    private readonly Expression _dbContextOnQueryContextPropertyAccess;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -88,7 +89,11 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             evaluatableExpressionFilter,
             _queryCompilationContext.ContextType,
             generateContextAccessors: true,
-            _queryCompilationContext.Logger);
+            _queryCompilationContext.Logger,
+            RegisterQueryFilterParameter);
+        _dbContextOnQueryContextPropertyAccess = Expression.Convert(
+            Expression.Property(QueryCompilationContext.QueryContextParameter, QueryContextContextPropertyInfo),
+            _queryCompilationContext.ContextType);
 
         _nonCyclicAutoIncludeEntityTypes = !_queryCompilationContext.IgnoreAutoIncludes ? [] : null!;
     }
@@ -164,31 +169,25 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             result = Reduce(result);
         }
 
-        var dbContextOnQueryContextPropertyAccess =
-            Expression.Convert(
-                Expression.Property(
-                    QueryCompilationContext.QueryContextParameter,
-                    QueryContextContextPropertyInfo),
-                _queryCompilationContext.ContextType);
-
-        foreach (var (key, value) in _parameters)
-        {
-            var lambda = (LambdaExpression)value!;
-            var remappedLambdaBody = ReplacingExpressionVisitor.Replace(
-                lambda.Parameters[0],
-                dbContextOnQueryContextPropertyAccess,
-                lambda.Body);
-
-            _queryCompilationContext.RegisterRuntimeParameter(
-                key,
-                Expression.Lambda(
-                    remappedLambdaBody.Type.IsValueType
-                        ? Expression.Convert(remappedLambdaBody, typeof(object))
-                        : remappedLambdaBody,
-                    QueryCompilationContext.QueryContextParameter));
-        }
-
         return result;
+    }
+
+    // Query filter parameters (e.g. for a property of the context) are runtime parameters, which can be registered under another
+    // name (e.g. when a parameter of the query has the same name)
+    private string RegisterQueryFilterParameter(string name, LambdaExpression contextAccessor)
+    {
+        var remappedBody = ReplacingExpressionVisitor.Replace(
+            contextAccessor.Parameters[0],
+            _dbContextOnQueryContextPropertyAccess,
+            contextAccessor.Body);
+
+        return _queryCompilationContext.RegisterRuntimeParameter(
+            name,
+            Expression.Lambda(
+                remappedBody.Type.IsValueType
+                    ? Expression.Convert(remappedBody, typeof(object))
+                    : remappedBody,
+                QueryCompilationContext.QueryContextParameter)).Name;
     }
 
     /// <summary>

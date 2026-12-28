@@ -68,6 +68,23 @@ public static class RelationalJsonUtilities
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    public static LambdaExpression CreateComplexTypeJsonValueExtractor(IComplexType complexType, Expression value, bool collection)
+        => Expression.Lambda(
+            Expression.Call(
+                SerializeComplexTypeToJsonMethod,
+                Expression.Constant(complexType, typeof(IComplexType)),
+                // Box struct complex types, which are extracted as Nullable<T>
+                value.Type.IsValueType ? Expression.Convert(value, typeof(object)) : value,
+                Expression.Constant(collection),
+                Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
+            QueryCompilationContext.QueryContextParameter);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public static string? SerializeComplexTypeToJson(
         IComplexType complexType, object? value, bool collection, DbContext? context = null)
     {

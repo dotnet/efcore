@@ -15,17 +15,18 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public partial class RelationalQueryableMethodTranslatingExpressionVisitor
 {
     private const string ExecuteUpdateRuntimeParameterPrefix = "complex_type_";
+    private const string JsonRuntimeParameterPrefix = "json_";
 
+    // The extractor must be public, since precompiled queries call it from generated code.
     private static readonly MethodInfo ParameterValueExtractorMethod =
-        typeof(RelationalQueryableMethodTranslatingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(ParameterValueExtractor))!;
+        typeof(RelationalSqlTranslatingExpressionVisitor).GetTypeInfo()
+            .GetDeclaredMethod(nameof(RelationalSqlTranslatingExpressionVisitor.ParameterValueExtractor))!;
 
     private static readonly MethodInfo ParameterJsonSerializerMethod =
         typeof(RelationalQueryableMethodTranslatingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(ParameterJsonSerializer))!;
 
     private static readonly MethodInfo RawParameterJsonSerializerMethod =
         typeof(RelationalQueryableMethodTranslatingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(RawParameterJsonSerializer))!;
-
-    private HashSet<string>? _jsonParameterNames;
 
     /// <inheritdoc />
     protected override UpdateExpression TranslateExecuteUpdate(ShapedQueryExpression source, IReadOnlyList<ExecuteUpdateSetter> setters)
@@ -590,45 +591,11 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                                     property.ClrType.MakeNullable());
 
                             case SqlParameterExpression parameterExpression:
-                            {
-                                var lambda = Expression.Lambda(
-                                    Expression.Call(
-                                        ParameterValueExtractorMethod.MakeGenericMethod(property.ClrType.MakeNullable()),
-                                        QueryCompilationContext.QueryContextParameter,
-                                        Expression.Constant(parameterExpression.Name, typeof(string)),
-                                        Expression.Constant(null, typeof(List<IComplexProperty>)),
-                                        Expression.Constant(property, typeof(IProperty))),
-                                    QueryCompilationContext.QueryContextParameter);
-
-                                var newParameterName =
-                                    $"{ExecuteUpdateRuntimeParameterPrefix}{parameterExpression.Name}_{property.Name}";
-
-                                return _queryCompilationContext.RegisterRuntimeParameter(newParameterName, lambda);
-                            }
+                                return RegisterValueExtractor(parameterExpression, complexPropertyChain: null, property);
 
                             case ParameterBasedComplexPropertyChainExpression chainExpression:
-                            {
-                                var lambda = Expression.Lambda(
-                                    Expression.Call(
-                                        ParameterValueExtractorMethod.MakeGenericMethod(property.ClrType.MakeNullable()),
-                                        QueryCompilationContext.QueryContextParameter,
-                                        Expression.Constant(chainExpression.ParameterExpression.Name, typeof(string)),
-                                        Expression.Constant(chainExpression.ComplexPropertyChain, typeof(List<IComplexProperty>)),
-                                        Expression.Constant(property, typeof(IProperty))),
-                                    QueryCompilationContext.QueryContextParameter);
-
-                                var parameterNameBuilder = new StringBuilder(ExecuteUpdateRuntimeParameterPrefix)
-                                    .Append(chainExpression.ParameterExpression.Name);
-
-                                foreach (var complexProperty in chainExpression.ComplexPropertyChain)
-                                {
-                                    parameterNameBuilder.Append('_').Append(complexProperty.Name);
-                                }
-
-                                parameterNameBuilder.Append('_').Append(property.Name);
-
-                                return _queryCompilationContext.RegisterRuntimeParameter(parameterNameBuilder.ToString(), lambda);
-                            }
+                                return RegisterValueExtractor(
+                                    chainExpression.ParameterExpression, chainExpression.ComplexPropertyChain, property);
 
                             case MemberInitExpression memberInitExpression
                                 when memberInitExpression.Bindings.SingleOrDefault(mb => mb.Member.Name == property.Name) is
@@ -639,6 +606,33 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                             default:
                                 return target.CreateEFPropertyExpression(property);
                         }
+                    }
+
+                    // Registers a runtime parameter that extracts the property's value from the captured value
+                    Expression RegisterValueExtractor(
+                        SqlParameterExpression parameter,
+                        List<IComplexProperty>? complexPropertyChain,
+                        IProperty property)
+                    {
+                        var lambda = Expression.Lambda(
+                            Expression.Call(
+                                ParameterValueExtractorMethod.MakeGenericMethod(property.ClrType.MakeNullable()),
+                                QueryCompilationContext.QueryContextParameter,
+                                Expression.Constant(parameter.Name, typeof(string)),
+                                Expression.Constant(complexPropertyChain, typeof(List<IComplexProperty>)),
+                                Expression.Constant(property, typeof(IProperty))),
+                            QueryCompilationContext.QueryContextParameter);
+
+                        var parameterNameBuilder = new StringBuilder(ExecuteUpdateRuntimeParameterPrefix).Append(parameter.Name);
+
+                        foreach (var complexProperty in complexPropertyChain ?? [])
+                        {
+                            parameterNameBuilder.Append('_').Append(complexProperty.Name);
+                        }
+
+                        parameterNameBuilder.Append('_').Append(property.Name);
+
+                        return _queryCompilationContext.RegisterRuntimeParameter(parameterNameBuilder.ToString(), lambda);
                     }
                 }
 
@@ -656,7 +650,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                                 complexProperty.ClrType.MakeNullable()),
 
                             SqlParameterExpression parameter
-                                => new ParameterBasedComplexPropertyChainExpression(parameter, complexProperty),
+                                => new ParameterBasedComplexPropertyChainExpression(parameter, [complexProperty]),
+
+                            // Copy the chain rather than appending to it, since sibling complex properties extend the same chain
+                            ParameterBasedComplexPropertyChainExpression chain
+                                => new ParameterBasedComplexPropertyChainExpression(
+                                    chain.ParameterExpression, [.. chain.ComplexPropertyChain, complexProperty]),
 
                             StructuralTypeShaperExpression
                             {
@@ -704,19 +703,15 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     case SqlParameterExpression parameter:
                     {
                         var queryParameter = _queryCompilationContext.RegisterRuntimeParameter(
-                            GenerateJsonParameterName(parameter.InvariantName),
-                            Expression.Lambda(
-                                Expression.Call(
-                                    RelationalJsonUtilities.SerializeComplexTypeToJsonMethod,
-                                    Expression.Constant(complexType),
-                                    Expression.MakeIndex(
-                                        Expression.Property(
-                                            QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Parameters)),
-                                        indexer: typeof(Dictionary<string, object>).GetProperty("Item", [typeof(string)]),
-                                        [Expression.Constant(parameter.InvariantName, typeof(string))]),
-                                    Expression.Constant(jsonQuery.IsCollection),
-                                    Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
-                                QueryCompilationContext.QueryContextParameter));
+                            JsonRuntimeParameterPrefix + parameter.InvariantName,
+                            RelationalJsonUtilities.CreateComplexTypeJsonValueExtractor(
+                                complexType,
+                                Expression.MakeIndex(
+                                    Expression.Property(
+                                        QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Parameters)),
+                                    indexer: typeof(Dictionary<string, object>).GetProperty("Item", [typeof(string)]),
+                                    [Expression.Constant(parameter.InvariantName, typeof(string))]),
+                                jsonQuery.IsCollection));
 
                         serializedValue = new SqlParameterExpression(
                             invariantName: queryParameter.Name,
@@ -999,7 +994,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
 
             case SqlParameterExpression parameter:
                 var queryParameter = _queryCompilationContext.RegisterRuntimeParameter(
-                    GenerateJsonParameterName(parameter.InvariantName),
+                    JsonRuntimeParameterPrefix + parameter.InvariantName,
                     Expression.Lambda(
                         Expression.Call(
                             raw ? RawParameterJsonSerializerMethod : ParameterJsonSerializerMethod,
@@ -1024,34 +1019,6 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
 
             default:
                 return null;
-        }
-    }
-
-    private string GenerateJsonParameterName(string baseName)
-    {
-        if (_jsonParameterNames is null)
-        {
-            _jsonParameterNames = [];
-            // Reserve parameters from the entire query, including setters which haven't been translated yet.
-            new JsonParameterNameCollectingExpressionVisitor(_jsonParameterNames).Visit(_rootExpression);
-        }
-
-        var name = Uniquifier.Uniquify($"json_{baseName}", _jsonParameterNames, maxLength: int.MaxValue);
-        _jsonParameterNames.Add(name);
-        return name;
-    }
-
-    private sealed class JsonParameterNameCollectingExpressionVisitor(HashSet<string> parameterNames) : ExpressionVisitor
-    {
-        protected override Expression VisitExtension(Expression node)
-        {
-            if (node is QueryParameterExpression parameter)
-            {
-                parameterNames.Add(parameter.Name);
-                return parameter;
-            }
-
-            return base.VisitExtension(node);
         }
     }
 
@@ -1093,36 +1060,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         QueryContext context, string parameterName, JsonValueReaderWriter readerWriter)
         => SerializeJson(context.Parameters[parameterName], readerWriter, context.Context);
 
-    private static T? ParameterValueExtractor<T>(
-        QueryContext context,
-        string baseParameterName,
-        List<IComplexProperty>? complexPropertyChain,
-        IProperty property)
-    {
-        var baseValue = context.Parameters[baseParameterName];
-
-        if (complexPropertyChain is not null)
-        {
-            foreach (var complexProperty in complexPropertyChain)
-            {
-                if (baseValue is null)
-                {
-                    break;
-                }
-
-                baseValue = complexProperty.GetGetter().GetClrValue(baseValue);
-            }
-        }
-
-        return baseValue == null ? (T?)(object?)null : (T?)property.GetGetter().GetClrValue(baseValue);
-    }
-
     private sealed class ParameterBasedComplexPropertyChainExpression(
         SqlParameterExpression parameterExpression,
-        IComplexProperty firstComplexProperty)
+        List<IComplexProperty> complexPropertyChain)
         : Expression
     {
         public SqlParameterExpression ParameterExpression { get; } = parameterExpression;
-        public List<IComplexProperty> ComplexPropertyChain { get; } = [firstComplexProperty];
+        public List<IComplexProperty> ComplexPropertyChain { get; } = complexPropertyChain;
     }
 }

@@ -475,18 +475,14 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                                 result = (SqlParameterExpression)Visit(
                                     _queryCompilationContext.RegisterRuntimeParameter(
                                         $"{RuntimeParameterPrefix}{parameter.Name}",
-                                        Expression.Lambda(
-                                            Expression.Call(
-                                                RelationalJsonUtilities.SerializeComplexTypeToJsonMethod,
-                                                Expression.Constant(firstComplexType),
-                                                Expression.MakeIndex(
-                                                    Expression.Property(
-                                                        QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Parameters)),
-                                                    indexer: typeof(Dictionary<string, object>).GetProperty("Item", [typeof(string)]),
-                                                    [Expression.Constant(parameter.Name, typeof(string))]),
-                                                Expression.Constant(collection),
-                                                Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
-                                            QueryCompilationContext.QueryContextParameter)));
+                                        RelationalJsonUtilities.CreateComplexTypeJsonValueExtractor(
+                                            firstComplexType,
+                                            Expression.MakeIndex(
+                                                Expression.Property(
+                                                    QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Parameters)),
+                                                indexer: typeof(Dictionary<string, object>).GetProperty("Item", [typeof(string)]),
+                                                [Expression.Constant(parameter.Name, typeof(string))]),
+                                            collection)));
                                 return true;
 
                             case ParameterBasedComplexPropertyChainExpression chainExpression:
@@ -499,15 +495,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                                     Expression.Constant(chainExpression.ComplexPropertyChain, typeof(List<IComplexProperty>)),
                                     Expression.Constant(null, typeof(IProperty)));
 
-                                var lambda =
-                                    Expression.Lambda(
-                                        Expression.Call(
-                                            RelationalJsonUtilities.SerializeComplexTypeToJsonMethod,
-                                            Expression.Constant(lastComplexProperty.ComplexType),
-                                            extractComplexPropertyClrType,
-                                            Expression.Constant(lastComplexProperty.IsCollection),
-                                            Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
-                                        QueryCompilationContext.QueryContextParameter);
+                                var lambda = RelationalJsonUtilities.CreateComplexTypeJsonValueExtractor(
+                                    lastComplexProperty.ComplexType, extractComplexPropertyClrType, lastComplexProperty.IsCollection);
 
                                 var parameterNameBuilder = new StringBuilder(RuntimeParameterPrefix)
                                     .Append(chainExpression.ParameterExpression.Name);

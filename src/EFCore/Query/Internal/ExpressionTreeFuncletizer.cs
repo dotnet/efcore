@@ -101,6 +101,12 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
     private readonly ContextParameterReplacer _contextParameterReplacer;
     private readonly IDiagnosticsLogger<DbLoggerCategory.Query> _logger;
 
+    /// <summary>
+    ///     Registers the parameter for a context accessor (e.g. in a query filter) with its proposed name and a lambda that extracts
+    ///     its value from the context, and returns the name it was registered with.
+    /// </summary>
+    private readonly Func<string, LambdaExpression, string>? _registerContextAccessorParameter;
+
     private static readonly MethodInfo ReadOnlyCollectionIndexerGetter = typeof(ReadOnlyCollection<Expression>).GetProperties()
         .Single(p => p.GetIndexParameters() is { Length: 1 } indexParameters && indexParameters[0].ParameterType == typeof(int)).GetMethod!;
 
@@ -131,6 +137,33 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
         Type contextType,
         bool generateContextAccessors,
         IDiagnosticsLogger<DbLoggerCategory.Query> logger)
+        : this(model, evaluatableExpressionFilter, contextType, generateContextAccessors, logger, registerContextAccessorParameter: null)
+    {
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <param name="model">The model.</param>
+    /// <param name="evaluatableExpressionFilter">The filter deciding which expressions can be evaluated.</param>
+    /// <param name="contextType">The type of the context.</param>
+    /// <param name="generateContextAccessors">Whether to generate parameters for context accessors (e.g. in a query filter).</param>
+    /// <param name="logger">The query logger.</param>
+    /// <param name="registerContextAccessorParameter">
+    ///     Registers the parameter for a context accessor with its proposed name and a lambda that extracts its value from the
+    ///     context, and returns the name to use for the parameter, instead of adding the lambda to the parameter dictionary.
+    /// </param>
+    [EntityFrameworkInternal]
+    public ExpressionTreeFuncletizer(
+        IModel model,
+        IEvaluatableExpressionFilter evaluatableExpressionFilter,
+        Type contextType,
+        bool generateContextAccessors,
+        IDiagnosticsLogger<DbLoggerCategory.Query> logger,
+        Func<string, LambdaExpression, string>? registerContextAccessorParameter)
     {
         _model = model;
         _evaluatableExpressionFilter = evaluatableExpressionFilter;
@@ -139,6 +172,7 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
             ? new ContextParameterReplacer(contextType)
             : null!;
         _logger = logger;
+        _registerContextAccessorParameter = registerContextAccessorParameter;
     }
 
     /// <summary>
@@ -2159,7 +2193,14 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
                 && !evaluatableRoot.Type.IsValueType
                 && evaluatableRoot is MemberExpression { Member: IParameterNullabilityInfo { IsNonNullableReferenceType: true } };
 
-            _parameters.Add(parameterName, value);
+            if (isContextAccessor && _registerContextAccessorParameter is not null)
+            {
+                parameterName = _registerContextAccessorParameter(parameterName, (LambdaExpression)value!);
+            }
+            else
+            {
+                _parameters.Add(parameterName, value);
+            }
 
             return _parameterizedValues[evaluatableRoot] = new QueryParameterExpression(
                 parameterName,

@@ -143,6 +143,28 @@ ORDER BY [j].[Id]
 """);
     }
 
+    public override async Task Update_complex_type_with_flattened_parameter_name_collision(bool async)
+    {
+        await base.Update_complex_type_with_flattened_parameter_name_collision(async);
+
+        AssertSql(
+            """
+@complex_type_p_Address_City='Kingstown' (Size = 4000)
+@complex_type_p_Address_City1='Calliaqua' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [f]
+SET [f].[LegacyCity] = @complex_type_p_Address_City,
+    [f].[Billing_Address_City] = @complex_type_p_Address_City1
+FROM [FlattenedNameCustomer] AS [f]
+""",
+            //
+            """
+SELECT TOP(2) [f].[Id], [f].[LegacyCity], [f].[Billing_Address_City]
+FROM [FlattenedNameCustomer] AS [f]
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
@@ -453,6 +475,56 @@ SET NOCOUNT OFF;
 UPDATE [b]
 SET [b].[ComplexThing_Prop1] = @p
 FROM [Blogs] AS [b]
+""");
+    }
+
+    public override async Task Update_complex_type_preserves_distinct_paths_with_underscores(bool async)
+    {
+        await base.Update_complex_type_preserves_distinct_paths_with_underscores(async);
+
+        AssertSql(
+            """
+@complex_type_p_Address_Region_State='VIC' (Size = 4000)
+@complex_type_p_Address_City='Perth' (Size = 4000)
+@complex_type_p_Address_Region_State1='WA' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [r]
+SET [r].[ReportedState] = @complex_type_p_Address_Region_State,
+    [r].[Billing_Address_City] = @complex_type_p_Address_City,
+    [r].[ActualState] = @complex_type_p_Address_Region_State1
+FROM [RegionCustomer] AS [r]
+""",
+            //
+            """
+SELECT TOP(2) [r].[Id], [r].[ReportedState], [r].[Billing_Address_City], [r].[ActualState]
+FROM [RegionCustomer] AS [r]
+""");
+    }
+
+    public override async Task Update_complex_type_with_nested_complex_types_to_parameter(bool async)
+    {
+        await base.Update_complex_type_with_nested_complex_types_to_parameter(async);
+
+        AssertSql(
+            """
+@complex_type_p_Recipient='Updated' (Size = 4000)
+@complex_type_p_Address_City='Perth' (Size = 4000)
+@complex_type_p_Address_Region_State='WA' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [n]
+SET [n].[Billing_Recipient] = @complex_type_p_Recipient,
+    [n].[Billing_Address_City] = @complex_type_p_Address_City,
+    [n].[Billing_Address_Region_State] = @complex_type_p_Address_Region_State
+FROM [NestedComplexCustomer] AS [n]
+WHERE [n].[Id] = 2
+""",
+            //
+            """
+SELECT [n].[Id], [n].[Billing_Recipient], [n].[Billing_Address_City], [n].[Billing_Address_Region_State]
+FROM [NestedComplexCustomer] AS [n]
+ORDER BY [n].[Id]
 """);
     }
 
