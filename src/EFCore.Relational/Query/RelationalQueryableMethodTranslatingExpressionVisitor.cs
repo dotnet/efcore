@@ -1865,8 +1865,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                     Having: null,
                     IsDistinct: false,
                     GroupBy.Count: 0
-                }
-                && outer.ShaperExpression is StructuralTypeShaperExpression { StructuralType: IEntityType outerEntityType }
+                } innerSelect
+                && IsSimpleTableSource(innerSelect)
+                && outer.ShaperExpression is StructuralTypeShaperExpression { IsNullable: false, StructuralType: IEntityType outerEntityType }
                 && inner.ShaperExpression is StructuralTypeShaperExpression { StructuralType: IEntityType innerEntityType })
             {
                 var outerKeyProperties = ExtractKeyProperties(outerEntityType, outerKeySelector);
@@ -4438,6 +4439,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         => typeof(RelationalQueryableMethodTranslatingExpressionVisitor)
             .GetMethod(nameof(FakeDefaultIfEmpty), BindingFlags.NonPublic | BindingFlags.Static)!);
 
+    private static bool IsSimpleTableSource(SelectExpression selectExpression)
+        => selectExpression.Tables is [TableExpression { Table: ITable } tableExpression]
+            && !tableExpression.GetAnnotations().Any(a => a.Name.Contains("Temporal", StringComparison.Ordinal));
+
     /// <summary>
     ///     Determines whether a join is guaranteed to match at most one inner row per outer row (a "to-one" join).
     ///     This is detected by checking whether the inner key selector's properties form a primary/alternate key
@@ -4445,7 +4450,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     /// </summary>
     private static bool IsToOneJoin(ShapedQueryExpression inner, LambdaExpression innerKeySelector)
     {
-        if (inner.ShaperExpression is not StructuralTypeShaperExpression { StructuralType: IEntityType entityType })
+        if (inner.QueryExpression is not SelectExpression innerSelect
+            || !IsSimpleTableSource(innerSelect)
+            || inner.ShaperExpression is not StructuralTypeShaperExpression { StructuralType: IEntityType entityType })
         {
             return false;
         }
@@ -4462,10 +4469,11 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             return true;
         }
 
-        // Check if the inner key properties are covered by a unique index (e.g. unique FK in a 1:1 relationship).
+        // Check if the inner key properties are covered by an unfiltered unique index (e.g. unique FK in a 1:1 relationship).
         foreach (var index in entityType.GetIndexes())
         {
             if (index.IsUnique
+                && index.GetFilter() is null
                 && index.Properties.Count == keyProperties.Count
                 && index.Properties.OfType<IProperty>().SequenceEqual(keyProperties))
             {
@@ -4484,7 +4492,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         IEntityType entityType,
         LambdaExpression innerKeySelector)
     {
-        switch (innerKeySelector.Body.UnwrapTypeConversion(out _))
+        var parameter = innerKeySelector.Parameters[0];
+
+        switch (UnwrapSafeKeyConversion(innerKeySelector.Body))
         {
             // Composite key: new[] { Convert(EF.Property<T>(...)), ... }
             case NewArrayExpression { NodeType: ExpressionType.NewArrayInit } newArray:
@@ -4492,7 +4502,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 var properties = new IReadOnlyProperty[newArray.Expressions.Count];
                 for (var i = 0; i < newArray.Expressions.Count; i++)
                 {
-                    var property = ExtractSingleKeyProperty(entityType, newArray.Expressions[i].UnwrapTypeConversion(out _));
+                    var property = ExtractSingleKeyProperty(entityType, parameter, UnwrapSafeKeyConversion(newArray.Expressions[i]));
                     if (property is null)
                     {
                         return null;
@@ -4505,18 +4515,34 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             }
 
             // Single key
-            case var e when ExtractSingleKeyProperty(entityType, e) is IProperty singleProperty:
+            case var e when ExtractSingleKeyProperty(entityType, parameter, e) is IProperty singleProperty:
                 return [singleProperty];
 
             default:
                 return null;
         }
 
-        static IReadOnlyProperty? ExtractSingleKeyProperty(IEntityType entityType, Expression expression)
+        static Expression UnwrapSafeKeyConversion(Expression expression)
         {
-            expression = expression.UnwrapTypeConversion(out _);
+            while (expression is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unary
+                && (unary.Type == typeof(object)
+                    || Nullable.GetUnderlyingType(unary.Type) == unary.Operand.Type))
+            {
+                expression = unary.Operand;
+            }
 
-            return Infrastructure.ExpressionExtensions.IsMemberAccess(expression, entityType.Model, out _, out var memberIdentity)
+            return expression;
+        }
+
+        static IReadOnlyProperty? ExtractSingleKeyProperty(
+            IEntityType entityType,
+            ParameterExpression parameter,
+            Expression expression)
+        {
+            expression = UnwrapSafeKeyConversion(expression);
+
+            return Infrastructure.ExpressionExtensions.IsMemberAccess(expression, entityType.Model, out var baseExpression, out var memberIdentity)
+                && baseExpression == parameter
                 && memberIdentity.Name is not null
                     ? entityType.FindProperty(memberIdentity.Name)
                     : null;
