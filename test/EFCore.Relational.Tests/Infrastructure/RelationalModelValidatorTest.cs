@@ -1799,6 +1799,48 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
     }
 
     [Fact]
+    public virtual void Detects_foreign_key_to_abstract_TPC_principal()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<TpcAbstractPrincipal>().UseTpcMappingStrategy();
+        modelBuilder.Entity<TpcConcreteDerivedA>();
+        modelBuilder.Entity<TpcConcreteDerivedB>();
+        modelBuilder.Entity<TpcDependent>().ToTable("TpcDependents")
+            .HasOne<TpcAbstractPrincipal>().WithMany().HasForeignKey(d => d.PrincipalId);
+
+        var definition = RelationalResources.LogForeignKeyTpcPrincipal(new TestLogger<TestRelationalLoggingDefinitions>());
+        VerifyWarning(
+            definition.GenerateMessage(l => l.Log(
+                definition.Level,
+                definition.EventId,
+                definition.MessageFormat,
+                "{'PrincipalId'}",
+                nameof(TpcDependent),
+                nameof(TpcAbstractPrincipal),
+                nameof(TpcAbstractPrincipal),
+                null,
+                nameof(TpcDependent),
+                nameof(TpcAbstractPrincipal))),
+            modelBuilder,
+            LogLevel.Warning);
+    }
+
+    private abstract class TpcAbstractPrincipal
+    {
+        public int Id { get; set; }
+    }
+
+    private sealed class TpcConcreteDerivedA : TpcAbstractPrincipal;
+
+    private sealed class TpcConcreteDerivedB : TpcAbstractPrincipal;
+
+    private sealed class TpcDependent
+    {
+        public int Id { get; set; }
+        public int PrincipalId { get; set; }
+    }
+
+    [Fact]
     public virtual void Optional_entity_splitting_fragment_with_nullable_reference_property_is_valid()
     {
         var modelBuilder = CreateConventionModelBuilder();
