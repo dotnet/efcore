@@ -1029,30 +1029,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
 
     private string GenerateJsonParameterName(string baseName)
     {
-        if (_jsonParameterNames is null)
-        {
-            _jsonParameterNames = [];
-            // Reserve parameters from the entire query, including setters which haven't been translated yet.
-            new JsonParameterNameCollectingExpressionVisitor(_jsonParameterNames).Visit(_rootExpression);
-        }
+        // Reserve parameters from the entire query, including setters which haven't been translated yet.
+        _jsonParameterNames ??= [.. _queryCompilationContext.QueryParameterNames];
 
         var name = Uniquifier.Uniquify($"json_{baseName}", _jsonParameterNames, maxLength: int.MaxValue);
         _jsonParameterNames.Add(name);
         return name;
-    }
-
-    private sealed class JsonParameterNameCollectingExpressionVisitor(HashSet<string> parameterNames) : ExpressionVisitor
-    {
-        protected override Expression VisitExtension(Expression node)
-        {
-            if (node is QueryParameterExpression parameter)
-            {
-                parameterNames.Add(parameter.Name);
-                return parameter;
-            }
-
-            return base.VisitExtension(node);
-        }
     }
 
     private static string SerializeJson(object? value, JsonValueReaderWriter readerWriter, DbContext? context)

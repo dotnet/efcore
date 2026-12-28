@@ -24,6 +24,21 @@ WHERE [i].[NativeTimestamp] IN (
 """);
     }
 
+    public override async Task Enum_as_string_greater_than_parameter(bool async)
+    {
+        await base.Enum_as_string_greater_than_parameter(async);
+        AssertSql(
+            """
+@level_gt1='Medium' (Size = 4000)
+@level_gt2='High' (Size = 4000)
+
+SELECT [i].[Id]
+FROM [Items] AS [i]
+WHERE [i].[Level] IN (@level_gt1, @level_gt2)
+ORDER BY [i].[Id]
+""");
+    }
+
     public override async Task Captured_JSON_setters_use_model_reader(bool async)
     {
         await base.Captured_JSON_setters_use_model_reader(async);

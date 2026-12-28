@@ -3129,6 +3129,36 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 property, type, otherType);
 
         /// <summary>
+        ///     The provider value '{providerValue}' is in the map of provider values more than once. Each provider value stands for one model value.
+        /// </summary>
+        public static string ProviderValueMapDuplicateProviderValue(object? providerValue)
+            => string.Format(
+                GetString("ProviderValueMapDuplicateProviderValue", nameof(providerValue)),
+                providerValue);
+
+        /// <summary>
+        ///     Provider values that are not in the map can have a format or stand for one model value, but not both.
+        /// </summary>
+        public static string ProviderValueMapOtherValuesAmbiguous
+            => GetString("ProviderValueMapOtherValuesAmbiguous");
+
+        /// <summary>
+        ///     The model value '{modelValue}' that the map of provider values gives for the provider values that are not in it is not a '{modelType}', which is the type that the value converter converts.
+        /// </summary>
+        public static string ProviderValueMapWrongOtherValuesType(object? modelValue, object? modelType)
+            => string.Format(
+                GetString("ProviderValueMapWrongOtherValuesType", nameof(modelValue), nameof(modelType)),
+                modelValue, modelType);
+
+        /// <summary>
+        ///     The map of provider values has the provider value '{providerValue}' for the model value '{modelValue}', which are not a '{providerType}' and a '{modelType}'. The values in the map must be of the types that the value converter converts.
+        /// </summary>
+        public static string ProviderValueMapWrongType(object? providerValue, object? modelValue, object? providerType, object? modelType)
+            => string.Format(
+                GetString("ProviderValueMapWrongType", nameof(providerValue), nameof(modelValue), nameof(providerType), nameof(modelType)),
+                providerValue, modelValue, providerType, modelType);
+
+        /// <summary>
         ///     The materialization condition passed for entity shaper of entity type '{entityType}' is not of the correct shape. A materialization condition must be a 'LambdaExpression' of 'Func&lt;ValueBuffer, IEntityType&gt;'.
         /// </summary>
         public static string QueryEntityMaterializationConditionWrongShape(object? entityType)
@@ -5293,6 +5323,56 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
 
             return (EventDefinition<string, string, object?, object?, string>)definition;
         }
+
+        /// <summary>
+        ///     The query converts '{expression}', which is converted by the value converter '{converter}', in the database so that its value is used and not its provider value. An index on it cannot be used for this. If the query is slow, consider storing the value in a form that compares like the value.
+        /// </summary>
+        public static EventDefinition<string, string> LogProviderValueConvertedInQuery(IDiagnosticsLogger logger)
+        {
+            var definition = ((LoggingDefinitions)logger.Definitions).LogProviderValueConvertedInQuery;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((LoggingDefinitions)logger.Definitions).LogProviderValueConvertedInQuery,
+                    logger,
+                    static logger => new EventDefinition<string, string>(
+                        logger.Options,
+                        CoreEventId.ProviderValueConvertedInQuery,
+                        LogLevel.Information,
+                        "CoreEventId.ProviderValueConvertedInQuery",
+                        level => LoggerMessage.Define<string, string>(
+                            level,
+                            CoreEventId.ProviderValueConvertedInQuery,
+                            _resourceManager.GetString("LogProviderValueConvertedInQuery")!)));
+            }
+
+            return (EventDefinition<string, string>)definition;
+        }
+        /// <summary>
+        ///     The query uses '{expression}' by the provider value that the value converter '{converter}' writes, because the database provider cannot convert it to a '{modelType}' value in the database. The result can differ from that of a query over the values themselves, for example where they are compared or ordered. See https://aka.ms/efcore-docs-value-converters for more information.
+        /// </summary>
+        public static EventDefinition<string, string, string> LogProviderValueUsedInQuery(IDiagnosticsLogger logger)
+        {
+            var definition = ((LoggingDefinitions)logger.Definitions).LogProviderValueUsedInQuery;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((LoggingDefinitions)logger.Definitions).LogProviderValueUsedInQuery,
+                    logger,
+                    static logger => new EventDefinition<string, string, string>(
+                        logger.Options,
+                        CoreEventId.ProviderValueUsedInQueryWarning,
+                        LogLevel.Warning,
+                        "CoreEventId.ProviderValueUsedInQueryWarning",
+                        level => LoggerMessage.Define<string, string, string>(
+                            level,
+                            CoreEventId.ProviderValueUsedInQueryWarning,
+                            _resourceManager.GetString("LogProviderValueUsedInQuery")!)));
+            }
+
+            return (EventDefinition<string, string, string>)definition;
+        }
+
 
         /// <summary>
         ///     A query was canceled for context type '{contextType}'.

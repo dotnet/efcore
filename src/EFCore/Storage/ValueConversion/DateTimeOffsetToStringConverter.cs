@@ -38,7 +38,8 @@ public class DateTimeOffsetToStringConverter : StringDateTimeOffsetConverter<Dat
         : base(
             ToString(),
             ToDateTimeOffset(),
-            DefaultHints.With(mappingHints))
+            DefaultHints.With(mappingHints),
+            new ProviderValueSemantics(preservesEquality: false, preservesOrder: false, ProviderValueFormat.InvariantText))
     {
     }
 

@@ -140,6 +140,14 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
         });
     }
 
+    protected override async Task UseBigModel(DbContext context, bool jsonColumns)
+    {
+        await base.UseBigModel(context, jsonColumns);
+
+        // The stored text "One" is not less than "Max": the compiled model has to know how the converter stores the values.
+        Assert.Equal(1, await context.Set<ManyTypes>().CountAsync(m => m.EnumToStringConverterProperty < Enum32.Max));
+    }
+
     protected override void AssertBigModel(IModel model, bool jsonColumns)
     {
         base.AssertBigModel(model, jsonColumns);

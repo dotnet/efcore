@@ -260,7 +260,7 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         LambdaExpression keySelector,
         bool ascending)
     {
-        var translation = TranslateLambdaExpression(source, keySelector);
+        var translation = TranslateOrderingKey(source, keySelector);
         if (translation == null)
         {
             return null;
@@ -276,7 +276,9 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
 
         if (orderingExpressionType == typeof(decimal))
         {
-            translation = new CollateExpression(translation, "EF_DECIMAL");
+            translation = translation is CollateExpression { Collation: "EF_DECIMAL" }
+                ? translation
+                : new CollateExpression(translation, "EF_DECIMAL");
         }
         else if (orderingExpressionType == typeof(TimeSpan))
         {
@@ -299,7 +301,7 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         LambdaExpression keySelector,
         bool ascending)
     {
-        var translation = TranslateLambdaExpression(source, keySelector);
+        var translation = TranslateOrderingKey(source, keySelector);
         if (translation == null)
         {
             return null;
@@ -315,7 +317,9 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
 
         if (orderingExpressionType == typeof(decimal))
         {
-            translation = new CollateExpression(translation, "EF_DECIMAL");
+            translation = translation is CollateExpression { Collation: "EF_DECIMAL" }
+                ? translation
+                : new CollateExpression(translation, "EF_DECIMAL");
         }
         else if (orderingExpressionType == typeof(TimeSpan))
         {

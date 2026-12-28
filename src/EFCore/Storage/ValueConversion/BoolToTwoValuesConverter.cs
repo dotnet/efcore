@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion.Internal;
+
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 /// <summary>
@@ -35,7 +37,21 @@ public class BoolToTwoValuesConverter<TProvider> : ValueConverter<bool, TProvide
         TProvider trueValue,
         Expression<Func<TProvider, bool>>? fromProvider = null,
         ConverterMappingHints? mappingHints = null)
-        : base(ToProvider(falseValue, trueValue), fromProvider ?? ToBool(trueValue), mappingHints)
+        : base(
+            ToProvider(falseValue, trueValue),
+            fromProvider ?? ToBool(trueValue),
+            mappingHints,
+            ProviderValueSemanticsFactory.ForTwoValues(falseValue, trueValue))
+    {
+    }
+
+    private protected BoolToTwoValuesConverter(
+        TProvider falseValue,
+        TProvider trueValue,
+        Expression<Func<TProvider, bool>> fromProvider,
+        ConverterMappingHints? mappingHints,
+        ProviderValueSemantics? providerValueSemantics)
+        : base(ToProvider(falseValue, trueValue), fromProvider, mappingHints, providerValueSemantics)
     {
     }
 

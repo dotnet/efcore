@@ -718,6 +718,28 @@ public abstract partial class ModelBuilderTest
 
         protected class CustomValueComparer<T>() : ValueComparer<T>(false);
 
+        [Fact]
+        public virtual void Properties_can_have_value_converter_set_inline_with_provider_value_semantics()
+        {
+            var modelBuilder = CreateModelBuilder();
+            var semantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: false);
+
+            modelBuilder
+                .Ignore<Order>()
+                .Ignore<IndexedClass>()
+                .Entity<ComplexProperties>()
+                .ComplexProperty(
+                    e => e.Quarks,
+                    b => b.Property(e => e.Down).HasConversion(v => int.Parse(v!), v => v.ToString(), semantics));
+
+            var model = modelBuilder.FinalizeModel();
+            var down = model.FindEntityType(typeof(ComplexProperties))!.GetComplexProperties().Single().ComplexType.FindProperty("Down")!;
+
+            Assert.IsType<ValueConverter<string, int>>(down.GetValueConverter());
+            Assert.Same(semantics, down.GetValueConverter()!.ProviderValueSemantics);
+            Assert.Same(semantics, down.GetTypeMapping().ProviderValueSemantics);
+        }
+
         [Fact(Skip = "Issue #35613")]
         public virtual void Properties_can_have_value_converter_set_inline()
         {

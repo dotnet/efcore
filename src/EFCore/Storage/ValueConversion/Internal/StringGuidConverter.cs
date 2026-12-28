@@ -30,8 +30,9 @@ public class StringGuidConverter<TModel, TProvider> : ValueConverter<TModel, TPr
     public StringGuidConverter(
         Expression<Func<TModel, TProvider>> convertToProviderExpression,
         Expression<Func<TProvider, TModel>> convertFromProviderExpression,
-        ConverterMappingHints? mappingHints = null)
-        : base(convertToProviderExpression, convertFromProviderExpression, mappingHints)
+        ConverterMappingHints? mappingHints = null,
+        ProviderValueSemantics? providerValueSemantics = null)
+        : base(convertToProviderExpression, convertFromProviderExpression, mappingHints, providerValueSemantics)
     {
     }
 
