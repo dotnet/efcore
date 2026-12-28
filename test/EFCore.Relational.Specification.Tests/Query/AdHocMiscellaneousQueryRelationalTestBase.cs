@@ -3709,6 +3709,186 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
 
         #endregion
 
+        #region 39933
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task Members_of_single_result_subquery_element_are_read_from_one_row(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39933>(seed: Seed39933);
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            // The rows of a category tie on the ordering, so only reading all members from one row guarantees that First == Second for
+            // category 1.
+            var elements = context.Rows
+                .GroupBy(e => e.Category)
+                .Select(g => g.OrderBy(e => e.Category).First(e => e.Id > 0));
+            var query = elements
+                .Where(e => e.First != e.Second)
+                .Select(e => e.Category);
+
+            Assert.Equal([2], await ToList(query, async));
+
+            // The same element, with an Include over it.
+            var includeQuery = context.Rows
+                .Include(e => e.Parent)
+                .GroupBy(e => e.Category)
+                .Select(g => g.OrderBy(e => e.Category).First(e => e.Id > 0))
+                .Where(e => e.First == e.Second);
+
+            Assert.NotNull(Assert.Single(await ToList(includeQuery, async)).Parent);
+
+            // Read next to an aggregate over the grouping of an enclosing query.
+            var nestedQuery = context.Rows
+                .GroupBy(e => e.Category)
+                .Select(g => elements.Count(e => e.First == e.Second && e.First <= g.Select(r => r.First).Max()));
+
+            Assert.Equal([1, 1], await ToList(nestedQuery, async));
+
+            // Both inputs of a join have the same type, and each picks a row of its own.
+            var joinQuery = context.Rows
+                .GroupBy(e => e.Category)
+                .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+                .Join(
+                    context.Rows.GroupBy(e => e.Category).Select(g => g.OrderByDescending(e => e.Id).First(e => e.Id > 0)),
+                    o => new { o.First, o.Second },
+                    i => new { First = i.First - 1, Second = i.Second - 1 },
+                    (o, i) => new { Outer = o.First, Inner = i.First });
+
+            Assert.Equal(new { Outer = 1, Inner = 2 }, Assert.Single(await ToList(joinQuery, async)));
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task Single_result_subquery_elements_read_next_to_other_client_projections(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39933>(seed: Seed39933);
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            // Row and Last are lowered into joins, and Row is missing for category 2. Previous would need OUTER APPLY, so it has to
+            // stay a subquery without affecting the others.
+            var query = context.Rows
+                .GroupBy(e => e.Category)
+                .Select(g => new
+                {
+                    Category = g.Key,
+                    Previous = context.Rows.Where(e => e.Category < g.Key).OrderBy(e => e.Id).FirstOrDefault(),
+                    Row = g.OrderBy(e => e.Id).FirstOrDefault(e => e.Category == 1),
+                    Last = g.OrderByDescending(e => e.Id).First(e => e.Id > 0)
+                })
+                .OrderBy(e => e.Category)
+                .Take(2)
+                .Where(e => e.Previous!.First != 2
+                    && (e.Row == null || e.Row.First == e.Row.Second)
+                    && e.Last.First <= e.Last.Second)
+                .Select(e => new { e.Category, Row = (int?)e.Row!.First, Last = e.Last.First });
+
+            Assert.Equal(
+                [new { Category = 1, Row = (int?)1, Last = 2 }, new { Category = 2, Row = (int?)null, Last = 3 }],
+                await ToList(query, async));
+
+            // A lowered element inside another one.
+            var elements = context.Rows
+                .GroupBy(e => e.Category)
+                .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+                .Where(e => e.First == e.Second);
+            var nestedQuery = context.Rows
+                .GroupBy(e => e.Category)
+                .Select(g => new
+                {
+                    Category = g.Key,
+                    Row = elements.Where(r => r.Category == g.Key).OrderBy(r => r.Id).FirstOrDefault()
+                })
+                .Where(e => e.Row!.First == 1 && e.Row.Second == 1)
+                .Select(e => e.Category);
+
+            Assert.Equal([1], await ToList(nestedQuery, async));
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task Single_result_subquery_over_type_as_projection(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39933>(seed: Seed39933);
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            // The first row has a base parent, the second a derived one and the third none. A base parent is converted to null, but only
+            // the missing one makes First() throw.
+            var rows = context.Rows.OrderBy(r => r.Id);
+            var firstOrDefaultQuery = rows.Select(
+                r => context.Set<Context39933.Parent>()
+                    .Where(p => p.Id == r.Parent!.Id)
+                    .Select(p => p as Context39933.DerivedParent)
+                    .FirstOrDefault());
+
+            Assert.Collection(await ToList(firstOrDefaultQuery, async), Assert.Null, Assert.NotNull, Assert.Null);
+
+            Assert.Collection(await ToList(SelectFirst(rows.Where(r => r.Category == 1)), async), Assert.Null, Assert.NotNull);
+
+            Assert.Equal(
+                CoreStrings.SequenceContainsNoElements,
+                (await Assert.ThrowsAsync<InvalidOperationException>(() => ToList(SelectFirst(rows), async))).Message);
+
+            IQueryable<Context39933.DerivedParent?> SelectFirst(IQueryable<Context39933.Row> source)
+                => source.Select(
+                    r => context.Set<Context39933.Parent>()
+                        .Where(p => p.Id == r.Parent!.Id)
+                        .Select(p => p as Context39933.DerivedParent)
+                        .First());
+        }
+
+        protected static async Task<List<T>> ToList<T>(IQueryable<T> query, bool async)
+            => async ? await query.ToListAsync() : query.ToList();
+
+        protected static async Task Seed39933(Context39933 context)
+        {
+            Context39933.Row[] rows =
+            [
+                new() { Category = 1, First = 1, Second = 1, Parent = new Context39933.Parent() },
+                new() { Category = 1, First = 2, Second = 2, Parent = new Context39933.DerivedParent() },
+                new() { Category = 2, First = 3, Second = 4 }
+            ];
+
+            // Saved one by one, since the tests rely on the order of the ids.
+            foreach (var row in rows)
+            {
+                context.Rows.Add(row);
+                await context.SaveChangesAsync();
+            }
+        }
+
+        protected class Context39933(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Row> Rows
+                => Set<Row>();
+
+            public static int FlipOrder(int id)
+                => throw new NotSupportedException();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+            {
+                modelBuilder.HasDbFunction(typeof(Context39933).GetMethod(nameof(FlipOrder))!).HasName("flip_order");
+                modelBuilder.Entity<DerivedParent>();
+            }
+
+            public class Row
+            {
+                public int Id { get; set; }
+                public int Category { get; set; }
+                public int First { get; set; }
+                public int Second { get; set; }
+                public Parent? Parent { get; set; }
+            }
+
+            public class Parent
+            {
+                public int Id { get; set; }
+            }
+
+            public class DerivedParent : Parent;
+        }
+
+        #endregion
     }
 }
 

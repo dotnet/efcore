@@ -663,6 +663,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             case StructuralTypeShaperExpression shaper:
                 return new StructuralTypeReferenceExpression(shaper);
 
+            // Includes only matter when materializing the entity; its members are read from the entity itself.
+            case IncludeExpression includeExpression:
+                return Visit(includeExpression.EntityExpression);
+
             case ProjectionBindingExpression projectionBindingExpression:
                 return Visit(
                     ((SelectExpression)projectionBindingExpression.QueryExpression)

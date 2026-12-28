@@ -1,7 +1,6 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Sqlite.Internal;
 using Microsoft.EntityFrameworkCore.TestModels.Northwind;
 
@@ -246,11 +245,34 @@ GROUP BY "o"."CustomerID"
     public override Task SelectMany_correlated_GroupBy_Select_First_ordered(bool async)
         => AssertApplyNotSupported(() => base.SelectMany_correlated_GroupBy_Select_First_ordered(async));
 
-    // The COUNT subquery repeats the FirstOrDefault() subquery, which reads the outer MAX() two levels down. SQLite
-    // doesn't allow an outer aggregate that deep.
-    public override Task GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(bool async)
-        => Assert.ThrowsAsync<SqliteException>(
-            () => base.GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(async));
+    // The FirstOrDefault() subquery is lowered to a join, so the COUNT subquery no longer reads the outer MAX() two levels down,
+    // which SQLite doesn't allow.
+    public override async Task GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT COUNT(*)
+    FROM "Orders" AS "o0"
+    WHERE "c2"."CustomerID" IS NOT NULL AND "c2"."CustomerID" = "o0"."CustomerID")
+FROM (
+    SELECT "c"."City", MAX("c"."CompanyName") AS "c"
+    FROM "Orders" AS "o"
+    LEFT JOIN "Customers" AS "c" ON "o"."CustomerID" = "c"."CustomerID"
+    GROUP BY "c"."City"
+) AS "s"
+LEFT JOIN (
+    SELECT "c1"."CustomerID", "c1"."City", "c1"."CompanyName"
+    FROM (
+        SELECT "c0"."CustomerID", "c0"."City", "c0"."CompanyName", ROW_NUMBER() OVER(PARTITION BY "c0"."City", "c0"."CompanyName" ORDER BY "c0"."CustomerID") AS "row"
+        FROM "Customers" AS "c0"
+    ) AS "c1"
+    WHERE "c1"."row" <= 1
+) AS "c2" ON ("s"."City" = "c2"."City" OR ("s"."City" IS NULL AND "c2"."City" IS NULL)) AND "s"."c" = "c2"."CompanyName"
+""");
+    }
 
     public override Task GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(bool async)
         => AssertApplyNotSupported(

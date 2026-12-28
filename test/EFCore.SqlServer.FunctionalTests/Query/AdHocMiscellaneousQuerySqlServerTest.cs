@@ -3212,6 +3212,278 @@ ORDER BY [p0].[Id]
 """);
     }
 
+    [Fact]
+    public virtual void Members_of_single_result_subquery_used_in_temporal_join_are_read_from_one_row()
+    {
+        using var context = new TemporalJoinContext39933(
+            new DbContextOptionsBuilder().UseSqlServer().Options);
+
+        var grouped = context.Rows
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Category).First(e => e.Id > 0));
+
+        var query = context.Set<TemporalJoinContext39933.TemporalRow>()
+            .TemporalAsOf(new DateTime(2020, 1, 1))
+            .Join(
+                grouped,
+                outer => new { outer.First, outer.Second },
+                inner => new { inner.First, inner.Second },
+                (outer, inner) => outer.Id);
+
+        var sql = query.ToQueryString();
+
+        Assert.Contains("FOR SYSTEM_TIME AS OF", sql);
+        Assert.DoesNotContain("SELECT TOP(1)", sql);
+        Assert.Contains("ROW_NUMBER() OVER(PARTITION BY", sql);
+    }
+
+    private sealed class TemporalJoinContext39933(DbContextOptions options) : Context39933(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<TemporalRow>().ToTable("TemporalRows", table => table.IsTemporal());
+        }
+
+        public class TemporalRow
+        {
+            public int Id { get; set; }
+            public int First { get; set; }
+            public int Second { get; set; }
+        }
+    }
+
+    public override async Task Members_of_single_result_subquery_element_are_read_from_one_row(bool async)
+    {
+        await base.Members_of_single_result_subquery_element_are_read_from_one_row(async);
+
+        AssertSql(
+            """
+SELECT [r3].[Category]
+FROM (
+    SELECT [r].[Category]
+    FROM [Rows] AS [r]
+    GROUP BY [r].[Category]
+) AS [r1]
+LEFT JOIN (
+    SELECT [r2].[Category], [r2].[First], [r2].[Second]
+    FROM (
+        SELECT [r0].[Category], [r0].[First], [r0].[Second], ROW_NUMBER() OVER(PARTITION BY [r0].[Category] ORDER BY [r0].[Category]) AS [row]
+        FROM [Rows] AS [r0]
+        WHERE [r0].[Id] > 0
+    ) AS [r2]
+    WHERE [r2].[row] <= 1
+) AS [r3] ON [r1].[Category] = [r3].[Category]
+WHERE ([r3].[First] <> [r3].[Second] OR [r3].[First] IS NULL OR [r3].[Second] IS NULL) AND ([r3].[First] IS NOT NULL OR [r3].[Second] IS NOT NULL)
+""",
+            //
+            """
+SELECT [s0].[Id], [s0].[Category], [s0].[First], [s0].[ParentId], [s0].[Second], [s0].[Id0], [s0].[Discriminator]
+FROM (
+    SELECT [r].[Category]
+    FROM [Rows] AS [r]
+    GROUP BY [r].[Category]
+) AS [r1]
+LEFT JOIN (
+    SELECT [s].[Id], [s].[Category], [s].[First], [s].[ParentId], [s].[Second], [s].[Id0], [s].[Discriminator]
+    FROM (
+        SELECT [r0].[Id], [r0].[Category], [r0].[First], [r0].[ParentId], [r0].[Second], [p].[Id] AS [Id0], [p].[Discriminator], ROW_NUMBER() OVER(PARTITION BY [r0].[Category] ORDER BY [r0].[Category]) AS [row]
+        FROM [Rows] AS [r0]
+        LEFT JOIN [Parent] AS [p] ON [r0].[ParentId] = [p].[Id]
+        WHERE [r0].[Id] > 0
+    ) AS [s]
+    WHERE [s].[row] <= 1
+) AS [s0] ON [r1].[Category] = [s0].[Category]
+WHERE [s0].[First] = [s0].[Second] OR ([s0].[First] IS NULL AND [s0].[Second] IS NULL)
+""",
+            //
+            """
+SELECT (
+    SELECT COUNT(*)
+    FROM (
+        SELECT [r0].[Category]
+        FROM [Rows] AS [r0]
+        GROUP BY [r0].[Category]
+    ) AS [r2]
+    LEFT JOIN (
+        SELECT [r3].[Category], [r3].[First], [r3].[Second]
+        FROM (
+            SELECT [r1].[Category], [r1].[First], [r1].[Second], ROW_NUMBER() OVER(PARTITION BY [r1].[Category] ORDER BY [r1].[Category]) AS [row]
+            FROM [Rows] AS [r1]
+            WHERE [r1].[Id] > 0
+        ) AS [r3]
+        WHERE [r3].[row] <= 1
+    ) AS [r4] ON [r2].[Category] = [r4].[Category]
+    WHERE ([r4].[First] = [r4].[Second] OR ([r4].[First] IS NULL AND [r4].[Second] IS NULL)) AND [r4].[First] <= MAX([r].[First]))
+FROM [Rows] AS [r]
+GROUP BY [r].[Category]
+""",
+            //
+            """
+SELECT [r3].[First] AS [Outer], [s].[First] AS [Inner]
+FROM (
+    SELECT [r].[Category]
+    FROM [Rows] AS [r]
+    GROUP BY [r].[Category]
+) AS [r1]
+LEFT JOIN (
+    SELECT [r2].[Category], [r2].[First], [r2].[Second]
+    FROM (
+        SELECT [r0].[Category], [r0].[First], [r0].[Second], ROW_NUMBER() OVER(PARTITION BY [r0].[Category] ORDER BY [r0].[Id]) AS [row]
+        FROM [Rows] AS [r0]
+        WHERE [r0].[Id] > 0
+    ) AS [r2]
+    WHERE [r2].[row] <= 1
+) AS [r3] ON [r1].[Category] = [r3].[Category]
+INNER JOIN (
+    SELECT [r8].[First], [r8].[Second]
+    FROM (
+        SELECT [r4].[Category]
+        FROM [Rows] AS [r4]
+        GROUP BY [r4].[Category]
+    ) AS [r6]
+    LEFT JOIN (
+        SELECT [r7].[Category], [r7].[First], [r7].[Second]
+        FROM (
+            SELECT [r5].[Category], [r5].[First], [r5].[Second], ROW_NUMBER() OVER(PARTITION BY [r5].[Category] ORDER BY [r5].[Id] DESC) AS [row]
+            FROM [Rows] AS [r5]
+            WHERE [r5].[Id] > 0
+        ) AS [r7]
+        WHERE [r7].[row] <= 1
+    ) AS [r8] ON [r6].[Category] = [r8].[Category]
+) AS [s] ON ([r3].[First] = [s].[First] - 1 OR ([r3].[First] IS NULL AND [s].[First] IS NULL)) AND ([r3].[Second] = [s].[Second] - 1 OR ([r3].[Second] IS NULL AND [s].[Second] IS NULL))
+""");
+    }
+
+    public override async Task Single_result_subquery_elements_read_next_to_other_client_projections(bool async)
+    {
+        await base.Single_result_subquery_elements_read_next_to_other_client_projections(async);
+
+        AssertSql(
+            """
+@p='2'
+
+SELECT [r2].[Category], [r4].[First] AS [Row], [r6].[First] AS [Last]
+FROM (
+    SELECT TOP(@p) [r].[Category]
+    FROM [Rows] AS [r]
+    GROUP BY [r].[Category]
+    ORDER BY [r].[Category]
+) AS [r2]
+LEFT JOIN (
+    SELECT [r3].[Id], [r3].[Category], [r3].[First], [r3].[Second]
+    FROM (
+        SELECT [r0].[Id], [r0].[Category], [r0].[First], [r0].[Second], ROW_NUMBER() OVER(PARTITION BY [r0].[Category] ORDER BY [r0].[Id]) AS [row]
+        FROM [Rows] AS [r0]
+        WHERE [r0].[Category] = 1
+    ) AS [r3]
+    WHERE [r3].[row] <= 1
+) AS [r4] ON [r2].[Category] = [r4].[Category]
+LEFT JOIN (
+    SELECT [r5].[Category], [r5].[First], [r5].[Second]
+    FROM (
+        SELECT [r1].[Category], [r1].[First], [r1].[Second], ROW_NUMBER() OVER(PARTITION BY [r1].[Category] ORDER BY [r1].[Id] DESC) AS [row]
+        FROM [Rows] AS [r1]
+        WHERE [r1].[Id] > 0
+    ) AS [r5]
+    WHERE [r5].[row] <= 1
+) AS [r6] ON [r2].[Category] = [r6].[Category]
+WHERE CASE
+    WHEN (
+        SELECT TOP(1) [r7].[First]
+        FROM [Rows] AS [r7]
+        WHERE [r7].[Category] < [r2].[Category]
+        ORDER BY [r7].[Id]) = 2 THEN CAST(0 AS bit)
+    ELSE CAST(1 AS bit)
+END = CAST(1 AS bit) AND ([r4].[Id] IS NULL OR [r4].[First] = [r4].[Second] OR ([r4].[First] IS NULL AND [r4].[Second] IS NULL)) AND [r6].[First] <= [r6].[Second]
+ORDER BY [r2].[Category]
+""",
+            //
+            """
+SELECT [r5].[Category]
+FROM (
+    SELECT [r].[Category]
+    FROM [Rows] AS [r]
+    GROUP BY [r].[Category]
+) AS [r5]
+LEFT JOIN (
+    SELECT [s].[Category], [s].[First], [s].[Second]
+    FROM (
+        SELECT [r4].[Category], [r4].[First], [r4].[Second], ROW_NUMBER() OVER(PARTITION BY [r4].[Category] ORDER BY [r4].[Id]) AS [row]
+        FROM (
+            SELECT [r0].[Category]
+            FROM [Rows] AS [r0]
+            GROUP BY [r0].[Category]
+        ) AS [r2]
+        LEFT JOIN (
+            SELECT [r3].[Id], [r3].[Category], [r3].[First], [r3].[Second]
+            FROM (
+                SELECT [r1].[Id], [r1].[Category], [r1].[First], [r1].[Second], ROW_NUMBER() OVER(PARTITION BY [r1].[Category] ORDER BY [r1].[Id]) AS [row]
+                FROM [Rows] AS [r1]
+                WHERE [r1].[Id] > 0
+            ) AS [r3]
+            WHERE [r3].[row] <= 1
+        ) AS [r4] ON [r2].[Category] = [r4].[Category]
+        WHERE [r4].[First] = [r4].[Second] OR ([r4].[First] IS NULL AND [r4].[Second] IS NULL)
+    ) AS [s]
+    WHERE [s].[row] <= 1
+) AS [s0] ON [r5].[Category] = [s0].[Category]
+WHERE [s0].[First] = 1 AND [s0].[Second] = 1
+""");
+    }
+
+    public override async Task Single_result_subquery_over_type_as_projection(bool async)
+    {
+        await base.Single_result_subquery_over_type_as_projection(async);
+
+        AssertSql(
+            """
+SELECT [p2].[Id], [p2].[Discriminator], [p2].[c]
+FROM [Rows] AS [r]
+LEFT JOIN [Parent] AS [p] ON [r].[ParentId] = [p].[Id]
+LEFT JOIN (
+    SELECT [p1].[Id], [p1].[Discriminator], [p1].[c]
+    FROM (
+        SELECT [p0].[Id], [p0].[Discriminator], 1 AS [c], ROW_NUMBER() OVER(PARTITION BY [p0].[Id] ORDER BY [p0].[Id]) AS [row]
+        FROM [Parent] AS [p0]
+    ) AS [p1]
+    WHERE [p1].[row] <= 1
+) AS [p2] ON [p].[Id] = [p2].[Id]
+ORDER BY [r].[Id]
+""",
+            //
+            """
+SELECT [p2].[Id], [p2].[Discriminator], [p2].[c]
+FROM [Rows] AS [r]
+LEFT JOIN [Parent] AS [p] ON [r].[ParentId] = [p].[Id]
+LEFT JOIN (
+    SELECT [p1].[Id], [p1].[Discriminator], [p1].[c]
+    FROM (
+        SELECT [p0].[Id], [p0].[Discriminator], 1 AS [c], ROW_NUMBER() OVER(PARTITION BY [p0].[Id] ORDER BY [p0].[Id]) AS [row]
+        FROM [Parent] AS [p0]
+    ) AS [p1]
+    WHERE [p1].[row] <= 1
+) AS [p2] ON [p].[Id] = [p2].[Id]
+WHERE [r].[Category] = 1
+ORDER BY [r].[Id]
+""",
+            //
+            """
+SELECT [p2].[Id], [p2].[Discriminator], [p2].[c]
+FROM [Rows] AS [r]
+LEFT JOIN [Parent] AS [p] ON [r].[ParentId] = [p].[Id]
+LEFT JOIN (
+    SELECT [p1].[Id], [p1].[Discriminator], [p1].[c]
+    FROM (
+        SELECT [p0].[Id], [p0].[Discriminator], 1 AS [c], ROW_NUMBER() OVER(PARTITION BY [p0].[Id] ORDER BY [p0].[Id]) AS [row]
+        FROM [Parent] AS [p0]
+    ) AS [p1]
+    WHERE [p1].[row] <= 1
+) AS [p2] ON [p].[Id] = [p2].[Id]
+ORDER BY [r].[Id]
+""");
+    }
+
     public override async Task Like_on_value_converted_string_column_does_not_produce_cast(bool async)
     {
         await base.Like_on_value_converted_string_column_does_not_produce_cast(async);
