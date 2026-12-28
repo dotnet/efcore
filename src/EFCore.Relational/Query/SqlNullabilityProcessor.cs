@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Query;
 
@@ -246,6 +247,27 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                         leftNullable,
                         rightNullable,
                         out _);
+
+                    // Two nulls that are how a value is stored are equal, unlike two that are the absence of one.
+                    if (leftNullable
+                        && rightNullable
+                        && !UseRelationalNulls
+                        && result.Equals(binary.Update(left, right))
+                        && ParametersDecorator.StoresValueAsNull(left.TypeMapping)
+                        && ParametersDecorator.StoresValueAsNull(right.TypeMapping))
+                    {
+                        return ProcessComparison(binary.Update(left, right), leftNullable, rightNullable, optimize: true, out _);
+                    }
+
+                    // Two values that are how a null is stored aren't equal, just like two nulls.
+                    if (result.Equals(binary.Update(left, right))
+                        && StoresNullAsValue(left)
+                        && StoresNullAsValue(right))
+                    {
+                        return _sqlExpressionFactory.AndAlso(
+                            result,
+                            _sqlExpressionFactory.NotEqual(left, _sqlExpressionFactory.Constant(null, left.Type, left.TypeMapping)));
+                    }
 
                     return result;
 
@@ -814,7 +836,10 @@ public class SqlNullabilityProcessor : ExpressionVisitor
         bool allowOptimizedExpansion,
         out bool nullable)
     {
-        nullable = columnExpression.IsNullable && !_nonNullableColumns.Contains(columnExpression);
+        // The nullability of a column that isn't in the model, such as the value of an expanded collection, comes from its type.
+        nullable = (columnExpression.IsNullable
+                || columnExpression.Column is null && columnExpression.TypeMapping?.Converter.MayConvertToNull() == true)
+            && !_nonNullableColumns.Contains(columnExpression);
 
         return columnExpression;
     }
@@ -910,6 +935,23 @@ public class SqlNullabilityProcessor : ExpressionVisitor
             }
 
             nullable = false;
+
+            // The elements of a parameter that are null are null in it, but the item is a value if that is how null is stored.
+            if (projectionNullable
+                && StoresNullAsValue(item)
+                && TryMakeNonNullable(subquery, out var subqueryWithoutNulls, out var foundNulls))
+            {
+                inExpression = inExpression.Update(item, subqueryWithoutNulls);
+
+                return foundNulls.Value
+                    ? _sqlExpressionFactory.OrElse(
+                        inExpression,
+                        ItemEqualTo(
+                            _sqlExpressionFactory.Constant(null, item.Type, item.TypeMapping), itemNullable, valueNullable: false))
+                    : itemNullable && !allowOptimizedExpansion
+                        ? _sqlExpressionFactory.AndAlso(inExpression, _sqlExpressionFactory.IsNotNull(item))
+                        : inExpression;
+            }
 
             switch ((itemNullable, projectionNullable))
             {
@@ -1173,11 +1215,14 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                 var expandedParametersCounter = 0;
                 foreach (var value in values)
                 {
-                    if (value is null && removeNulls)
+                    if (removeNulls && ParametersDecorator.IsStoredAsNull(value, elementTypeMapping))
                     {
                         hasNull = true;
                         continue;
                     }
+
+                    // A null that is stored as a value matches both that value and an item that is missing.
+                    hasNull |= value is null && removeNulls && itemNullable;
 
                     switch (translationMode)
                     {
@@ -1260,6 +1305,9 @@ public class SqlNullabilityProcessor : ExpressionVisitor
 
                         continue;
                     }
+
+                    // A null that is stored as a value matches both that value and an item that is missing.
+                    hasNull |= itemNullable && IsNullStoredAsValue(value);
 
                     var visitedValue = Visit(value, out var valueNullable);
 
@@ -1737,7 +1785,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
         bool allowOptimizedExpansion,
         out bool nullable)
     {
-        nullable = sqlConstantExpression.Value == null;
+        nullable = IsNull(sqlConstantExpression);
 
         return sqlConstantExpression;
     }
@@ -1849,14 +1897,21 @@ public class SqlNullabilityProcessor : ExpressionVisitor
         bool allowOptimizedExpansion,
         out bool nullable)
     {
-        if (ParametersDecorator.IsNull(sqlParameterExpression.InvariantName))
+        if (IsNull(sqlParameterExpression))
         {
             nullable = true;
 
-            return _sqlExpressionFactory.Constant(
-                null,
-                sqlParameterExpression.Type,
-                sqlParameterExpression.TypeMapping);
+            // The value is kept if it is a converter that makes it null.
+            return ParametersDecorator.IsNull(sqlParameterExpression.InvariantName)
+                ? _sqlExpressionFactory.Constant(
+                    null,
+                    sqlParameterExpression.Type,
+                    sqlParameterExpression.TypeMapping)
+                : _sqlExpressionFactory.Constant(
+                    ParametersDecorator.GetAndDisableCaching()[sqlParameterExpression.InvariantName],
+                    sqlParameterExpression.Type,
+                    sensitive: true,
+                    sqlParameterExpression.TypeMapping);
         }
 
         nullable = false;
@@ -1982,8 +2037,28 @@ public class SqlNullabilityProcessor : ExpressionVisitor
 
     // Note that we can check parameter values for null since we cache by the parameter nullability; but we cannot do the same for bool.
     private bool IsNull(SqlExpression? expression)
-        => expression is SqlConstantExpression { Value: null }
-            || (expression is SqlParameterExpression { Name: { } parameterName } && ParametersDecorator.IsNull(parameterName));
+        => expression switch
+        {
+            SqlConstantExpression constant => ParametersDecorator.IsStoredAsNull(constant.Value, constant.TypeMapping),
+            SqlParameterExpression parameter => ParametersDecorator.IsNull(parameter.InvariantName, parameter.TypeMapping),
+            _ => false
+        };
+
+    // Whether the converter of the expression stores null as a value.
+    private bool StoresNullAsValue(SqlExpression expression)
+        => expression.TypeMapping is { Converter.ConvertsNulls: true } typeMapping
+            && !ParametersDecorator.IsStoredAsNull(null, typeMapping);
+
+    // Whether the expression is a null that a converter stores as a value.
+    private bool IsNullStoredAsValue(SqlExpression expression)
+        => expression.TypeMapping?.Converter is { ConvertsNulls: true }
+            && expression switch
+            {
+                SqlConstantExpression constant => constant.Value is null,
+                SqlParameterExpression parameter => ParametersDecorator.IsNull(parameter.InvariantName),
+                _ => false
+            }
+            && !IsNull(expression);
 
     private bool IsTrue(SqlExpression? expression)
         => expression is SqlConstantExpression { Value: true };
@@ -2113,6 +2188,21 @@ public class SqlNullabilityProcessor : ExpressionVisitor
             nullable = false;
 
             return result;
+        }
+
+        // A null that is stored as a value is equal both to that value and to an operand that is missing.
+        // a == null -> a = 'value' OR a IS NULL
+        // a != null -> a <> 'value' AND a IS NOT NULL
+        if (leftNullable && IsNullStoredAsValue(right)
+            || rightNullable && IsNullStoredAsValue(left))
+        {
+            nullable = false;
+
+            var isNull = ProcessNullNotNull(_sqlExpressionFactory.IsNull(leftNullable ? left : right), operandNullable: true);
+
+            return sqlBinaryExpression.OperatorType == ExpressionType.Equal
+                ? _sqlExpressionFactory.OrElse(sqlBinaryExpression, isNull)
+                : _sqlExpressionFactory.AndAlso(sqlBinaryExpression, _sqlExpressionFactory.Not(isNull));
         }
 
         if (TryGetBool(right, out var rightBoolValue)
@@ -2365,13 +2455,14 @@ public class SqlNullabilityProcessor : ExpressionVisitor
             }
 
             var values = enumerable.Cast<object?>().ToList();
+            var elementTypeMapping = (RelationalTypeMapping?)collectionParameter.TypeMapping?.ElementTypeMapping;
             IList? processedValues = null;
 
             for (var i = 0; i < values.Count; i++)
             {
                 var value = values[i];
 
-                if (value is null)
+                if (value is null || ParametersDecorator.IsStoredAsNull(value, elementTypeMapping))
                 {
                     if (processedValues is null)
                     {
@@ -2477,7 +2568,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                 // not_null_value_constant is null -> false
                 // not_null_value_constant is not null -> true
                 return _sqlExpressionFactory.Constant(
-                    sqlConstantOperand.Value == null ^ sqlUnaryExpression.OperatorType == ExpressionType.NotEqual,
+                    IsNull(sqlConstantOperand) ^ sqlUnaryExpression.OperatorType == ExpressionType.NotEqual,
                     sqlUnaryExpression.TypeMapping);
 
             case SqlParameterExpression sqlParameterOperand:
@@ -2486,7 +2577,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                 // not_null_value_parameter is null -> false
                 // not_null_value_parameter is not null -> true
                 return _sqlExpressionFactory.Constant(
-                    ParametersDecorator.IsNull(sqlParameterOperand.InvariantName) ^ sqlUnaryExpression.OperatorType == ExpressionType.NotEqual,
+                    IsNull(sqlParameterOperand) ^ sqlUnaryExpression.OperatorType == ExpressionType.NotEqual,
                     sqlUnaryExpression.TypeMapping);
 
             case ColumnExpression columnOperand

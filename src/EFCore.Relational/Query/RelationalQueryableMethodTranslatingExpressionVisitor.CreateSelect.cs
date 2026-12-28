@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Query;
 
@@ -202,7 +203,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                                     // So the moment this property is not on the root projected entity type (or one of its base types),
                                     // it must be nullable since there's going to be some concrete type which doesn't have it.
                                     nullable: containerNullable
-                                    || property.IsNullable
+                                    || property.IsProviderValueNullable()
                                     || !entityType.IsAssignableTo(property.DeclaringType.ContainingEntityType));
 
                                 allPropertyMap.Add((property, columnExpression));
@@ -906,7 +907,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 propertyExpressions[property] = CreateColumnExpression(
                     tableExpressionBase, GetJsonElementColumnName(tableExpressionBase, jsonPropertyName), property.ClrType,
                     element.StoreTypeMapping!,
-                    /* jsonQueryExpression.IsNullable || */ property.IsNullable); // TODO: Issue #28887
+                    /* jsonQueryExpression.IsNullable || */ property.IsNullable || element.IsNullable); // TODO: Issue #28887
             }
         }
 

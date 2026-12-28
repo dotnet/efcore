@@ -247,7 +247,7 @@ public class SqlExpressionFactory : ISqlExpressionFactory
                     }
                 }
 
-                resultType = inferredTypeMapping?.ClrType ?? left.Type;
+                resultType = inferredTypeMapping?.ClrType.UnwrapNullableType() ?? left.Type;
                 resultTypeMapping = inferredTypeMapping;
                 break;
 
@@ -261,7 +261,7 @@ public class SqlExpressionFactory : ISqlExpressionFactory
             case ExpressionType.ExclusiveOr:
             {
                 inferredTypeMapping = typeMapping ?? ExpressionExtensions.InferTypeMapping(left, right);
-                resultType = inferredTypeMapping?.ClrType ?? (left.Type != typeof(object) ? left.Type : right.Type);
+                resultType = inferredTypeMapping?.ClrType.UnwrapNullableType() ?? (left.Type != typeof(object) ? left.Type : right.Type);
                 resultTypeMapping = inferredTypeMapping;
                 break;
             }

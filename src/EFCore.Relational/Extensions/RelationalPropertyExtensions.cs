@@ -8,6 +8,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 
 // ReSharper disable once CheckNamespace
 namespace Microsoft.EntityFrameworkCore;
@@ -1235,11 +1236,12 @@ public static class RelationalPropertyExtensions
     /// <remarks>
     ///     This depends on the property itself and also how it is mapped. For example,
     ///     derived non-nullable properties in a TPH type hierarchy will be mapped to nullable columns.
+    ///     If the value converter of the property converts nulls, then the type it converts to decides instead of the property.
     /// </remarks>
     /// <param name="property">The <see cref="IReadOnlyProperty" />.</param>
     /// <returns><see langword="true" /> if the mapped column is nullable; <see langword="false" /> otherwise.</returns>
     public static bool IsColumnNullable(this IReadOnlyProperty property)
-        => property.IsNullable
+        => property.IsProviderValueNullable()
             || (property.DeclaringType.ContainingEntityType is { } entityType
                 && entityType.BaseType != null
                 && entityType.GetMappingStrategy() == RelationalAnnotationNames.TphMappingStrategy)
@@ -1258,6 +1260,7 @@ public static class RelationalPropertyExtensions
     /// <remarks>
     ///     This depends on the property itself and also how it is mapped. For example,
     ///     derived non-nullable properties in a TPH type hierarchy will be mapped to nullable columns.
+    ///     If the value converter of the property converts nulls, then the type it converts to decides instead of the property.
     ///     As well as properties on optional types sharing the same table.
     /// </remarks>
     /// <param name="property">The property.</param>
@@ -1271,7 +1274,7 @@ public static class RelationalPropertyExtensions
         }
 
         var sharedTableRootProperty = property.FindSharedStoreObjectRootProperty(storeObject);
-        return sharedTableRootProperty != null ? sharedTableRootProperty.IsColumnNullable(storeObject) : property.IsNullable || (property.DeclaringType.ContainingEntityType is { } entityType && ((entityType.BaseType != null && entityType.GetMappingStrategy() == RelationalAnnotationNames.TphMappingStrategy) || entityType.IsOptionalSharingDependent(storeObject))) || (property.DeclaringType is IReadOnlyComplexType complexType && IsNullable(complexType.ComplexProperty));
+        return sharedTableRootProperty != null ? sharedTableRootProperty.IsColumnNullable(storeObject) : property.IsProviderValueNullable() || (property.DeclaringType.ContainingEntityType is { } entityType && ((entityType.BaseType != null && entityType.GetMappingStrategy() == RelationalAnnotationNames.TphMappingStrategy) || entityType.IsOptionalSharingDependent(storeObject))) || (property.DeclaringType is IReadOnlyComplexType complexType && IsNullable(complexType.ComplexProperty));
     }
 
     /// <summary>
@@ -1973,10 +1976,10 @@ public static class RelationalPropertyExtensions
             valueExpression = Expression.Convert(valueExpression, typeof(object));
         }
 
-        if (property.IsNullable)
+        if (property.IsNullable || converter.MayConvertToNull())
         {
             Expression replaceExpression;
-            if (converter?.ConvertsNulls == true)
+            if (converter.ConvertsNullTo(property.ClrType))
             {
                 replaceExpression = ConvertFromProvider(Expression.Default(converter.ProviderClrType));
 

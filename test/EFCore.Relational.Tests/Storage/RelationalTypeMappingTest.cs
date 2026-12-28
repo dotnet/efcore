@@ -548,6 +548,26 @@ public abstract class RelationalTypeMappingTest
         Test_GenerateSqlLiteral_helper(typeMapping, (int?)123, "123");
     }
 
+#pragma warning disable EF1001 // Internal EF Core API usage.
+    [Fact]
+    public virtual void Null_is_converted_only_if_it_is_a_value_of_the_converted_type()
+    {
+        var nullToValue = (RelationalTypeMapping)new IntTypeMapping("int").WithComposedConverter(
+            new ValueConverter<int?, int>(v => v ?? -1, v => v == -1 ? null : v, convertsNulls: true));
+        var valueToNull = (RelationalTypeMapping)new IntTypeMapping("int").WithComposedConverter(
+            new ValueConverter<int, int?>(v => v == -1 ? null : v, v => v ?? -1, convertsNulls: true));
+
+        Assert.Equal("-1", nullToValue.GenerateSqlLiteral(null));
+        Assert.Equal("NULL", valueToNull.GenerateSqlLiteral(-1));
+        Assert.Equal("NULL", valueToNull.GenerateSqlLiteral(null));
+
+        using var command = CreateTestCommand();
+        Assert.Equal(-1, nullToValue.CreateParameter(command, "Name", null, nullable: true).Value);
+        Assert.Equal(DBNull.Value, valueToNull.CreateParameter(command, "Name", -1, nullable: true).Value);
+        Assert.Equal(DBNull.Value, valueToNull.CreateParameter(command, "Name", null, nullable: true).Value);
+    }
+#pragma warning restore EF1001
+
     [Fact]
     public virtual void Int_literal_generated_correctly()
     {

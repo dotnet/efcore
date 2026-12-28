@@ -801,7 +801,11 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 case nameof(Nullable<>.Value):
                     return inner;
                 case nameof(Nullable<>.HasValue) when inner is SqlExpression sqlInner:
-                    return _sqlExpressionFactory.IsNotNull(sqlInner);
+                    // The null is compared as it is stored if the converter of the operand converts nulls.
+                    return sqlInner.TypeMapping?.Converter is { ConvertsNulls: true }
+                        ? _sqlExpressionFactory.NotEqual(
+                            sqlInner, _sqlExpressionFactory.Constant(null, node.Expression!.Type, sqlInner.TypeMapping))
+                        : _sqlExpressionFactory.IsNotNull(sqlInner);
                 case nameof(Nullable<>.HasValue)
                     when inner is StructuralTypeReferenceExpression
                     && TryRewriteStructuralTypeEquality(

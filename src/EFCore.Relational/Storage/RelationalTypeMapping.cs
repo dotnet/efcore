@@ -608,12 +608,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         {
             if (!json)
             {
-                value = NormalizeEnumValue(value);
-
-                if (Converter != null)
-                {
-                    value = Converter.ConvertToProvider(value, context);
-                }
+                value = ConvertToProviderValue(NormalizeEnumValue(value), context);
             }
 
             parameter.Value = value ?? DBNull.Value;
@@ -695,15 +690,25 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
             };
         }
 
-        value = NormalizeEnumValue(value);
-
-        if (Converter != null)
-        {
-            value = Converter.ConvertToProvider(value, context);
-        }
-
-        return GenerateProviderValueSqlLiteral(value);
+        return GenerateProviderValueSqlLiteral(ConvertToProviderValue(NormalizeEnumValue(value), context));
     }
+
+    // A converter that converts nulls can't be given one that isn't a value of the type it converts, such as when a required
+    // property is compared with null: it stays null.
+    private object? ConvertToProviderValue(object? value, DbContext? context)
+        => Converter == null || value == null && !Converter.ModelClrType.IsNullableType()
+            ? value
+            : Converter.ConvertToProvider(value, context);
+
+    // Whether the value is stored as null, which a converter that converts nulls decides instead of whether the value is null.
+    internal bool IsStoredAsNull(object? value, DbContext? context)
+        => Converter is { ConvertsNulls: true }
+            ? ConvertToProviderValue(NormalizeEnumValue(value), context) == null
+            : value == null;
+
+    // Whether a null in the database is how a value is stored, rather than the absence of one.
+    internal bool StoresValueAsNull(DbContext? context)
+        => Converter.MayConvertToNull() && Converter.ConvertFromProvider(null, context) != null;
 
     private object? SerializeJson(object? value, DbContext? context)
     {

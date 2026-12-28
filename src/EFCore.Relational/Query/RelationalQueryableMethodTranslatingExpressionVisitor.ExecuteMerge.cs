@@ -4,6 +4,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Query;
 
@@ -359,7 +360,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     value);
             }
 
-            if (converter.ConvertsNulls)
+            if (converter.ConvertsNullTo(resultType))
             {
                 nullValue = ReplacingExpressionVisitor.Replace(
                     convert.Parameters[0], Expression.Default(converter.ProviderClrType), convert.Body);
