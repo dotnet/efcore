@@ -1213,6 +1213,8 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             resultSelector.Parameters[1], groupingEnumerable).Visit(resultSelector.Body);
 
         resultSelectorBody = Visit(resultSelectorBody);
+        resultSelectorBody =
+            new PendingSelectorExpandingExpressionVisitor(this, _extensibilityHelper, applyIncludes: true).Visit(resultSelectorBody);
         resultSelector = Expression.Lambda(resultSelectorBody, resultSelector.Parameters[0], enumerableParameter);
 
         var result = Expression.Call(
