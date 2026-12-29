@@ -1667,6 +1667,12 @@ internal static class Overloads
     internal static string Get<T>(T value)
         where T : class
         => "class";
+
+    internal static string Kind<T>(T value)
+        => "generic";
+
+    internal static string Kind(string value)
+        => "non-generic";
 }
 
 public static class TestContainer
@@ -1681,13 +1687,15 @@ public static class TestContainer
             {
                 Formatted = Generic<int>.Nested<string>.Format(b.Id, b.Name!, new[] { (long)b.Id }),
                 Struct = Overloads.Get((int?)b.Id),
-                Class = Overloads.Get(b.Name!)
+                Class = Overloads.Get(b.Name!),
+                Generic = Overloads.Kind<string>(b.Name!)
             })
             .SingleAsync();
 
         Assert.Equal("8 Blog1 8", result.Formatted);
         Assert.Equal("struct", result.Struct);
         Assert.Equal("class", result.Class);
+        Assert.Equal("generic", result.Generic);
     }
 }
 """);

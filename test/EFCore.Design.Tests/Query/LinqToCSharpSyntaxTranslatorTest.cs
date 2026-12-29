@@ -534,6 +534,21 @@ new LinqToCSharpSyntaxTranslatorTest.Blog("foo")
             "LinqExpressionToRoslynTranslatorExtensions.SomeExtension((LinqExpressionToRoslynTranslatorExtensionType)(null))");
 
     [Fact]
+    public void Method_call_extension_with_member_of_receiver_with_same_name()
+    {
+        // With extension syntax, this would call List<T>.Reverse()
+        Expression<Func<List<int>, IEnumerable<int>>> method = list => Enumerable.Reverse(list);
+        AssertExpression(method.Body, "Enumerable.Reverse(list)");
+
+        Expression<Func<IList<int>, bool>> inheritedInterfaceMethod = list => Enumerable.Contains(list, 1);
+        AssertExpression(inheritedInterfaceMethod.Body, "Enumerable.Contains(list, 1)");
+
+        // A property can be a delegate
+        Expression<Func<List<int>, int>> property = list => Enumerable.Count(list);
+        AssertExpression(property.Body, "Enumerable.Count(list)");
+    }
+
+    [Fact]
     public void Method_call_generic()
     {
         var blog = Parameter(typeof(Blog), "blog");
@@ -551,6 +566,38 @@ new LinqToCSharpSyntaxTranslatorTest.Blog("foo")
     LinqToCSharpSyntaxTranslatorTest.GenericMethodImplementation(blog);
 }
 """);
+    }
+
+    [Fact]
+    public void Method_call_generic_with_non_generic_overload()
+    {
+        AssertExpression(
+            Call(OverloadedGenericMethod.MakeGenericMethod(typeof(string)), Constant("foo")),
+            """LinqToCSharpSyntaxTranslatorTest.OverloadedGeneric<string>("foo")""");
+
+        // Accepted by the params overload
+        AssertExpression(
+            Call(OverloadedGenericMethod.MakeGenericMethod(typeof(int)), Constant(1)),
+            "LinqToCSharpSyntaxTranslatorTest.OverloadedGeneric<int>(1)");
+
+        // Anonymous types can't be named
+        var anonymousObject = new { Id = 1 };
+        AssertExpression(
+            Call(
+                OverloadedGenericMethod.MakeGenericMethod(anonymousObject.GetType()),
+                New(anonymousObject.GetType().GetConstructors().Single(), [Constant(1)], anonymousObject.GetType().GetProperty("Id")!)),
+            "LinqToCSharpSyntaxTranslatorTest.OverloadedGeneric(new { Id = 1 })");
+
+        var anonymousArrayType = anonymousObject.GetType().MakeArrayType();
+        AssertExpression(
+            Call(OverloadedGenericMethod.MakeGenericMethod(anonymousArrayType), Parameter(anonymousArrayType, "array")),
+            "LinqToCSharpSyntaxTranslatorTest.OverloadedGeneric(array)");
+
+        AssertExpression(
+            Call(
+                typeof(LinqToCSharpSyntaxTranslatorTest).GetMethod(nameof(GenericArray))!.MakeGenericMethod(anonymousObject.GetType()),
+                Parameter(anonymousArrayType, "array")),
+            "LinqToCSharpSyntaxTranslatorTest.GenericArray(array)");
     }
 
     [Fact]
@@ -2702,6 +2749,22 @@ catch
         = typeof(LinqToCSharpSyntaxTranslatorTest).GetMethods().Single(m => m.Name == nameof(GenericMethodImplementation));
 
     public static int GenericMethodImplementation<T>(T t)
+        => 0;
+
+    private static readonly MethodInfo OverloadedGenericMethod
+        = typeof(LinqToCSharpSyntaxTranslatorTest).GetMethods()
+            .Single(m => m.Name == nameof(OverloadedGeneric) && m.IsGenericMethod);
+
+    public static int OverloadedGeneric<T>(T t)
+        => 0;
+
+    public static int OverloadedGeneric(string s)
+        => 1;
+
+    public static int OverloadedGeneric(params object[] o)
+        => 2;
+
+    public static int GenericArray<T>(T[] t)
         => 0;
 
     private static readonly MethodInfo FooMethod
