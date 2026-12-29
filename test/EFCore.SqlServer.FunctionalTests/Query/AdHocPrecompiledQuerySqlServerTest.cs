@@ -584,6 +584,21 @@ FROM [Owners] AS [o]
 """);
     }
 
+    public override async Task Properties_of_types_nested_in_generic_type()
+    {
+        await base.Properties_of_types_nested_in_generic_type();
+
+        AssertSql(
+            """
+@generic_Value='foo' (Size = 4000)
+@status='1'
+
+SELECT TOP(2) [e].[Generic_Value] AS [Generic], [e].[NonGeneric_Value] AS [NonGeneric], [e].[Status], [e].[History]
+FROM [Entities] AS [e]
+WHERE [e].[Generic_Value] = @generic_Value AND [e].[Status] = @status
+""");
+    }
+
     public override async Task Materialize_sealed_entity()
     {
         await base.Materialize_sealed_entity();

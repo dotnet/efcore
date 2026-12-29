@@ -28,6 +28,10 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
     private static readonly SymbolDisplayFormat QualifiedTypeNameSymbolDisplayFormat = new(
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
 
+    // Leaves out the members of base types, which could be hidden ones with the same name
+    private const BindingFlags DeclaredMembers
+        = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
     private Compilation? _compilation;
 
 #pragma warning disable CS8618 // Uninitialized non-nullable fields. We check _compilation to make sure LoadCompilation was invoked.
@@ -1238,6 +1242,12 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
             ? ResolveType(typeSymbol)
             : throw new InvalidOperationException("Could not find type symbol for: " + node);
 
+    // The CLR type of a nested type also has the type parameters of its containing types, outermost first.
+    private static IEnumerable<ITypeSymbol> GetAllTypeArguments(INamedTypeSymbol typeSymbol)
+        => typeSymbol.ContainingType is { } containingType
+            ? GetAllTypeArguments(containingType).Concat(typeSymbol.TypeArguments)
+            : typeSymbol.TypeArguments;
+
     private Type ResolveType(ITypeSymbol typeSymbol, Dictionary<string, Type>? genericParameterMap = null)
     {
         switch (typeSymbol)
@@ -1267,11 +1277,9 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
                 return GetClrType(genericTypeSymbol);
 
             case INamedTypeSymbol { IsGenericType: true } genericTypeSymbol:
-            {
-                var definition = GetClrType(genericTypeSymbol.OriginalDefinition);
-                var typeArguments = genericTypeSymbol.TypeArguments.Select(a => ResolveType(a, genericParameterMap)).ToArray();
-                return definition.MakeGenericType(typeArguments);
-            }
+                return GetClrType(genericTypeSymbol.OriginalDefinition)
+                    .MakeGenericType(
+                        GetAllTypeArguments(genericTypeSymbol).Select(a => ResolveType(a, genericParameterMap)).ToArray());
 
             case ITypeParameterSymbol typeParameterSymbol:
                 return genericParameterMap?.TryGetValue(typeParameterSymbol.Name, out var type) == true
@@ -1282,19 +1290,8 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
                 return GetClrType(namedTypeSymbol);
 
             case IArrayTypeSymbol arrayTypeSymbol:
-                // The ContainingAssembly of array type symbols can be null; recurse down the element types (down to the non-array element
-                // type) to get the assembly.
-                var containingAssembly = arrayTypeSymbol.ContainingAssembly;
-                ITypeSymbol currentSymbol = arrayTypeSymbol;
-                while (containingAssembly is null && currentSymbol is IArrayTypeSymbol { ElementType: var nestedTypeSymbol })
-                {
-                    currentSymbol = nestedTypeSymbol;
-                    containingAssembly = currentSymbol.ContainingAssembly;
-                }
-
-                return GetClrTypeFromAssembly(
-                    containingAssembly,
-                    typeSymbol.ToDisplayString(QualifiedTypeNameSymbolDisplayFormat));
+                var elementType = ResolveType(arrayTypeSymbol.ElementType, genericParameterMap);
+                return arrayTypeSymbol.IsSZArray ? elementType.MakeArrayType() : elementType.MakeArrayType(arrayTypeSymbol.Rank);
 
             default:
                 return GetClrTypeFromAssembly(
@@ -1313,7 +1310,8 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
                 ? typeSymbol.ToDisplayString(QualifiedTypeNameSymbolDisplayFormat)
                 : typeSymbol.Name;
 
-            if (symbol.IsGenericType)
+            // IsGenericType is also true for a non-generic type nested in a generic one.
+            if (symbol.Arity > 0)
             {
                 name += '`' + symbol.Arity.ToString();
             }
@@ -1322,7 +1320,7 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
             {
                 var containingType = ResolveType(symbol.ContainingType);
 
-                return containingType.GetNestedType(name)
+                return containingType.GetNestedType(name, DeclaredMembers)
                     ?? throw new InvalidOperationException(
                         $"Couldn't find nested type '{name}' on containing type '{containingType.Name}'");
             }

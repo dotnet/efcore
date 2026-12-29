@@ -664,6 +664,85 @@ Assert.Equal("Hobart", address.JsonOwnedCity);
     }
 
     [Fact]
+    public virtual async Task Properties_of_types_nested_in_generic_type()
+    {
+        var contextFactory = await InitializeNonSharedTest<NestedInGenericContext>(
+            seed: context =>
+            {
+                context.Add(
+                    new NestedInGenericEntity
+                    {
+                        Id = 1,
+                        Generic = new() { Value = "foo" },
+                        NonGeneric = new() { Value = 8 },
+                        Status = NestedInGenericBase<int>.StatusType.Closed,
+                        History = [NestedInGenericBase<int>.StatusType.Active, NestedInGenericBase<int>.StatusType.Closed]
+                    });
+                return context.SaveChangesAsync();
+            });
+        var options = contextFactory.GetOptions();
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.NestedInGenericContext(dbContextOptions);
+
+var generic = new AdHocPrecompiledQueryRelationalTestBase.NestedInGenericBase<int>.GenericComplexType<string> { Value = "foo" };
+var status = AdHocPrecompiledQueryRelationalTestBase.NestedInGenericBase<int>.StatusType.Closed;
+var result = await context.Entities
+    .Where(e => e.Generic.Value == generic.Value && e.Status == status)
+    .Select(e => new { Generic = e.Generic.Value, NonGeneric = e.NonGeneric.Value, e.Status, e.History })
+    .SingleAsync();
+Assert.Equal("foo", result.Generic);
+Assert.Equal(8, result.NonGeneric);
+Assert.Equal(status, result.Status);
+Assert.Equal([AdHocPrecompiledQueryRelationalTestBase.NestedInGenericBase<int>.StatusType.Active, status], result.History);
+""",
+            typeof(NestedInGenericContext),
+            options);
+    }
+
+    public class NestedInGenericContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<NestedInGenericEntity> Entities { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<NestedInGenericEntity>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.ComplexProperty(e => e.Generic);
+                b.ComplexProperty(e => e.NonGeneric);
+            });
+    }
+
+    public class NestedInGenericBase<T1>
+    {
+        public class GenericComplexType<T2>
+        {
+            public T2 Value { get; set; } = default!;
+        }
+
+        public class NonGenericComplexType
+        {
+            public T1 Value { get; set; } = default!;
+        }
+
+        public enum StatusType
+        {
+            Active,
+            Closed
+        }
+    }
+
+    public class NestedInGenericEntity : NestedInGenericBase<int>
+    {
+        public int Id { get; set; }
+        public GenericComplexType<string> Generic { get; set; } = null!;
+        public NonGenericComplexType NonGeneric { get; set; } = null!;
+        public StatusType Status { get; set; }
+        public StatusType[] History { get; set; } = [];
+    }
+
+    [Fact]
     public virtual async Task Materialize_sealed_entity()
     {
         var contextFactory = await InitializeNonSharedTest<SealedContext>(

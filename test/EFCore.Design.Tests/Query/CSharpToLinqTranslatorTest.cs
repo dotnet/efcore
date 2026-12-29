@@ -521,6 +521,19 @@ class TestContainer
             () => typeof(string),
             "typeof(string)");
 
+    [Theory]
+    [InlineData("CSharpToLinqTranslatorTest.SomeEnum[]", typeof(SomeEnum[]))]
+    [InlineData("CSharpToLinqTranslatorTest.SomeEnum?[][,]", typeof(SomeEnum?[][,]))]
+    [InlineData("List<CSharpToLinqTranslatorTest.SomeEnum>[]", typeof(List<SomeEnum>[]))]
+    [InlineData("CSharpToLinqTranslatorTest.SomeGenericType<int>.NestedEnum", typeof(SomeGenericType<int>.NestedEnum))]
+    [InlineData(
+        "CSharpToLinqTranslatorTest.SomeGenericType<int>.NestedGenericType<string>.NestedType",
+        typeof(SomeGenericType<int>.NestedGenericType<string>.NestedType))]
+    public void Typeof_array_or_nested_type(string typeName, Type type)
+        => AssertExpression(
+            Constant(type, typeof(Type)),
+            $"typeof({typeName})");
+
     [Fact]
     public void Array_type()
         => AssertExpression(
@@ -695,6 +708,16 @@ _ = {code};
 
         public static int SomeGenericFunction<T2>(T1 t1, T2 t2)
             => 0;
+
+        public enum NestedEnum
+        {
+            One
+        }
+
+        public class NestedGenericType<T2>
+        {
+            public class NestedType;
+        }
     }
 
     public static int ParamsAndOptionalMethod(int a, int b = 3, params int[] c)
