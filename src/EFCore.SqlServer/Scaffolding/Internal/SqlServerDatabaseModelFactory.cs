@@ -708,8 +708,7 @@ SELECT
     [c].[is_nullable],
     [c].[is_identity],
     CAST(CASE
-        WHEN ([c].[default_object_id] <> 0 AND [dc].[object_id] IS NULL)
-          OR ([c].[default_object_id] = 0 AND [tp].[default_object_id] <> 0)
+        WHEN [c].[default_object_id] <> 0 AND [dc].[object_id] IS NULL
         THEN 1 ELSE 0 END AS bit) AS [has_bound_default],
     [dc].[definition] AS [default_sql],
     [dc].[name] AS [default_constraint_name],
@@ -849,6 +848,11 @@ LEFT JOIN [sys].[default_constraints] AS [dc] ON [c].[object_id] = [dc].[parent_
                             ? ValueGenerated.OnAddOrUpdate
                             : default(ValueGenerated?)
                 };
+
+                if (hasBoundDefault && !isIdentity)
+                {
+                    column[SqlServerAnnotationNames.ValueGenerationStrategy] = SqlServerValueGenerationStrategy.None;
+                }
 
                 if (storeType == "rowversion")
                 {
