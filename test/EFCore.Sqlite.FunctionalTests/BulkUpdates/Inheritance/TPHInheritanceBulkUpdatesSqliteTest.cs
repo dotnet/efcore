@@ -271,6 +271,49 @@ WHERE "d"."Discriminator" = 1
 """);
     }
 
+    public override async Task Update_with_interface_in_property_expression_and_pushdown(bool async)
+    {
+        await base.Update_with_interface_in_property_expression_and_pushdown(async);
+
+        AssertExecuteUpdateSql(
+            """
+@p='0'
+
+UPDATE "Drinks" AS "d0"
+SET "SugarGrams" = "d0"."SugarGrams" + 1
+FROM (
+    SELECT "d"."Id"
+    FROM "Drinks" AS "d"
+    WHERE "d"."Discriminator" = 1
+    ORDER BY "d"."Id"
+    LIMIT -1 OFFSET @p
+) AS "d1"
+WHERE "d0"."Discriminator" = 1 AND "d0"."Id" = "d1"."Id"
+""");
+    }
+
+    public override async Task Update_with_interface_in_first_property_expression_and_pushdown(bool async)
+    {
+        await base.Update_with_interface_in_first_property_expression_and_pushdown(async);
+
+        AssertExecuteUpdateSql(
+            """
+@p='0'
+
+UPDATE "Drinks" AS "d0"
+SET "SugarGrams" = "d0"."SugarGrams" + 1,
+    "CaffeineGrams" = "d0"."CaffeineGrams" + 1
+FROM (
+    SELECT "d"."Id"
+    FROM "Drinks" AS "d"
+    WHERE "d"."Discriminator" = 1
+    ORDER BY "d"."Id"
+    LIMIT -1 OFFSET @p
+) AS "d1"
+WHERE "d0"."Discriminator" = 1 AND "d0"."Id" = "d1"."Id"
+""");
+    }
+
     protected override void ClearLog()
         => Fixture.TestSqlLoggerFactory.Clear();
 
