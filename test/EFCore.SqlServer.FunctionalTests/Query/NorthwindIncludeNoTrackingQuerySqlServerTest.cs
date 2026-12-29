@@ -694,7 +694,7 @@ OUTER APPLY (
     SELECT TOP(5) [o].[OrderID]
     FROM [Orders] AS [o]
     WHERE [o].[CustomerID] = [c].[CustomerID]
-    ORDER BY [c].[CustomerID]
+    ORDER BY [c].[CustomerID], [o].[OrderID]
 ) AS [o0]
 LEFT JOIN [Orders] AS [o1] ON [c].[CustomerID] = [o1].[CustomerID]
 WHERE [c].[CustomerID] LIKE N'F%'
@@ -1167,7 +1167,7 @@ CROSS APPLY (
     SELECT TOP(5) [o].[OrderID]
     FROM [Orders] AS [o]
     WHERE [o].[CustomerID] = [c].[CustomerID]
-    ORDER BY [c].[CustomerID]
+    ORDER BY [c].[CustomerID], [o].[OrderID]
 ) AS [o0]
 LEFT JOIN [Orders] AS [o1] ON [c].[CustomerID] = [o1].[CustomerID]
 WHERE [c].[CustomerID] LIKE N'F%'
@@ -1253,7 +1253,7 @@ OUTER APPLY (
     SELECT TOP(5) [o].[OrderID]
     FROM [Orders] AS [o]
     WHERE [o].[CustomerID] <> [c].[CustomerID] OR [o].[CustomerID] IS NULL
-    ORDER BY [c].[CustomerID]
+    ORDER BY [c].[CustomerID], [o].[OrderID]
 ) AS [o0]
 LEFT JOIN [Orders] AS [o1] ON [c].[CustomerID] = [o1].[CustomerID]
 WHERE [c].[CustomerID] LIKE N'F%'
