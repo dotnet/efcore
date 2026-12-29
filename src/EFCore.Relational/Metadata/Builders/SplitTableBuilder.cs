@@ -146,6 +146,45 @@ public class SplitTableBuilder : IInfrastructure<EntityTypeBuilder>
         => new(MappingFragment.StoreObject, EntityTypeBuilder.Property<TProperty>(propertyName));
 
     /// <summary>
+    ///     Returns an object that can be used to provide table-specific configuration for an existing foreign key
+    ///     that has a constraint on the current table.
+    /// </summary>
+    /// <param name="propertyOrNavigationNames">
+    ///     The names of the foreign key properties, or the name of a navigation using the foreign key.
+    /// </param>
+    /// <returns>An object that can be used to configure the foreign key constraint.</returns>
+    public virtual ForeignKeyConstraintBuilder ForeignKey(params string[] propertyOrNavigationNames)
+    {
+        Check.NotEmpty(propertyOrNavigationNames);
+
+        return new ForeignKeyConstraintBuilder(
+            TableForeignKeyFinder.FindOverrides(Metadata, MappingFragment.StoreObject, propertyOrNavigationNames));
+    }
+
+    /// <summary>
+    ///     Returns an object that can be used to provide table-specific configuration for an existing foreign key
+    ///     that has a constraint on the current table.
+    /// </summary>
+    /// <param name="principalEntityTypeName">The name of the principal entity type.</param>
+    /// <param name="propertyNames">The names of the foreign key properties.</param>
+    /// <param name="principalKeyPropertyNames">
+    ///     The names of the referenced properties, or <see langword="null" /> if there's only one matching foreign key.
+    /// </param>
+    /// <returns>An object that can be used to configure the foreign key constraint.</returns>
+    public virtual ForeignKeyConstraintBuilder ForeignKey(
+        string principalEntityTypeName,
+        string[] propertyNames,
+        string[]? principalKeyPropertyNames = null)
+    {
+        Check.NotEmpty(principalEntityTypeName);
+        Check.NotEmpty(propertyNames);
+
+        return new ForeignKeyConstraintBuilder(
+            TableForeignKeyFinder.FindOverrides(
+                Metadata, MappingFragment.StoreObject, principalEntityTypeName, propertyNames, principalKeyPropertyNames));
+    }
+
+    /// <summary>
     ///     Adds or updates an annotation on the table. If an annotation with the key specified in <paramref name="annotation" />
     ///     already exists, its value will be updated.
     /// </summary>

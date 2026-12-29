@@ -154,6 +154,45 @@ public class TableBuilder : IInfrastructure<EntityTypeBuilder>
         => new(GetStoreObjectIdentifier(), EntityTypeBuilder.Property<TProperty>(propertyName));
 
     /// <summary>
+    ///     Returns an object that can be used to provide table-specific configuration for an existing foreign key
+    ///     that has a constraint on the current table.
+    /// </summary>
+    /// <param name="propertyOrNavigationNames">
+    ///     The names of the foreign key properties, or the name of a navigation using the foreign key.
+    /// </param>
+    /// <returns>An object that can be used to configure the foreign key constraint.</returns>
+    public virtual ForeignKeyConstraintBuilder ForeignKey(params string[] propertyOrNavigationNames)
+    {
+        Check.NotEmpty(propertyOrNavigationNames);
+
+        return new ForeignKeyConstraintBuilder(
+            TableForeignKeyFinder.FindOverrides(Metadata, GetStoreObjectIdentifier(), propertyOrNavigationNames));
+    }
+
+    /// <summary>
+    ///     Returns an object that can be used to provide table-specific configuration for an existing foreign key
+    ///     that has a constraint on the current table.
+    /// </summary>
+    /// <param name="principalEntityTypeName">The name of the principal entity type.</param>
+    /// <param name="propertyNames">The names of the foreign key properties.</param>
+    /// <param name="principalKeyPropertyNames">
+    ///     The names of the referenced properties, or <see langword="null" /> if there's only one matching foreign key.
+    /// </param>
+    /// <returns>An object that can be used to configure the foreign key constraint.</returns>
+    public virtual ForeignKeyConstraintBuilder ForeignKey(
+        string principalEntityTypeName,
+        string[] propertyNames,
+        string[]? principalKeyPropertyNames = null)
+    {
+        Check.NotEmpty(principalEntityTypeName);
+        Check.NotEmpty(propertyNames);
+
+        return new ForeignKeyConstraintBuilder(
+            TableForeignKeyFinder.FindOverrides(
+                Metadata, GetStoreObjectIdentifier(), principalEntityTypeName, propertyNames, principalKeyPropertyNames));
+    }
+
+    /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
     ///     any release. You should only use it directly in your code with extreme caution and knowing that

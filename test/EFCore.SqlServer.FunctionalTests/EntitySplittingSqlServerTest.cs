@@ -78,6 +78,29 @@ END"));
         Assert.Contains("FK_OrderDetails_Customer_CustomerId", names);
     }
 
+    [Fact]
+    public virtual async Task Can_avoid_multiple_cascade_paths_with_table_specific_delete_action()
+    {
+        // The rows in ShipmentAddressDetails are already deleted through ShipmentAddresses
+        await InitializeAsync(modelBuilder => modelBuilder.Entity<Shipment>().ToTable("Shipments").OwnsOne(s => s.Address, b =>
+        {
+            b.ToTable("ShipmentAddresses");
+            b.SplitToTable("ShipmentAddressDetails", t =>
+            {
+                t.Property(a => a.City);
+                t.ForeignKey<Shipment>(s => s.Address).OnDelete(ReferentialAction.NoAction);
+            });
+        }));
+
+        await using var context = CreateContext();
+        context.Add(new Shipment { Address = new ShipmentAddress { Street = "Main Street", City = "Springfield" } });
+        await context.SaveChangesAsync();
+
+        Assert.Equal(1, await context.Set<Shipment>().ExecuteDeleteAsync());
+        Assert.Equal(
+            0, await context.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM [ShipmentAddressDetails]").SingleAsync());
+    }
+
     public override async Task Can_roundtrip()
     {
         await base.Can_roundtrip();
@@ -122,6 +145,18 @@ INNER JOIN [MeterReadingDetails] AS [m0] ON [m].[Id] = [m0].[Id]
         public int CustomerId { get; set; }
         public int OtherCustomerId { get; set; }
         public string? Notes { get; set; }
+    }
+
+    protected class Shipment
+    {
+        public int Id { get; set; }
+        public ShipmentAddress? Address { get; set; }
+    }
+
+    protected class ShipmentAddress
+    {
+        public string? Street { get; set; }
+        public string? City { get; set; }
     }
 
     protected override ITestStoreFactory NonSharedTestStoreFactory

@@ -138,6 +138,12 @@ public class RelationalModelValidator(
     {
         base.ValidateEntityType(entityType, logger);
 
+        // These would have been moved to the foreign key linking the tables of the entity type if there was one
+        if (RelationalForeignKeyOverrides.Get(entityType)?.FirstOrDefault() is { } linkingOverrides)
+        {
+            throw ForeignKeyOverrideMismatch(linkingOverrides.ForeignKey, linkingOverrides.StoreObject);
+        }
+
         ValidateMappingFragment(entityType, logger);
         ValidateSqlQuery(entityType, logger);
         ValidateDbFunctionMapping(entityType, logger);
@@ -222,6 +228,54 @@ public class RelationalModelValidator(
 
         ValidateBoolWithDefaults(property, logger);
     }
+
+    /// <inheritdoc />
+    protected override void ValidateForeignKey(
+        IForeignKey foreignKey,
+        IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
+    {
+        base.ValidateForeignKey(foreignKey, logger);
+
+        foreach (var foreignKeyOverrides in foreignKey.GetOverrides())
+        {
+            ValidateForeignKeyOverrides(foreignKey, foreignKeyOverrides, logger);
+        }
+    }
+
+    /// <summary>
+    ///     Validates table-specific overrides for a foreign key.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key to validate.</param>
+    /// <param name="foreignKeyOverrides">The foreign key overrides to validate.</param>
+    /// <param name="logger">The logger to use.</param>
+    protected virtual void ValidateForeignKeyOverrides(
+        IForeignKey foreignKey,
+        IReadOnlyRelationalForeignKeyOverrides foreignKeyOverrides,
+        IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
+    {
+        var table = foreignKeyOverrides.StoreObject;
+        if (!foreignKey.GetConstrainedTables().Contains(table))
+        {
+            throw ForeignKeyOverrideMismatch(foreignKey, table);
+        }
+
+        // A stronger action than the one corresponding to the delete behavior would change rows that EF isn't aware of
+        var defaultOnDeleteAction = RelationalModel.ToReferentialAction(foreignKey.DeleteBehavior);
+        if (foreignKeyOverrides.OnDeleteAction is { } onDeleteAction
+            && onDeleteAction != defaultOnDeleteAction
+            && onDeleteAction is not (ReferentialAction.NoAction or ReferentialAction.Restrict))
+        {
+            throw new InvalidOperationException(
+                RelationalStrings.ForeignKeyDeleteActionMismatch(
+                    foreignKey.Properties.Format(), foreignKey.DeclaringEntityType.DisplayName(), onDeleteAction, table.DisplayName(),
+                    foreignKey.DeleteBehavior, defaultOnDeleteAction));
+        }
+    }
+
+    private static InvalidOperationException ForeignKeyOverrideMismatch(IReadOnlyForeignKey foreignKey, StoreObjectIdentifier table)
+        => new(
+            RelationalStrings.TableForeignKeyOverrideMismatch(
+                foreignKey.Properties.Format(), foreignKey.DeclaringEntityType.DisplayName(), table.DisplayName()));
 
     /// <inheritdoc />
     protected override void ValidateAutoLoaded(

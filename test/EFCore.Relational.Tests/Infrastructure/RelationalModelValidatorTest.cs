@@ -4789,6 +4789,64 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
             modelBuilder);
     }
 
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false)]
+    public virtual void Detects_foreign_key_override_for_table_without_the_constraint(bool tpc, bool inKey)
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>().ToTable("Animal");
+        if (inKey)
+        {
+            // With TPT, the key properties are also mapped to the derived tables, but the foreign key isn't
+            modelBuilder.Entity<Animal>().HasKey("Id", "FavoritePersonId");
+        }
+
+        modelBuilder.Entity<Cat>().ToTable("Cat", b => b.ForeignKey(c => c.FavoritePerson).HasConstraintName("FK_Cat"));
+        if (tpc)
+        {
+            // With TPC, the properties have a column name even for a table that isn't mapped anymore
+            modelBuilder.Entity<Animal>().UseTpcMappingStrategy();
+            modelBuilder.Entity<Cat>().ToTable("Cats");
+        }
+
+        VerifyError(
+            RelationalStrings.TableForeignKeyOverrideMismatch("{'FavoritePersonId'}", nameof(Animal), "Cat"),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Detects_linking_foreign_key_override_for_table_that_is_not_linked()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>().ToTable("Animal");
+        modelBuilder.Entity<Cat>().ToTable("Cat", b => b.ForeignKey<Animal>(a => a.Id).HasConstraintName("FK_Cat"));
+        modelBuilder.Entity<Animal>().UseTpcMappingStrategy();
+
+        VerifyError(
+            RelationalStrings.TableForeignKeyOverrideMismatch("{'Id'}", nameof(Cat), "Cat"),
+            modelBuilder);
+    }
+
+    [Theory, InlineData(ReferentialAction.Cascade), InlineData(ReferentialAction.SetNull), InlineData(ReferentialAction.Restrict)]
+    public virtual void Detects_foreign_key_override_with_stronger_delete_action(ReferentialAction deleteAction)
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>().HasOne(a => a.FavoritePerson).WithMany().OnDelete(DeleteBehavior.ClientSetNull);
+        modelBuilder.Entity<Animal>().ToTable("Animal", b => b.ForeignKey(c => c.FavoritePerson).OnDelete(deleteAction));
+
+        if (deleteAction == ReferentialAction.Restrict)
+        {
+            Validate(modelBuilder);
+        }
+        else
+        {
+            VerifyError(
+                RelationalStrings.ForeignKeyDeleteActionMismatch(
+                    "{'FavoritePersonId'}", nameof(Animal), deleteAction, "Animal", DeleteBehavior.ClientSetNull,
+                    ReferentialAction.NoAction),
+                modelBuilder);
+        }
+    }
+
     [Fact]
     public virtual void Passes_for_valid_view_overrides()
     {

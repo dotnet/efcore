@@ -2763,6 +2763,28 @@
       ]
     },
     {
+      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder",
+      "Methods": [
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder HasAnnotation(string annotation, object? value);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder HasConstraintName(string? name);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder OnDelete(Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? onDeleteAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder OnUpdate(Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? onUpdateAction);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.IMutableRelationalForeignKeyOverrides Overrides { get; }"
+        }
+      ]
+    },
+    {
       "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.ForeignKeyOverridesConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyRemovedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyAnnotationChangedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IModelFinalizingConvention",
       "Methods": [
         {
@@ -8659,6 +8681,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationSplitTableBuilder ExcludeFromMigrations(bool excluded = true);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(params string[] propertyOrNavigationNames);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, string[] propertyNames, string[]? principalKeyPropertyNames = null);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationSplitTableBuilder HasAnnotation(string annotation, object? value);"
         },
         {
@@ -8694,6 +8722,12 @@
       "Methods": [
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationSplitTableBuilder<TOwnerEntity, TDependentEntity> ExcludeFromMigrations(bool excluded = true);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(System.Linq.Expressions.Expression<System.Func<TDependentEntity, object?>> foreignKeyExpression);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey<TPrincipalEntity>(System.Linq.Expressions.Expression<System.Func<TPrincipalEntity, object?>> foreignKeyExpression) where TPrincipalEntity : class;"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationSplitTableBuilder<TOwnerEntity, TDependentEntity> HasAnnotation(string annotation, object? value);"
@@ -8854,6 +8888,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationTableBuilder ExcludeFromMigrations(bool excluded = true);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(params string[] propertyOrNavigationNames);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, string[] propertyNames, string[]? principalKeyPropertyNames = null);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.CheckConstraintBuilder HasCheckConstraint(string name, string? sql);"
         },
         {
@@ -8886,6 +8926,12 @@
       "Methods": [
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationTableBuilder<TOwnerEntity, TDependentEntity> ExcludeFromMigrations(bool excluded = true);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(System.Linq.Expressions.Expression<System.Func<TDependentEntity, object?>> foreignKeyExpression);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey<TPrincipalEntity>(System.Linq.Expressions.Expression<System.Func<TPrincipalEntity, object?>> foreignKeyExpression) where TPrincipalEntity : class;"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationTableBuilder<TOwnerEntity, TDependentEntity> HasComment(string? comment);"
@@ -13954,6 +14000,9 @@
           "Member": "virtual void ValidateDefaultValuesOnKey(Microsoft.EntityFrameworkCore.Metadata.IKey key, Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> logger);"
         },
         {
+          "Member": "virtual void ValidateForeignKeyOverrides(Microsoft.EntityFrameworkCore.Metadata.IForeignKey foreignKey, Microsoft.EntityFrameworkCore.Metadata.IReadOnlyRelationalForeignKeyOverrides foreignKeyOverrides, Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> logger);"
+        },
+        {
           "Member": "virtual void ValidateIndexPropertyMapping(Microsoft.EntityFrameworkCore.Metadata.IIndex index, Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> logger);"
         },
         {
@@ -16030,6 +16079,9 @@
           "Member": "static string ExplicitDefaultConstraintNamesNotSupportedForTpc(object? explicitDefaultConstraintName);"
         },
         {
+          "Member": "static string ForeignKeyDeleteActionMismatch(object? foreignKeyProperties, object? entityType, object? deleteAction, object? table, object? deleteBehavior, object? defaultDeleteAction);"
+        },
+        {
           "Member": "static string FromSqlMissingColumn(object? column);"
         },
         {
@@ -16463,6 +16515,15 @@
         },
         {
           "Member": "static string SubqueryOverComplexTypesNotSupported(object? complexType);"
+        },
+        {
+          "Member": "static string TableForeignKeyAmbiguous(object? names, object? entityType, object? table);"
+        },
+        {
+          "Member": "static string TableForeignKeyNotFound(object? names, object? entityType, object? table);"
+        },
+        {
+          "Member": "static string TableForeignKeyOverrideMismatch(object? foreignKeyProperties, object? entityType, object? table);"
         },
         {
           "Member": "static string TableNotMappedEntityType(object? entityType, object? table);"
@@ -18288,6 +18349,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.SplitTableBuilder ExcludeFromMigrations(bool excluded = true);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(params string[] propertyOrNavigationNames);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, string[] propertyNames, string[]? principalKeyPropertyNames = null);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.SplitTableBuilder HasAnnotation(string annotation, object? value);"
         },
         {
@@ -18323,6 +18390,12 @@
       "Methods": [
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.SplitTableBuilder<TEntity> ExcludeFromMigrations(bool excluded = true);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(System.Linq.Expressions.Expression<System.Func<TEntity, object?>> foreignKeyExpression);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey<TPrincipalEntity>(System.Linq.Expressions.Expression<System.Func<TPrincipalEntity, object?>> foreignKeyExpression) where TPrincipalEntity : class;"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.SplitTableBuilder<TEntity> HasAnnotation(string annotation, object? value);"
@@ -19370,6 +19443,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TableBuilder ExcludeFromMigrations(bool excluded = true);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(params string[] propertyOrNavigationNames);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, string[] propertyNames, string[]? principalKeyPropertyNames = null);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.CheckConstraintBuilder HasCheckConstraint(string name, string? sql);"
         },
         {
@@ -19402,6 +19481,12 @@
       "Methods": [
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TableBuilder<TEntity> ExcludeFromMigrations(bool excluded = true);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(System.Linq.Expressions.Expression<System.Func<TEntity, object?>> foreignKeyExpression);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey<TPrincipalEntity>(System.Linq.Expressions.Expression<System.Func<TPrincipalEntity, object?>> foreignKeyExpression) where TPrincipalEntity : class;"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TableBuilder<TEntity> HasComment(string? comment);"

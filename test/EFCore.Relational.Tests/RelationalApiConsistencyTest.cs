@@ -170,6 +170,7 @@ public class RelationalApiConsistencyTest(RelationalApiConsistencyTest.Relationa
             typeof(OwnedNavigationStoredProcedureBuilder<,>),
             typeof(ColumnBuilder),
             typeof(ColumnBuilder<>),
+            typeof(ForeignKeyConstraintBuilder),
             typeof(ViewColumnBuilder),
             typeof(ViewColumnBuilder<>),
             typeof(StoredProcedureParameterBuilder),
