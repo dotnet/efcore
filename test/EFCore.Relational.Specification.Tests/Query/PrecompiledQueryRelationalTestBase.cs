@@ -344,6 +344,11 @@ _ = await context.Blogs.OrderBy(b => b.Name).Skip(toSkip).ToListAsync();
         => Test("_ = await context.Blogs.OrderBy(b => b.Name).Take(1).ToListAsync();");
 
     [Fact]
+    public virtual Task Take_with_named_argument()
+        => Test(
+            "_ = await context.Blogs.OrderBy(b => b.Name).Take(count: 1).ToListAsync(cancellationToken: CancellationToken.None);");
+
+    [Fact]
     public virtual Task Take_with_parameter()
         => Test(
             """

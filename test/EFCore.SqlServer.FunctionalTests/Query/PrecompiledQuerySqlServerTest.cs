@@ -540,6 +540,20 @@ ORDER BY [b].[Name]
 """);
     }
 
+    public override async Task Take_with_named_argument()
+    {
+        await base.Take_with_named_argument();
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT TOP(@p) [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+ORDER BY [b].[Name]
+""");
+    }
+
     public override async Task Take_with_parameter()
     {
         await base.Take_with_parameter();
