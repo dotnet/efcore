@@ -174,6 +174,55 @@ public static class RelationalForeignKeyBuilderExtensions
         => relationship.CanSetAnnotation(RelationalAnnotationNames.Name, name, fromDataAnnotation);
 
     /// <summary>
+    ///     Configures the foreign key constraint name for a particular table.
+    /// </summary>
+    /// <param name="relationship">The builder being used to configure the relationship.</param>
+    /// <param name="name">The name of the foreign key constraint.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <param name="fromDataAnnotation">Indicates whether the configuration was specified using a data annotation.</param>
+    /// <returns>
+    ///     The same builder instance if the configuration was applied,
+    ///     <see langword="null" /> otherwise.
+    /// </returns>
+    public static IConventionForeignKeyBuilder? HasConstraintName(
+        this IConventionForeignKeyBuilder relationship,
+        string? name,
+        in StoreObjectIdentifier storeObject,
+        bool fromDataAnnotation = false)
+    {
+        if (!relationship.CanSetConstraintName(name, storeObject, fromDataAnnotation))
+        {
+            return null;
+        }
+
+        relationship.Metadata.SetConstraintName(name, storeObject, fromDataAnnotation);
+        return relationship;
+    }
+
+    /// <summary>
+    ///     Returns a value indicating whether the foreign key constraint name for a particular table can be set
+    ///     from the current configuration source.
+    /// </summary>
+    /// <remarks>
+    ///     A name configured for all the tables from a higher configuration source can't be overridden for a particular table.
+    /// </remarks>
+    /// <param name="relationship">The builder being used to configure the relationship.</param>
+    /// <param name="name">The name of the foreign key constraint.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <param name="fromDataAnnotation">Indicates whether the configuration was specified using a data annotation.</param>
+    /// <returns><see langword="true" /> if the configuration can be applied.</returns>
+    public static bool CanSetConstraintName(
+        this IConventionForeignKeyBuilder relationship,
+        string? name,
+        in StoreObjectIdentifier storeObject,
+        bool fromDataAnnotation = false)
+        => relationship.Metadata.FindOverrides(storeObject) is { ConstraintName: not null } overrides
+            ? overrides.ConstraintName == name
+            || (fromDataAnnotation ? ConfigurationSource.DataAnnotation : ConfigurationSource.Convention)
+            .Overrides(overrides.GetConstraintNameConfigurationSource())
+            : relationship.CanSetConstraintName(name, fromDataAnnotation);
+
+    /// <summary>
     ///     Configures whether the foreign key constraint is excluded from migrations
     ///     when targeting a relational database.
     /// </summary>

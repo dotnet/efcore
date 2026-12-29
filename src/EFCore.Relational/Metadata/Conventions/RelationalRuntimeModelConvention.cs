@@ -553,7 +553,45 @@ public class RelationalRuntimeModelConvention : RuntimeModelConvention
             annotations.Remove(RelationalAnnotationNames.IsForeignKeyExcludedFromMigrations);
             annotations.Remove(RelationalAnnotationNames.Deferrability);
             annotations.Remove(RelationalAnnotationNames.OnUpdateAction);
+
+            if (annotations.TryGetValue(RelationalAnnotationNames.RelationalOverrides, out var relationalOverrides)
+                && relationalOverrides != null)
+            {
+                var tableOverrides = (IReadOnlyStoreObjectDictionary<IRelationalForeignKeyOverrides>)relationalOverrides;
+                var runtimeTableOverrides = new StoreObjectDictionary<RuntimeRelationalForeignKeyOverrides>();
+                foreach (var overrides in tableOverrides.GetValues())
+                {
+                    var runtimeOverrides = new RuntimeRelationalForeignKeyOverrides(
+                        runtimeForeignKey,
+                        overrides.StoreObject,
+                        overrides.ConstraintName,
+                        overrides.OnDeleteAction);
+                    runtimeTableOverrides.Add(overrides.StoreObject, runtimeOverrides);
+
+                    CreateAnnotations(
+                        overrides, runtimeOverrides,
+                        static (convention, annotations, source, target, runtime) =>
+                            convention.ProcessForeignKeyOverridesAnnotations(annotations, source, target, runtime));
+                }
+
+                annotations[RelationalAnnotationNames.RelationalOverrides] = runtimeTableOverrides;
+            }
         }
+    }
+
+    /// <summary>
+    ///     Updates the relational foreign key overrides annotations that will be set on the read-only object.
+    /// </summary>
+    /// <param name="annotations">The annotations to be processed.</param>
+    /// <param name="foreignKeyOverrides">The source relational foreign key overrides.</param>
+    /// <param name="runtimeForeignKeyOverrides">The target relational foreign key overrides that will contain the annotations.</param>
+    /// <param name="runtime">Indicates whether the given annotations are runtime annotations.</param>
+    protected virtual void ProcessForeignKeyOverridesAnnotations(
+        Dictionary<string, object?> annotations,
+        IRelationalForeignKeyOverrides foreignKeyOverrides,
+        RuntimeRelationalForeignKeyOverrides runtimeForeignKeyOverrides,
+        bool runtime)
+    {
     }
 
     private RuntimeStoredProcedure Create(IStoredProcedure storedProcedure, RuntimeEntityType runtimeEntityType)

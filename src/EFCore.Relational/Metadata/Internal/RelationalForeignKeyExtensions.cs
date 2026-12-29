@@ -227,8 +227,8 @@ public static class RelationalForeignKeyExtensions
                 : false;
         }
 
-        var referentialAction = RelationalModel.ToReferentialAction(foreignKey.DeleteBehavior);
-        var duplicateReferentialAction = RelationalModel.ToReferentialAction(duplicateForeignKey.DeleteBehavior);
+        var referentialAction = foreignKey.GetOnDeleteAction(storeObject);
+        var duplicateReferentialAction = duplicateForeignKey.GetOnDeleteAction(storeObject);
         if (referentialAction != duplicateReferentialAction)
         {
             return shouldThrow
@@ -245,8 +245,8 @@ public static class RelationalForeignKeyExtensions
                 : false;
         }
 
-        var updateAction = foreignKey.GetOnUpdateAction();
-        var duplicateUpdateAction = duplicateForeignKey.GetOnUpdateAction();
+        var updateAction = foreignKey.GetOnUpdateAction(storeObject);
+        var duplicateUpdateAction = duplicateForeignKey.GetOnUpdateAction(storeObject);
         if (updateAction != duplicateUpdateAction)
         {
             return shouldThrow
@@ -365,8 +365,18 @@ public static class RelationalForeignKeyExtensions
         }
 
         var defaultName = foreignKey.GetDefaultName(storeObject, principalStoreObject, logger);
+        if (defaultName == null)
+        {
+            return null;
+        }
+
+        if (RelationalForeignKeyOverrides.Find(foreignKey, storeObject)?.ConstraintName is { } tableSpecificName)
+        {
+            return tableSpecificName;
+        }
+
         var annotation = foreignKey.FindAnnotation(RelationalAnnotationNames.Name);
-        return annotation != null && defaultName != null
+        return annotation != null
             ? (string?)annotation.Value
             : defaultName;
     }
@@ -387,6 +397,26 @@ public static class RelationalForeignKeyExtensions
         => foreignKey.FindPrincipalStoreObject(storeObject) is { } principalStoreObject
             ? foreignKey.GetConstraintName(storeObject, principalStoreObject, logger)
             : null;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Returns the tables that the foreign key has a constraint on. It's only inherited by the tables of the derived entity types
+    ///     with TPC.
+    /// </remarks>
+    public static IEnumerable<StoreObjectIdentifier> GetConstrainedTables(this IReadOnlyForeignKey foreignKey)
+        => (foreignKey.DeclaringEntityType.GetMappingStrategy() == RelationalAnnotationNames.TpcMappingStrategy
+                ? foreignKey.DeclaringEntityType.GetDerivedTypesInclusive()
+                : [foreignKey.DeclaringEntityType])
+            .Select(t => StoreObjectIdentifier.Create(t, StoreObjectType.Table))
+            .Where(t => t != null)
+            .SelectMany(t => foreignKey.GetMappedStoreObjects(t!.Value))
+            .Distinct()
+            .Where(t => foreignKey.FindConstraintName(t) != null);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -501,6 +531,11 @@ public static class RelationalForeignKeyExtensions
                         && propertyNames.SequenceEqual(otherColumnNames)
                         && principalPropertyNames.SequenceEqual(otherPrincipalColumnNames))
                     {
+                        if (RelationalForeignKeyOverrides.Find(otherForeignKey, storeObject)?.ConstraintName is { } tableSpecificName)
+                        {
+                            return tableSpecificName;
+                        }
+
                         var nameAnnotation = otherForeignKey.FindAnnotation(RelationalAnnotationNames.Name);
                         if (nameAnnotation != null)
                         {

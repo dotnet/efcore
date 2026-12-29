@@ -458,4 +458,187 @@ public static class RelationalForeignKeyExtensions
     /// <returns>The <see cref="ConfigurationSource" /> for the action performed when a value of the referenced key is updated.</returns>
     public static ConfigurationSource? GetOnUpdateActionConfigurationSource(this IConventionForeignKey foreignKey)
         => foreignKey.FindAnnotation(RelationalAnnotationNames.OnUpdateAction)?.GetConfigurationSource();
+
+    /// <summary>
+    ///     Sets the foreign key constraint name for a particular table.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="value">The value to set.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    public static void SetConstraintName(
+        this IMutableForeignKey foreignKey,
+        string? value,
+        in StoreObjectIdentifier storeObject)
+        => foreignKey.GetOrCreateOverrides(storeObject).ConstraintName = Check.NullButNotEmpty(value);
+
+    /// <summary>
+    ///     Sets the foreign key constraint name for a particular table.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="value">The value to set.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <param name="fromDataAnnotation">Indicates whether the configuration was specified using a data annotation.</param>
+    /// <returns>The configured name.</returns>
+    public static string? SetConstraintName(
+        this IConventionForeignKey foreignKey,
+        string? value,
+        in StoreObjectIdentifier storeObject,
+        bool fromDataAnnotation = false)
+        => foreignKey.GetOrCreateOverrides(storeObject, fromDataAnnotation)
+            .SetConstraintName(Check.NullButNotEmpty(value), fromDataAnnotation);
+
+    /// <summary>
+    ///     Gets the <see cref="ConfigurationSource" /> for the constraint name for a particular table.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <returns>The <see cref="ConfigurationSource" /> for the constraint name for a particular table.</returns>
+    public static ConfigurationSource? GetConstraintNameConfigurationSource(
+        this IConventionForeignKey foreignKey,
+        in StoreObjectIdentifier storeObject)
+        => foreignKey.FindOverrides(storeObject)?.GetConstraintNameConfigurationSource();
+
+    /// <summary>
+    ///     Gets the action that the database performs on the rows of a particular table when the referenced row is deleted.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <returns>The action that the database performs when the referenced row is deleted.</returns>
+    public static ReferentialAction GetOnDeleteAction(this IReadOnlyForeignKey foreignKey, in StoreObjectIdentifier storeObject)
+        => foreignKey.FindOverrides(storeObject)?.OnDeleteAction
+            ?? RelationalModel.ToReferentialAction(foreignKey.DeleteBehavior);
+
+    /// <summary>
+    ///     Gets the action that the database performs on the rows of a particular table when the referenced key is updated.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <returns>The action that the database performs when the referenced key is updated.</returns>
+    public static ReferentialAction GetOnUpdateAction(this IReadOnlyForeignKey foreignKey, in StoreObjectIdentifier storeObject)
+        => foreignKey is RuntimeForeignKey
+            ? throw new InvalidOperationException(CoreStrings.RuntimeModelMissingData)
+            : foreignKey.FindOverrides(storeObject)?.OnUpdateAction
+            ?? foreignKey.GetOnUpdateAction();
+
+    /// <summary>
+    ///     Returns all the table-specific facet overrides for the foreign key.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <returns>The facet overrides, ordered by table name.</returns>
+    public static IEnumerable<IReadOnlyRelationalForeignKeyOverrides> GetOverrides(this IReadOnlyForeignKey foreignKey)
+        => RelationalForeignKeyOverrides.Get(foreignKey) ?? [];
+
+    /// <summary>
+    ///     Returns all the table-specific facet overrides for the foreign key.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <returns>The facet overrides, ordered by table name.</returns>
+    public static IEnumerable<IMutableRelationalForeignKeyOverrides> GetOverrides(this IMutableForeignKey foreignKey)
+        => RelationalForeignKeyOverrides.Get(foreignKey)?.Cast<IMutableRelationalForeignKeyOverrides>() ?? [];
+
+    /// <summary>
+    ///     Returns all the table-specific facet overrides for the foreign key.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <returns>The facet overrides, ordered by table name.</returns>
+    public static IEnumerable<IConventionRelationalForeignKeyOverrides> GetOverrides(this IConventionForeignKey foreignKey)
+        => RelationalForeignKeyOverrides.Get(foreignKey)?.Cast<IConventionRelationalForeignKeyOverrides>() ?? [];
+
+    /// <summary>
+    ///     Returns all the table-specific facet overrides for the foreign key.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <returns>The facet overrides, ordered by table name.</returns>
+    public static IEnumerable<IRelationalForeignKeyOverrides> GetOverrides(this IForeignKey foreignKey)
+        => RelationalForeignKeyOverrides.Get(foreignKey)?.Cast<IRelationalForeignKeyOverrides>() ?? [];
+
+    /// <summary>
+    ///     Returns the foreign key facet overrides for a particular table.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <returns>The facet overrides, or <see langword="null" /> if none have been configured for the table.</returns>
+    public static IReadOnlyRelationalForeignKeyOverrides? FindOverrides(
+        this IReadOnlyForeignKey foreignKey,
+        in StoreObjectIdentifier storeObject)
+        => RelationalForeignKeyOverrides.Find(foreignKey, storeObject);
+
+    /// <summary>
+    ///     Returns the foreign key facet overrides for a particular table.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <returns>The facet overrides, or <see langword="null" /> if none have been configured for the table.</returns>
+    public static IMutableRelationalForeignKeyOverrides? FindOverrides(
+        this IMutableForeignKey foreignKey,
+        in StoreObjectIdentifier storeObject)
+        => (IMutableRelationalForeignKeyOverrides?)RelationalForeignKeyOverrides.Find(foreignKey, storeObject);
+
+    /// <summary>
+    ///     Returns the foreign key facet overrides for a particular table.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <returns>The facet overrides, or <see langword="null" /> if none have been configured for the table.</returns>
+    public static IConventionRelationalForeignKeyOverrides? FindOverrides(
+        this IConventionForeignKey foreignKey,
+        in StoreObjectIdentifier storeObject)
+        => (IConventionRelationalForeignKeyOverrides?)RelationalForeignKeyOverrides.Find(foreignKey, storeObject);
+
+    /// <summary>
+    ///     Returns the foreign key facet overrides for a particular table.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <returns>The facet overrides, or <see langword="null" /> if none have been configured for the table.</returns>
+    public static IRelationalForeignKeyOverrides? FindOverrides(this IForeignKey foreignKey, in StoreObjectIdentifier storeObject)
+        => (IRelationalForeignKeyOverrides?)RelationalForeignKeyOverrides.Find(foreignKey, storeObject);
+
+    /// <summary>
+    ///     Returns the foreign key facet overrides for a particular table, creating them if they don't exist.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <returns>The facet overrides.</returns>
+    public static IMutableRelationalForeignKeyOverrides GetOrCreateOverrides(
+        this IMutableForeignKey foreignKey,
+        in StoreObjectIdentifier storeObject)
+        => RelationalForeignKeyOverrides.GetOrCreate(foreignKey, storeObject, ConfigurationSource.Explicit);
+
+    /// <summary>
+    ///     Returns the foreign key facet overrides for a particular table, creating them if they don't exist.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <param name="fromDataAnnotation">Indicates whether the configuration was specified using a data annotation.</param>
+    /// <returns>The facet overrides.</returns>
+    public static IConventionRelationalForeignKeyOverrides GetOrCreateOverrides(
+        this IConventionForeignKey foreignKey,
+        in StoreObjectIdentifier storeObject,
+        bool fromDataAnnotation = false)
+        => RelationalForeignKeyOverrides.GetOrCreate(
+            (IMutableForeignKey)foreignKey, storeObject,
+            fromDataAnnotation ? ConfigurationSource.DataAnnotation : ConfigurationSource.Convention);
+
+    /// <summary>
+    ///     Removes the foreign key facet overrides for a particular table.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <returns>The removed overrides, or <see langword="null" /> if none have been configured for the table.</returns>
+    public static IMutableRelationalForeignKeyOverrides? RemoveOverrides(
+        this IMutableForeignKey foreignKey,
+        in StoreObjectIdentifier storeObject)
+        => RelationalForeignKeyOverrides.Remove(foreignKey, storeObject);
+
+    /// <summary>
+    ///     Removes the foreign key facet overrides for a particular table.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="storeObject">The identifier of the table.</param>
+    /// <returns>The removed overrides, or <see langword="null" /> if none have been configured for the table.</returns>
+    public static IConventionRelationalForeignKeyOverrides? RemoveOverrides(
+        this IConventionForeignKey foreignKey,
+        in StoreObjectIdentifier storeObject)
+        => RelationalForeignKeyOverrides.Remove((IMutableForeignKey)foreignKey, storeObject);
 }
