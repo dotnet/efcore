@@ -318,6 +318,62 @@ class TestContainer
             "CSharpToLinqTranslatorTest.ParamsAndOptionalMethod(1)");
 
     [Fact]
+    public void Invocation_method_with_named_argument()
+        => AssertExpression(
+            Call(
+                typeof(CSharpToLinqTranslatorTest).GetMethod(nameof(ParamsAndOptionalMethod), [typeof(int), typeof(int), typeof(int[])])!,
+                Constant(1),
+                Constant(4),
+                NewArrayInit(typeof(int))),
+            "CSharpToLinqTranslatorTest.ParamsAndOptionalMethod(1, b: 4)");
+
+    [Fact]
+    public void Invocation_method_with_named_argument_followed_by_positional_argument()
+        => AssertExpression(
+            Call(
+                typeof(CSharpToLinqTranslatorTest).GetMethod(nameof(ParamsAndOptionalMethod), [typeof(int), typeof(int), typeof(int[])])!,
+                Constant(1),
+                Constant(4),
+                NewArrayInit(typeof(int), Constant(5), Constant(6))),
+            "CSharpToLinqTranslatorTest.ParamsAndOptionalMethod(a: 1, 4, 5, 6)");
+
+    [Fact]
+    public void Invocation_method_with_reordered_named_arguments()
+        => AssertExpression(
+            Call(
+                typeof(CSharpToLinqTranslatorTest).GetMethod(nameof(ParamsAndOptionalMethod), [typeof(int), typeof(int), typeof(int[])])!,
+                Constant(1),
+                Constant(4),
+                NewArrayInit(typeof(int))),
+            "CSharpToLinqTranslatorTest.ParamsAndOptionalMethod(b: 4, a: 1)");
+
+    [Fact]
+    public void Invocation_method_with_named_params_argument_and_missing_optional_argument()
+        => AssertExpression(
+            Call(
+                typeof(CSharpToLinqTranslatorTest).GetMethod(nameof(ParamsAndOptionalMethod), [typeof(int), typeof(int), typeof(int[])])!,
+                Constant(1),
+                Constant(3),
+                NewArrayInit(typeof(int), Constant(5))),
+            "CSharpToLinqTranslatorTest.ParamsAndOptionalMethod(1, c: 5)");
+
+    [Fact]
+    public void Invocation_method_with_named_params_array_argument()
+        => AssertExpression(
+            Call(
+                typeof(CSharpToLinqTranslatorTest).GetMethod(nameof(ParamsAndOptionalMethod), [typeof(int), typeof(int), typeof(int[])])!,
+                Constant(1),
+                Constant(3),
+                NewArrayInit(typeof(int), Constant(5), Constant(6))),
+            "CSharpToLinqTranslatorTest.ParamsAndOptionalMethod(c: new int[] { 5, 6 }, a: 1)");
+
+    [Fact]
+    public void Invocation_extension_method_with_named_argument()
+        => AssertExpression(
+            () => new[] { 1, 2 }.Take(1),
+            "new[] { 1, 2 }.Take(count: 1)");
+
+    [Fact]
     public void Invocation_static_method()
         => AssertExpression(
             () => DateTime.Parse("2020-01-01"),

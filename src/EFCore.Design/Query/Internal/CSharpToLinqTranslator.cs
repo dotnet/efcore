@@ -773,28 +773,37 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
             instance = null;
         }
 
-        for (var sourceArgIndex = 0; paramIndex < parameters.Length; paramIndex++)
+        for (var sourceArgIndex = 0; paramIndex < parameters.Length; paramIndex++, sourceArgIndex++)
         {
             var parameter = parameters[paramIndex];
+
+            // Named arguments can appear in any order, but a positional argument is always at the position of its parameter.
+            var argument = sourceArguments
+                .Where((a, i) => a.NameColon is null ? i == sourceArgIndex : a.NameColon.Name.Identifier.ValueText == parameter.Name)
+                .SingleOrDefault();
+
             if (parameter.IsDefined(typeof(ParamArrayAttribute)))
             {
                 // We've reached a "params" parameter; pack all the remaining args (possibly zero) into a NewArrayExpression
                 var elementType = parameter.ParameterType.GetElementType()!;
-                var paramsArguments = new Expression[sourceArguments.Count - sourceArgIndex];
-                for (var paramsArgIndex = 0; sourceArgIndex < sourceArguments.Count; sourceArgIndex++, paramsArgIndex++)
+                if (argument?.NameColon is not null)
                 {
-                    var arg = node.ArgumentList.Arguments[sourceArgIndex];
-                    Check.DebugAssert(arg.NameColon is null, "Named argument in params");
-
-                    paramsArguments[paramsArgIndex] = Visit(arg);
+                    // A named argument provides either the array itself or its only element
+                    var value = Visit(argument);
+                    destArguments[paramIndex] = parameter.ParameterType.IsAssignableFrom(value.Type)
+                        ? value
+                        : NewArrayInit(elementType, value);
+                }
+                else
+                {
+                    destArguments[paramIndex] = NewArrayInit(elementType, sourceArguments.Skip(sourceArgIndex).Select(a => Visit(a)));
                 }
 
-                destArguments[paramIndex] = NewArrayInit(elementType, paramsArguments);
                 Check.DebugAssert(paramIndex == parameters.Length - 1, "Parameters after params");
                 break;
             }
 
-            if (sourceArgIndex >= sourceArguments.Count)
+            if (argument is null)
             {
                 // Fewer arguments than there are parameters - we have optional parameters.
                 Check.DebugAssert(parameter.IsOptional, "Missing non-optional argument");
@@ -807,17 +816,7 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
                 continue;
             }
 
-            var argument = node.ArgumentList.Arguments[sourceArgIndex++];
-
-            // Positional argument
-            if (argument.NameColon is null)
-            {
-                destArguments[paramIndex] = Visit(argument, parameter.ParameterType);
-                continue;
-            }
-
-            // Named argument
-            throw new NotImplementedException("Named argument");
+            destArguments[paramIndex] = Visit(argument, parameter.ParameterType);
         }
 
         Check.DebugAssert(destArguments.All(a => a is not null), "arguments.All(a => a is not null)");
