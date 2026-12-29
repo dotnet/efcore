@@ -42,6 +42,22 @@ public class CSharpToLinqTranslatorTest
             () => "foo" as string,
             """ "foo" as string""");
 
+    [Fact]
+    public void Is_with_qualified_type()
+        => AssertExpression(
+            () => new object() is System.DayOfWeek,
+            "new object() is System.DayOfWeek");
+
+    [Fact]
+    public void Is_with_qualified_constant_is_not_supported()
+    {
+        // C# doesn't allow this in an expression tree, but it can be used in an argument which isn't a lambda
+        var compilation = Compile("_ = System.DayOfWeek.Monday is System.DayOfWeek.Friday;");
+        var expression = compilation.SyntaxTrees.Single().GetRoot().DescendantNodes().OfType<AssignmentExpressionSyntax>().Single().Right;
+
+        Assert.Throws<NotSupportedException>(() => Translate(expression, compilation));
+    }
+
     [Theory, InlineData("1 + 2", ExpressionType.Add), InlineData("1 - 2", ExpressionType.Subtract),
      InlineData("1 * 2", ExpressionType.Multiply), InlineData("1 / 2", ExpressionType.Divide), InlineData("1 % 2", ExpressionType.Modulo),
      InlineData("1 & 2", ExpressionType.And), InlineData("1 | 2", ExpressionType.Or), InlineData("1 ^ 2", ExpressionType.ExclusiveOr),
@@ -456,6 +472,30 @@ class TestContainer
             () => DateTime.Now,
             "DateTime.Now");
 
+    [Fact]
+    public void MemberAccess_static_on_generic_type()
+        => AssertExpression(
+            () => EqualityComparer<int>.Default,
+            "EqualityComparer<int>.Default");
+
+    [Fact]
+    public void MemberAccess_static_on_type_nested_in_generic_type()
+        => AssertExpression(
+            () => SomeGenericType<int>.NestedGenericType<string>.StaticProperty,
+            "CSharpToLinqTranslatorTest.SomeGenericType<int>.NestedGenericType<string>.StaticProperty");
+
+    [Fact]
+    public void MemberAccess_on_type_qualified_by_namespace()
+        => AssertExpression(
+            () => System.DateTime.Now,
+            "System.DateTime.Now");
+
+    [Fact]
+    public void MemberAccess_property_hiding_non_public_one()
+        => AssertExpression(
+            () => new SomeGenericType<int>().HidingProperty,
+            "new CSharpToLinqTranslatorTest.SomeGenericType<int>().HidingProperty");
+
     // TODO: MemberAccess on fields
 
     [Fact]
@@ -701,8 +741,17 @@ _ = {code};
         public string? Name { get; set; }
     }
 
-    public class SomeGenericType<T1>
+    public class SomeBaseType
     {
+        internal object HidingProperty
+            => 0;
+    }
+
+    public class SomeGenericType<T1> : SomeBaseType
+    {
+        public new int HidingProperty
+            => 0;
+
         public static int SomeFunction(T1 t1)
             => 0;
 
@@ -716,6 +765,9 @@ _ = {code};
 
         public class NestedGenericType<T2>
         {
+            public static int StaticProperty
+                => 0;
+
             public class NestedType;
         }
     }

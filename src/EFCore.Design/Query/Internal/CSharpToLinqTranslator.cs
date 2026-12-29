@@ -573,6 +573,15 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    public override Expression VisitGenericName(GenericNameSyntax node)
+        => VisitTypeName(node);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public override Expression VisitImplicitArrayCreationExpression(ImplicitArrayCreationExpressionSyntax node)
     {
         if (_semanticModel.GetTypeInfo(node).Type is not IArrayTypeSymbol arrayTypeSymbol)
@@ -888,31 +897,32 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
     /// </summary>
     public override Expression VisitMemberAccessExpression(MemberAccessExpressionSyntax node)
     {
-        var expression = Visit(node.Expression);
-
         if (_semanticModel.GetSymbolInfo(node).Symbol is not { } memberSymbol)
         {
             throw new InvalidOperationException($"MemberAccess: Couldn't find symbol for member: {node}");
         }
 
+        // A type can be qualified by a namespace, which can't be visited
+        if (memberSymbol is INamedTypeSymbol typeSymbol)
+        {
+            return Constant(ResolveType(typeSymbol));
+        }
+
+        var expression = Visit(node.Expression);
+
         var containingType = ResolveType(memberSymbol.ContainingType);
         var memberInfo = memberSymbol switch
         {
-            IPropertySymbol p => (MemberInfo?)containingType.GetProperty(p.Name),
-            IFieldSymbol f => containingType.GetField(f.Name),
-            INamedTypeSymbol t => containingType.GetNestedType(t.Name),
+            IPropertySymbol p => (MemberInfo?)containingType.GetProperty(p.Name, DeclaredMembers),
+            IFieldSymbol f => containingType.GetField(f.Name, DeclaredMembers),
 
             null => throw new InvalidOperationException($"MemberAccess: Couldn't find symbol for member: {node}"),
             _ => throw new NotSupportedException($"MemberAccess: unsupported member symbol '{memberSymbol.GetType().Name}': {node}")
         };
 
-        switch (memberInfo)
+        if (memberInfo is null)
         {
-            case Type nestedType:
-                return Constant(nestedType);
-
-            case null:
-                throw new InvalidOperationException($"MemberAccess: couldn't find member '{memberSymbol.Name}': {node}");
+            throw new InvalidOperationException($"MemberAccess: couldn't find member '{memberSymbol.Name}': {node}");
         }
 
         // Enum field constant
@@ -1109,6 +1119,15 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    public override Expression VisitQualifiedName(QualifiedNameSyntax node)
+        => VisitTypeName(node);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public override Expression VisitQueryExpression(QueryExpressionSyntax node)
         => throw new NotSupportedException(DesignStrings.QueryComprehensionSyntaxNotSupportedInPrecompiledQueries);
 
@@ -1147,6 +1166,12 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
     /// </summary>
     public override Expression DefaultVisit(SyntaxNode node)
         => throw new NotSupportedException($"Unsupported syntax node of type '{node.GetType()}': {node}");
+
+    // The name can also refer to something else, e.g. a constant in 'x is SomeEnum.SomeValue'
+    private Expression VisitTypeName(NameSyntax node)
+        => _semanticModel.GetSymbolInfo(node).Symbol is INamedTypeSymbol typeSymbol
+            ? Constant(ResolveType(typeSymbol))
+            : DefaultVisit(node);
 
     private Expression VisitLambdaExpression(AnonymousFunctionExpressionSyntax lambda, Type? expectedType = null)
     {
