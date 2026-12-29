@@ -839,6 +839,7 @@ var nonPublicEntity = (AdHocPrecompiledQueryRelationalTestBase.NonPublicEntity)A
 nonPublicEntity.PrivateFieldExposer = 8;
 nonPublicEntity.PrivatePropertyExposer = 9;
 nonPublicEntity.PrivateAutoPropertyExposer = 10;
+nonPublicEntity.Struct = new(11);
 context.NonPublicEntities.Add(nonPublicEntity);
 await context.SaveChangesAsync();
 
@@ -848,6 +849,7 @@ var e = await context.NonPublicEntities.SingleAsync();
 Assert.Equal(8, e.PrivateFieldExposer);
 Assert.Equal(9, e.PrivatePropertyExposer);
 Assert.Equal(10, e.PrivateAutoPropertyExposer);
+Assert.Equal(11, e.Struct.Value);
 """,
             typeof(NonPublicContext),
             options,
@@ -881,6 +883,9 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
                 b.Ignore(b => b.PrivateFieldExposer);
                 b.Ignore(b => b.PrivatePropertyExposer);
                 b.Ignore(b => b.PrivateAutoPropertyExposer);
+
+                // Fields of a struct aren't supported (#40101)
+                b.ComplexProperty(b => b.Struct).UsePropertyAccessMode(PropertyAccessMode.Property);
             });
     }
 
@@ -1010,6 +1015,13 @@ Assert.Equal(1, derived.Id);
             get => PrivateAutoProperty;
             set => PrivateAutoProperty = value;
         }
+
+        public NonPublicStruct Struct { get; set; }
+    }
+
+    public struct NonPublicStruct(int value)
+    {
+        public int Value { get; private set; } = value;
     }
 #pragma warning restore CS0649
 #pragma warning restore CS0169

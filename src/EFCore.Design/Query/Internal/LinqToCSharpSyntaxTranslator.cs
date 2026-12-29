@@ -1415,7 +1415,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     protected virtual bool TryGenerate(Type type, [NotNullWhen(true)] out TypeSyntax? result)
     {
         result = null;
-        if (type.IsAnonymousType())
+        if (type.IsAnonymousType() || IsOnlyAccessibleInContainingType(type))
         {
             return false;
         }
@@ -1579,6 +1579,12 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
         result = IdentifierName(type.Name);
         return true;
+
+        static bool IsOnlyAccessibleInContainingType(Type type)
+            => type.IsNestedPrivate
+                || type.IsNestedFamily
+                || type.IsNestedFamANDAssem
+                || (type.DeclaringType is { } declaringType && IsOnlyAccessibleInContainingType(declaringType));
 
         NameSyntax GenerateGenericType(Type type, List<TypeSyntax> genericArguments, int length)
         {
@@ -1959,13 +1965,17 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                 // Unsafe accessor for methods. Note that this is used also for property getter and setter:
                 // [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_Bar")]
                 // private static void SetPrivateProperty(Foo f, int value);
+                // The runtime requires a struct to be passed by reference; 'in' also allows this for a temporary value.
                 unsafeAccessorDeclaration = (MethodDeclarationSyntax)_g.MethodDeclaration(
                     unsafeAccessorName,
                     accessibility: Accessibility.Private,
                     modifiers: DeclarationModifiers.Static | DeclarationModifiers.Extern,
+                    returnType: method.ReturnType == typeof(void) ? null : Generate(method.ReturnType),
                     parameters:
                     [
-                        _g.ParameterDeclaration("instance", Generate(member.DeclaringType)),
+                        _g.ParameterDeclaration(
+                            "instance", Generate(member.DeclaringType),
+                            refKind: member.DeclaringType.IsValueType ? RefKind.In : RefKind.None),
                         .. method.GetParameters()
                             .Select(p => _g.ParameterDeclaration(
                                 p.Name ?? throw new UnreachableException("Missing parameter name"),
@@ -2070,6 +2080,12 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         if (node.Method.DeclaringType is null)
         {
             throw new NotSupportedException($"Can't translate method '{node.Method.Name}' which has no declaring type");
+        }
+
+        if (node.Method is { IsPrivate: true } or { IsFamily: true } or { IsFamilyAndAssembly: true })
+        {
+            throw new NotSupportedException(
+                $"Can't translate method '{node.Method.Name}' which is only accessible in its containing type");
         }
 
         using var _ = ChangeContext(ExpressionContext.Expression);

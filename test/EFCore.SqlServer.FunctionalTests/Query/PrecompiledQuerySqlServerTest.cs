@@ -2783,6 +2783,13 @@ WHERE [b].[Id] = @id1
         AssertSql();
     }
 
+    public override async Task Private_types_and_methods_are_not_supported()
+    {
+        await base.Private_types_and_methods_are_not_supported();
+
+        AssertSql();
+    }
+
     public override async Task EF_Constant_is_not_supported()
     {
         await base.EF_Constant_is_not_supported();

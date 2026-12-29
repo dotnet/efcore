@@ -1534,6 +1534,34 @@ var lessNumbers = numbers.Where(i => i > 1).ToList();
         => throw new InvalidOperationException();
 
     [Fact]
+    public virtual Task Private_types_and_methods_are_not_supported()
+        => FullSourceTest(
+            """
+public static class TestContainer
+{
+    private enum Kind { Eight = 8 }
+
+    private static T Identity<T>(T value)
+        => value;
+
+    public static async Task Test(DbContextOptions dbContextOptions)
+    {
+        await using var context = new PrecompiledQueryContext(dbContextOptions);
+
+        _ = await context.Blogs.Where(b => b.Id == (int)Kind.Eight).ToListAsync();
+        _ = await context.Blogs.Select(b => new { Kind = (Kind)b.Id }).ToListAsync();
+        _ = await context.Blogs.Select(b => new { Id = Identity(b.Id) }).ToListAsync();
+    }
+}
+""",
+            errorAsserter: errors => Assert.Collection(
+                errors,
+                e => Assert.Equal(DesignStrings.UnableToTranslateType("Kind"), e.Exception.Message),
+                e => Assert.Equal(DesignStrings.UnableToTranslateType("Kind"), e.Exception.Message),
+                e => Assert.Equal(
+                    "Can't translate method 'Identity' which is only accessible in its containing type", e.Exception.Message)));
+
+    [Fact]
     public virtual Task EF_Constant_is_not_supported()
         => Test(
             "_ = await context.Blogs.Where(b => b.Id > EF.Constant(8)).ToListAsync();",
@@ -1658,6 +1686,26 @@ public class Generic<T>
     }
 }
 
+internal class InternalDto
+{
+    internal int Value { get; init; }
+
+    internal static InternalDto Create(int value)
+        => new() { Value = value };
+
+    internal string Kind()
+        => "instance";
+}
+
+internal readonly struct InternalStruct(int value)
+{
+    internal int Value
+        => value;
+
+    internal static InternalStruct Create(int value)
+        => new(value);
+}
+
 internal static class Overloads
 {
     internal static string Get<T>(T? value)
@@ -1668,7 +1716,7 @@ internal static class Overloads
         where T : class
         => "class";
 
-    internal static string Kind<T>(T value)
+    internal static string Kind<T>(this T value)
         => "generic";
 
     internal static string Kind(string value)
@@ -1688,7 +1736,10 @@ public static class TestContainer
                 Formatted = Generic<int>.Nested<string>.Format(b.Id, b.Name!, new[] { (long)b.Id }),
                 Struct = Overloads.Get((int?)b.Id),
                 Class = Overloads.Get(b.Name!),
-                Generic = Overloads.Kind<string>(b.Name!)
+                Generic = Overloads.Kind<string>(b.Name!),
+                Extension = InternalDto.Create(b.Id).Kind<InternalDto>(),
+                InternalProperty = InternalDto.Create(b.Id).Value,
+                InternalStructProperty = InternalStruct.Create(b.Id).Value
             })
             .SingleAsync();
 
@@ -1696,6 +1747,9 @@ public static class TestContainer
         Assert.Equal("struct", result.Struct);
         Assert.Equal("class", result.Class);
         Assert.Equal("generic", result.Generic);
+        Assert.Equal("generic", result.Extension);
+        Assert.Equal(8, result.InternalProperty);
+        Assert.Equal(8, result.InternalStructProperty);
     }
 }
 """);

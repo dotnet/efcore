@@ -2794,7 +2794,7 @@ catch
     private static readonly FieldInfo BlogPrivateField
         = typeof(Blog).GetField("_privateField", BindingFlags.NonPublic | BindingFlags.Instance)!;
 
-    private class Blog
+    internal class Blog
     {
 #pragma warning disable CS0169
 #pragma warning disable CS0649
@@ -2834,7 +2834,7 @@ catch
         public List<int> ListOfInts { get; set; } = [];
     }
 
-    private class BlogWithRequiredProperties
+    internal class BlogWithRequiredProperties
     {
         public required string Name { get; set; }
         public required int Rating { get; set; }
