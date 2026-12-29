@@ -50,7 +50,7 @@ END"));
         }
     }
 
-    [Fact(Skip = "Issue #27971")]
+    [Fact]
     public virtual async Task Creates_foreign_key_renamed_on_main_table_and_fragment_with_unique_names()
     {
         // SQL Server requires constraint names to be unique in a schema. The foreign key on CustomerId is renamed because of the

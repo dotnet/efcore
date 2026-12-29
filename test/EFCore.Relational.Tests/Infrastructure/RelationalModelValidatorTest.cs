@@ -3130,7 +3130,7 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
         Assert.DoesNotContain(LoggerFactory.Log, l => l.Id == RelationalEventId.ForeignKeyPropertiesMappedToUnrelatedTables);
     }
 
-    [Theory, InlineData(null, false), InlineData(null, true), InlineData("FK_MainPerson", false, Skip = "Issue #27971")]
+    [Theory, InlineData(null, false), InlineData(null, true), InlineData("FK_MainPerson", false)]
     public virtual void Preserves_shared_main_constraint_when_foreign_key_name_collides_on_fragment(
         string? configuredName,
         bool newNameUsedOnMainTable)
@@ -3293,7 +3293,7 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
         Assert.Equal(2, constraint.MappedForeignKeys.Count());
     }
 
-    [Fact(Skip = "Issue #27971")]
+    [Fact]
     public virtual void Shares_constraint_renamed_on_fragment_with_sibling_owned_type_processed_later()
     {
         var modelBuilder = CreateConventionModelBuilder();
@@ -3381,16 +3381,9 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
 
         var relationalModel = model.GetRelationalModel();
         var mainConstraints = relationalModel.FindTable(nameof(Owner), null)!.ForeignKeyConstraints;
-        if (collidingColumn == null)
-        {
-            Assert.Equal("FK_Owner_Person_PersonId", Assert.Single(mainConstraints).Name);
-        }
-
-        if (collidingColumn != "OwnedPersonId")
-        {
-            // Issue #27971: when the owned foreign key is renamed, it can't share the constraint on the main table anymore
-            Assert.Equal(2, Assert.Single(mainConstraints).MappedForeignKeys.Count());
-        }
+        var mainConstraint = Assert.Single(mainConstraints);
+        Assert.Equal("FK_Owner_Person_PersonId", mainConstraint.Name);
+        Assert.Equal(2, mainConstraint.MappedForeignKeys.Count());
 
         var constraints = relationalModel.FindTable("Details", null)!.ForeignKeyConstraints;
         var ownerConstraint = Assert.Single(constraints, c => Assert.Single(c.Columns).Name == "OwnerPersonId");
@@ -3404,7 +3397,7 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
     }
 
     [Fact]
-    public virtual void Shares_renamed_constraint_on_entity_splitting_fragment_not_mapped_by_first_foreign_key()
+    public virtual void Keeps_shared_constraint_on_entity_splitting_fragment_when_name_collides_on_another_fragment()
     {
         var modelBuilder = CreateConventionModelBuilder();
         modelBuilder.Entity<Person>();
@@ -3429,8 +3422,7 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
                 owned.HasOne<Person>().WithMany().HasForeignKey("AFragmentBlocker")
                     .HasConstraintName("FK_BDetails_Person_PersonId");
                 owned.HasOne<Person>().WithMany().HasForeignKey("BothPersonId");
-                owned.HasOne<Person>().WithMany().HasForeignKey("ZPersonId")
-                    .HasConstraintName("FK_BDetails_Person_PersonId1");
+                owned.HasOne<Person>().WithMany().HasForeignKey("ZPersonId");
             });
             b.Navigation(o => o.Owned).IsRequired();
         });
@@ -3441,10 +3433,13 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
         var constraint = Assert.Single(
             relationalModel.FindTable("ADetails", null)!.ForeignKeyConstraints,
             c => Assert.Single(c.Columns).Name == "PersonId");
-        Assert.Equal("FK_BDetails_Person_PersonId1", constraint.Name);
+        Assert.Equal("FK_ADetails_Person_PersonId", constraint.Name);
         Assert.Equal(2, constraint.MappedForeignKeys.Count());
+        Assert.Contains(
+            relationalModel.FindTable("BDetails", null)!.ForeignKeyConstraints, c => c.Name == "FK_BDetails_Person_PersonId1");
 
         var mainConstraint = Assert.Single(relationalModel.FindTable(nameof(Owner), null)!.ForeignKeyConstraints);
+        Assert.Equal("FK_Owner_Person_PersonId", mainConstraint.Name);
         Assert.Equal(2, mainConstraint.MappedForeignKeys.Count());
     }
 
@@ -3550,7 +3545,7 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
         Assert.Equal("ZFragmentBlocker", Assert.Single(fragmentConstraint.Columns).Name);
     }
 
-    [Fact(Skip = "Issue #27971")]
+    [Fact]
     public virtual void Uniquifies_foreign_key_on_main_table_and_entity_splitting_fragment_with_different_names()
     {
         var modelBuilder = CreateConventionModelBuilder();
@@ -3572,17 +3567,18 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
 
         var model = Validate(modelBuilder);
 
-        // The foreign key is renamed because of the collision on the fragment, keeping different names on the two tables
+        // The foreign key is only renamed on the fragment, where the name collides
         var relationalModel = model.GetRelationalModel();
         var mainConstraint = Assert.Single(
             relationalModel.FindTable(nameof(Owner), null)!.ForeignKeyConstraints, c => Assert.Single(c.Columns).Name == "PersonId");
         var fragmentConstraints = relationalModel.FindTable("Details", null)!.ForeignKeyConstraints;
         var fragmentConstraint = Assert.Single(fragmentConstraints, c => Assert.Single(c.Columns).Name == "PersonId");
         Assert.Equal("OtherPersonId", Assert.Single(fragmentConstraints, c => c.Name == "FK_Details_Person_PersonId").Columns.Single().Name);
-        Assert.NotEqual(mainConstraint.Name, fragmentConstraint.Name);
+        Assert.Equal("FK_Owner_Person_PersonId", mainConstraint.Name);
+        Assert.Equal("FK_Details_Person_PersonId1", fragmentConstraint.Name);
     }
 
-    [Fact(Skip = "Issue #27971")]
+    [Fact]
     public virtual void Uniquifies_foreign_key_on_tpc_base_type_with_different_names_on_concrete_tables()
     {
         var modelBuilder = CreateConventionModelBuilder();
@@ -3601,8 +3597,9 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
         var foreignKey = model.FindEntityType(typeof(LivingBeing))!.GetDeclaredForeignKeys()
             .Single(fk => fk.Properties.Single().Name == "OwnerId");
         var constraints = foreignKey.GetMappedConstraints().ToList();
-        Assert.Equal(3, constraints.Count);
-        Assert.Distinct(constraints.Select(c => c.Name));
+        Assert.Equal(
+            ["FK_Animal_Owner_OwnerId", "FK_Employee_Owner_OwnerId1", "FK_Person_Owner_OwnerId"],
+            constraints.Select(c => c.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -4811,6 +4808,25 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
         VerifyError(
             RelationalStrings.TableForeignKeyOverrideMismatch("{'FavoritePersonId'}", nameof(Animal), "Cat"),
             modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Passes_for_colliding_foreign_key_names_on_unmapped_TPT_base_type()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().Property<int>("Code");
+        modelBuilder.Entity<Animal>(b =>
+        {
+            b.UseTptMappingStrategy().ToTable((string?)null);
+            b.HasOne(a => a.FavoritePerson).WithMany().HasPrincipalKey(p => p.Id).HasForeignKey("FavoritePersonId");
+            b.HasOne<Person>().WithMany().HasPrincipalKey("Code").HasForeignKey("FavoritePersonId");
+        });
+        modelBuilder.Entity<Cat>().ToTable("Cat");
+
+        var model = Validate(modelBuilder);
+
+        // The foreign keys aren't mapped to the table, so the names set by convention can't be specific to it
+        Assert.Empty(model.FindEntityType(typeof(Animal))!.GetForeignKeys().SelectMany(fk => fk.GetOverrides()));
     }
 
     [Fact]

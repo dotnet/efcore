@@ -1004,6 +1004,33 @@ public class SharedTableConventionTest
         }
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual void Foreign_keys_are_uniquified_across_tables_when_ForeignKeysUniqueAcrossTables_is_true(bool uniqueAcrossTables)
+    {
+        var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c =>
+            {
+                if (uniqueAcrossTables)
+                {
+                    c.Conventions.Replace<SharedTableConvention>(_ => new ForeignKeysUniqueAcrossTablesSharedTableConvention(
+                        CreateDependencies(), CreateRelationalDependencies()));
+                }
+            });
+        modelBuilder.Entity<JsonHierarchyBase>(b =>
+        {
+            b.UseTpcMappingStrategy().Ignore(e => e.OwnedPayload);
+            b.HasOne<Customer>().WithMany().HasForeignKey("CustomerId");
+        });
+        modelBuilder.Entity<JsonHierarchySecond>().ToTable("MyTable", "Schema1");
+        modelBuilder.Entity<JsonHierarchyThird>().ToTable("MyTable", "Schema2");
+
+        var model = modelBuilder.FinalizeModel();
+
+        Assert.Equal(
+            ["FK_MyTable_Customer_CustomerId", uniqueAcrossTables ? "FK_MyTable_Customer_CustomerId1" : "FK_MyTable_Customer_CustomerId"],
+            model.GetRelationalModel().Tables.SelectMany(t => t.ForeignKeyConstraints).Select(c => c.Name).Order(StringComparer.Ordinal));
+    }
+
     private class Order
     {
         public int Id { get; set; }
@@ -1055,6 +1082,15 @@ public class SharedTableConventionTest
         : SharedTableConvention(dependencies, relationalDependencies)
     {
         protected override bool KeysUniqueAcrossTables
+            => true;
+    }
+
+    private class ForeignKeysUniqueAcrossTablesSharedTableConvention(
+        ProviderConventionSetBuilderDependencies dependencies,
+        RelationalConventionSetBuilderDependencies relationalDependencies)
+        : SharedTableConvention(dependencies, relationalDependencies)
+    {
+        protected override bool ForeignKeysUniqueAcrossTables
             => true;
     }
 
