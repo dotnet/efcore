@@ -43,7 +43,33 @@ public class TemporalComplexNavigationsCollectionsQuerySqlServerTest
     {
         await base.Queryable_in_subquery_works_when_final_projection_is_List(async);
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT [l].[Id], [l6].[Name], [l6].[Id], [l5].[c]
+FROM [LevelOne] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [l]
+LEFT JOIN (
+    SELECT [l4].[c], [l4].[Id], [l4].[OneToMany_Optional_Inverse2Id]
+    FROM (
+        SELECT 1 AS [c], [l1].[Id], [l1].[OneToMany_Optional_Inverse2Id], ROW_NUMBER() OVER(PARTITION BY [l1].[OneToMany_Optional_Inverse2Id] ORDER BY [l1].[Id]) AS [row]
+        FROM [LevelTwo] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [l1]
+        WHERE [l1].[Name] <> N'Foo' OR [l1].[Name] IS NULL
+    ) AS [l4]
+    WHERE [l4].[row] <= 1
+) AS [l5] ON [l].[Id] = [l5].[OneToMany_Optional_Inverse2Id]
+OUTER APPLY (
+    SELECT [l2].[Name], [l2].[Id]
+    FROM [LevelOne] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [l2]
+    WHERE EXISTS (
+        SELECT 1
+        FROM [LevelTwo] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [l3]
+        WHERE [l2].[Id] = [l3].[OneToMany_Optional_Inverse2Id] AND [l3].[Id] = [l5].[Id])
+) AS [l6]
+WHERE EXISTS (
+    SELECT 1
+    FROM [LevelTwo] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [l0]
+    WHERE [l].[Id] = [l0].[OneToMany_Optional_Inverse2Id] AND ([l0].[Name] <> N'Foo' OR [l0].[Name] IS NULL))
+ORDER BY [l].[Id]
+""");
     }
 
     public override async Task Multi_level_include_one_to_many_optional_and_one_to_many_optional_produces_valid_sql(bool async)

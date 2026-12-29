@@ -1762,6 +1762,19 @@ public abstract class UdfDbFunctionTestBase<TFixture>(TFixture fixture) : IClass
     }
 
     [Fact]
+    public virtual void QF_Correlated_Let_Composed_Over()
+    {
+        using var context = CreateContext();
+        var results = (from c in context.Customers
+                       let orders = context.GetOrdersWithMultipleProducts(c.Id)
+                       where orders.Any()
+                       orderby c.Id
+                       select new { c.Id, Count = orders.Count(o => o.OrderDate.Day == 21) }).ToList();
+
+        Assert.Equal([(1, 1), (2, 1)], results.Select(r => (r.Id, r.Count)));
+    }
+
+    [Fact]
     public virtual void QF_Correlated_Select_In_Anonymous()
     {
         using var context = CreateContext();

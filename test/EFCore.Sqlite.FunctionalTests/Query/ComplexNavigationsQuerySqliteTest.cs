@@ -18,12 +18,6 @@ public class ComplexNavigationsQuerySqliteTest(ComplexNavigationsQuerySqliteFixt
             SqliteStrings.ApplyNotSupported,
             (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Prune_does_not_throw_null_ref(async))).Message);
 
-    public override async Task Join_with_result_selector_returning_queryable_throws_validation_error(bool async)
-        => Assert.Equal(
-            SqliteStrings.ApplyNotSupported,
-            (await Assert.ThrowsAsync<InvalidOperationException>(()
-                => base.Join_with_result_selector_returning_queryable_throws_validation_error(async))).Message);
-
     public override async Task Nested_SelectMany_correlated_with_join_table_correctly_translated_to_apply(bool async)
         => Assert.Equal(
             SqliteStrings.ApplyNotSupported,

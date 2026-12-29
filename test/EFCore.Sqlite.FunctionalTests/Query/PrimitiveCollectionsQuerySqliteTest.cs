@@ -2127,6 +2127,21 @@ WHERE 11 IN (
 """);
     }
 
+    public override async Task Let_ordered_column_collection_composed_over()
+    {
+        await base.Let_ordered_column_collection_composed_over();
+
+        AssertSql(
+            """
+SELECT "p"."Id", json_array_length("p"."Ints") AS "Count"
+FROM "PrimitiveCollectionsEntity" AS "p"
+WHERE EXISTS (
+    SELECT 1
+    FROM json_each("p"."Ints") AS "i"
+    WHERE "i"."value" > 1)
+""");
+    }
+
     public override async Task Column_collection_OrderByDescending_ElementAt()
     {
         await base.Column_collection_OrderByDescending_ElementAt();

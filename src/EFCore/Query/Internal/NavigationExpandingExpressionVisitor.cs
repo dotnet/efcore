@@ -335,7 +335,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         {
             var genericMethod = method.IsGenericMethod ? method.GetGenericMethodDefinition() : null;
             // First argument is source
-            var firstArgument = Visit(node.Arguments[0]);
+            var firstArgument = EnsureComposable(RemoveQueryableProjections(Visit(node.Arguments[0])));
             if (firstArgument is NavigationExpansionExpression source)
             {
                 if (source.PendingOrderings.Any()
@@ -709,8 +709,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         // Index based lambda overloads of Where, SkipWhile, TakeWhile, Select, SelectMany
                         // IEqualityComparer overloads of Distinct, Contains, Join, Except, Intersect, Union, OrderBy, ThenBy, OrderByDescending, ThenByDescending, GroupBy
                         throw new InvalidOperationException(
-                            CoreStrings.TranslationFailed(
-                                _reducingExpressionVisitor.Visit(node).Print()));
+                            CoreStrings.TranslationFailed(PrintReduced(node)));
                 }
             }
 
@@ -799,7 +798,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         {
                             throw new InvalidOperationException(
                                 CoreStrings.TranslationFailedWithDetails(
-                                    _reducingExpressionVisitor.Visit(node).Print(),
+                                    PrintReduced(node),
                                     CoreStrings.QuerySelectContainsGrouping));
                         }
 
@@ -834,8 +833,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         // Reverse
                         // DefaultIfEmpty
                         throw new InvalidOperationException(
-                            CoreStrings.TranslationFailed(
-                                _reducingExpressionVisitor.Visit(node).Print()));
+                            CoreStrings.TranslationFailed(PrintReduced(node)));
                 }
             }
 
@@ -871,7 +869,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                 || method.GetGenericMethodDefinition() == EnumerableMethods.ToArray))
         {
             return node.Update(
-                null, [UnwrapCollectionMaterialization(Visit(node.Arguments[0]))]);
+                null, [UnwrapCollectionMaterialization(Visit(node.Arguments[0]), composing: false)]);
         }
 
         // HACK: Nav expansion isn't properly extensible for new queryable operators; so we need to do the following to support
@@ -2883,15 +2881,66 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     private LambdaExpression GenerateLambda(Expression body, ParameterExpression currentParameter)
         => Expression.Lambda(Reduce(body), currentParameter);
 
-    private Expression UnwrapCollectionMaterialization(Expression expression)
+    private static bool IsCollectionMaterialization(MethodInfo method)
+        => method.IsGenericMethod
+            && method.GetGenericMethodDefinition() is var genericMethod
+            && (genericMethod == EnumerableMethods.AsEnumerable
+                || genericMethod == EnumerableMethods.ToList
+                || genericMethod == EnumerableMethods.ToArray);
+
+    // Finds the queryable returned by a single result, e.g. Select(x => queryable).First()
+    private static QueryableProjectionExpression? FindSingleResultQueryable(Expression expression)
+        => expression is NavigationExpansionExpression { CardinalityReducingGenericMethodInfo: not null } singleResult
+            ? singleResult.PendingSelector.UnwrapTypeConversion(out _) as QueryableProjectionExpression
+            : null;
+
+    // Operators can't be composed over the queryable of a single result (e.g. Select(x => queryable).First().Count()),
+    // since they would be applied to the source of the single result instead.
+    private static Expression EnsureComposable(Expression expression)
     {
-        while (expression is MethodCallExpression { Method.IsGenericMethod: true } innerMethodCall
-               && innerMethodCall.Method.GetGenericMethodDefinition() is var innerMethod
-               && (innerMethod == EnumerableMethods.AsEnumerable
-                   || innerMethod == EnumerableMethods.ToList
-                   || innerMethod == EnumerableMethods.ToArray))
+        return expression is NavigationExpansionExpression { CardinalityReducingGenericMethodInfo: not null } singleResult
+            && FindQueryableProjection(singleResult.PendingSelector) is { } queryableProjection
+                ? throw queryableProjection.CreateInvalidMaterializationException()
+                : expression;
+
+        static QueryableProjectionExpression? FindQueryableProjection(Expression expression)
+            => expression.UnwrapTypeConversion(out _) switch
+            {
+                QueryableProjectionExpression queryableProjection => queryableProjection,
+                MethodCallExpression methodCall when IsCollectionMaterialization(methodCall.Method)
+                    => FindQueryableProjection(methodCall.Arguments[0]),
+                ConditionalExpression conditional
+                    => FindQueryableProjection(conditional.IfTrue) ?? FindQueryableProjection(conditional.IfFalse),
+                _ => null
+            };
+    }
+
+    private static Expression RemoveQueryableProjections(Expression expression)
+    {
+        // Normalization converts an IOrderedEnumerable<T> to IOrderedQueryable<T> for ThenBy
+        while (expression.UnwrapTypeConversion(out _) is QueryableProjectionExpression queryableProjection)
         {
-            expression = innerMethodCall.Arguments[0];
+            // The queryable may have been converted inside the projection, e.g. to IQueryable<object>
+            expression = queryableProjection.Operand.UnwrapTypeConversion(out _) as NavigationExpansionExpression
+                ?? queryableProjection.Operand;
+        }
+
+        return expression;
+    }
+
+    private Expression UnwrapCollectionMaterialization(Expression expression, bool composing = true)
+    {
+        expression = RemoveQueryableProjections(expression);
+
+        while (expression is MethodCallExpression innerMethodCall
+               && IsCollectionMaterialization(innerMethodCall.Method))
+        {
+            expression = RemoveQueryableProjections(innerMethodCall.Arguments[0]);
+        }
+
+        if (composing)
+        {
+            EnsureComposable(expression);
         }
 
         if (expression is MaterializeCollectionNavigationExpression materializeCollectionNavigationExpression)
@@ -3094,6 +3143,9 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
 
     private Expression Reduce(Expression source)
         => _reducingExpressionVisitor.Visit(source);
+
+    private static string PrintReduced(Expression source)
+        => new ReducingExpressionVisitor(forPrinting: true).Visit(source).Print();
 
     private static Expression SnapshotExpression(Expression selector)
     {

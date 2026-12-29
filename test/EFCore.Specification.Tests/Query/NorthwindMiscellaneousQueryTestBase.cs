@@ -1344,6 +1344,423 @@ public abstract class NorthwindMiscellaneousQueryTestBase<TFixture>(TFixture fix
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Let_queryable_used_in_multiple_clauses(bool async)
+        => AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>()
+                  let orders = ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID)
+                  let recentOrders = orders.Where(o => o.OrderID > 11000)
+                  let orderedOrders = c.Orders.OrderByDescending(o => o.EmployeeID)
+                  let latestOrders = (IQueryable<object>)ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID && o.OrderID > 11070)
+                  where latestOrders.Any()
+                  orderby orders.Count(), c.CustomerID
+                  select new
+                  {
+                      c.CustomerID,
+                      Count = orders.Count(),
+                      RecentIds = recentOrders.Select(o => o.OrderID).ToList(),
+                      FirstId = orderedOrders.ThenBy(o => o.OrderID).First().OrderID
+                  },
+            assertOrder: true,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.CustomerID, a.CustomerID);
+                Assert.Equal(e.Count, a.Count);
+                AssertCollection(e.RecentIds, a.RecentIds);
+                Assert.Equal(e.FirstId, a.FirstId);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Let_queryable_projected_into_new_collection(bool async)
+        => AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>()
+                  where c.CustomerID.StartsWith("F")
+                  let orderIds = ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID).Select(o => o.OrderID)
+                  orderby c.CustomerID
+                  select new
+                  {
+                      Enumerable = orderIds.AsEnumerable(),
+                      List = orderIds.AsEnumerable().ToList(),
+                      Set = new HashSet<int>(orderIds)
+                  },
+            assertOrder: true,
+            elementAsserter: (e, a) =>
+            {
+                AssertCollection(e.Enumerable, a.Enumerable);
+                AssertCollection(e.List, a.List);
+                AssertCollection(e.Set, a.Set);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Join_queryable_into_IEnumerable_member(bool async)
+        => AssertQuery(
+            async,
+            ss => (from c in ss.Set<Customer>()
+                   where c.CustomerID.StartsWith("F")
+                   join o in ss.Set<Order>() on c.CustomerID equals o.CustomerID
+                   select new OrderWithDetailsDto
+                   {
+                       OrderID = o.OrderID,
+                       Details = ss.Set<OrderDetail>().Where(od => od.OrderID == o.OrderID)
+                   }).Where(x => x.Details != null),
+            elementSorter: e => e.OrderID,
+            elementAsserter: (e, a) => AssertOrderWithDetails(e, a, ordered: false));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Join_queryable_into_conditional_DTO_and_collections(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID == "FRANR")
+                .Join(
+                    ss.Set<Order>(), c => c.CustomerID, o => o.CustomerID, (c, o) => new
+                    {
+                        o.OrderID,
+                        Details = ss.Set<OrderDetail>().Where(od => od.OrderID == o.OrderID)
+                    })
+                .Where(x => x.Details != null)
+                .Select(x => new
+                {
+                    x.OrderID,
+                    Dto = x.OrderID > 10700 ? new OrderWithDetailsDto { OrderID = x.OrderID, Details = x.Details } : null,
+                    Array = new IEnumerable<OrderDetail>[] { x.Details },
+                    List = new List<IEnumerable<OrderDetail>> { x.Details },
+                    Set = ((IQueryable<object>)x.Details).ToHashSet(),
+                    Enumerable = (IEnumerable<OrderDetail>)x.Details
+                }),
+            elementSorter: e => e.OrderID,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.OrderID, a.OrderID);
+                Assert.Equal(e.Dto == null, a.Dto == null);
+                if (e.Dto != null)
+                {
+                    AssertOrderWithDetails(e.Dto, a.Dto!, ordered: false);
+                }
+
+                AssertCollection(e.Array.Single(), a.Array.Single());
+                AssertCollection(e.List.Single(), a.List.Single());
+                AssertCollection(e.Set.Cast<OrderDetail>(), a.Set.Cast<OrderDetail>());
+                AssertCollection(e.Enumerable, a.Enumerable);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Join_projecting_client_side_ordered_collection(bool async)
+    {
+        var local = new[] { 2, 1 }.OrderBy(i => i);
+
+        return AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>()
+                  where c.CustomerID == "FRANR"
+                  join o in ss.Set<Order>() on c.CustomerID equals o.CustomerID
+                  let projectedAgain = local
+                  select new
+                  {
+                      o.OrderID,
+                      Local = projectedAgain,
+                      Ordered = ClientOrdered(o.OrderID),
+                      Queryable = ClientQueryable(o.OrderID),
+                      Details = o.OrderDetails
+                          .OrderBy(od => od.ProductID)
+                          .Select(od => new { od.ProductID, Local = local })
+                          .Select(x => new { x.ProductID, x.Local })
+                          .ToList()
+                  },
+            elementSorter: e => e.OrderID,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.OrderID, a.OrderID);
+                AssertCollection(e.Local, a.Local, ordered: true);
+                AssertCollection(e.Ordered, a.Ordered, ordered: true);
+                AssertCollection(e.Queryable, a.Queryable, ordered: true);
+                AssertCollection(
+                    e.Details, a.Details, ordered: true, elementAsserter: (ee, aa) =>
+                    {
+                        Assert.Equal(ee.ProductID, aa.ProductID);
+                        AssertCollection(ee.Local, aa.Local, ordered: true);
+                    });
+            });
+    }
+
+    private static IOrderedEnumerable<int> ClientOrdered(int value)
+        => new[] { value, 1 }.OrderBy(i => i);
+
+    private static IQueryable<int> ClientQueryable(int value)
+        => new[] { value, 1 }.AsQueryable();
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Nested_let_queryable_into_DTO(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID.StartsWith("F"))
+                .OrderBy(c => c.CustomerID)
+                .Select(c => (from o in c.Orders
+                              let details = ss.Set<OrderDetail>().Where(od => od.OrderID == o.OrderID)
+                              where details.Count() > 1
+                              orderby o.OrderID
+                              select new
+                              {
+                                  Dto = new OrderWithDetailsDto { OrderID = o.OrderID, Details = details },
+                                  Ordered = new OrderWithDetailsDto(o.OrderID, o.OrderDetails.OrderByDescending(od => od.ProductID)),
+                                  Conditional = new OrderWithDetailsDto(o.OrderID, o.OrderID > 10500 ? details : null!)
+                              }).ToList()),
+            assertOrder: true,
+            elementAsserter: (e, a) => AssertCollection(
+                e, a, ordered: true, elementAsserter: (ee, aa) =>
+                {
+                    AssertOrderWithDetails(ee.Dto, aa.Dto, ordered: false);
+                    AssertOrderWithDetails(ee.Ordered, aa.Ordered, ordered: true);
+                    AssertOrderWithDetails(ee.Conditional, aa.Conditional, ordered: false);
+                }));
+
+    private void AssertOrderWithDetails(OrderWithDetailsDto expected, OrderWithDetailsDto actual, bool ordered)
+    {
+        Assert.Equal(expected.OrderID, actual.OrderID);
+        AssertCollection(expected.Details, actual.Details, ordered);
+    }
+
+    private class OrderWithDetailsDto
+    {
+        public OrderWithDetailsDto()
+        {
+        }
+
+        public OrderWithDetailsDto(int orderID, IEnumerable<OrderDetail> details)
+        {
+            OrderID = orderID;
+            Details = details;
+        }
+
+        public int OrderID { get; set; }
+        public IEnumerable<OrderDetail> Details { get; set; } = null!;
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_queryable_in_DTO_composed_over(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID.StartsWith("F"))
+                .Select(c => new QueryableDto { Orders = ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID) })
+                .Where(d => d.Orders.Any())
+                .Select(d => d.Orders.Count()));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Join_projecting_local_collection_AsQueryable_into_IEnumerable_member(bool async)
+    {
+        var local = new List<int> { 2, 1 };
+
+        return AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>()
+                  where c.CustomerID == "FRANR"
+                  join o in ss.Set<Order>() on c.CustomerID equals o.CustomerID
+                  select new OrderWithLocalValues { OrderID = o.OrderID, Values = local.AsQueryable() },
+            elementSorter: e => e.OrderID,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.OrderID, a.OrderID);
+                AssertCollection(e.Values, a.Values, ordered: true);
+            });
+    }
+
+    private class OrderWithLocalValues
+    {
+        public int OrderID { get; set; }
+        public IEnumerable<int> Values { get; set; } = null!;
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Projecting_constant_queryable_throws(bool async)
+    {
+        // Returning the values isn't supported yet: https://github.com/dotnet/efcore/issues/40175
+        var local = new List<int> { 2, 1 };
+
+        await AssertInvalidMaterializationType(
+            () => AssertQuery(
+                async,
+                ss => from c in ss.Set<Customer>()
+                      join o in ss.Set<Order>() on c.CustomerID equals o.CustomerID
+                      select new { o.OrderID, Local = local.AsQueryable() }),
+            typeof(EnumerableQuery<int>).ShortDisplayName());
+
+        await AssertInvalidMaterializationType(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Customer>().Select(c => new { c.CustomerID, Ordered = ClientOrdered(1) })),
+            typeof(IOrderedEnumerable<int>).ShortDisplayName());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Query_root_converted_to_IEnumerable(bool async)
+        => AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>()
+                  where c.CustomerID == "ALFKI"
+                  let employees = ss.Set<Employee>()
+                  select new { Converted = (IEnumerable<Employee>)employees, Set = employees.ToHashSet() },
+            assertOrder: true,
+            elementAsserter: (e, a) =>
+            {
+                AssertCollection(e.Converted, a.Converted);
+                AssertCollection(e.Set, a.Set);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Queryable_left_in_projection_throws(bool async)
+    {
+        // Distinct needs the projection to be applied
+        await AssertInvalidMaterializationType(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Customer>()
+                    .Select(c => new { c.CustomerID, Orders = ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID) })
+                    .Distinct()
+                    .Select(x => new { x.CustomerID, Count = x.Orders.Count() })),
+            typeof(IQueryable<Order>).ShortDisplayName());
+
+        await AssertInvalidMaterializationType(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Customer>().Select(c => new { Orders = c.Region == null ? null : c.Orders.OrderBy(o => o.OrderID) })),
+            typeof(IOrderedEnumerable<Order>).ShortDisplayName());
+
+        await AssertInvalidMaterializationType(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Customer>().Select(
+                    c => c.Region == null ? c.Orders.OrderBy(o => o.OrderID) : c.Orders.OrderByDescending(o => o.OrderID))),
+            typeof(IOrderedEnumerable<Order>).ShortDisplayName());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Let_conditional_ordered_collection_into_IEnumerable_member(bool async)
+        => AssertQuery(
+            async,
+            ss => from o in ss.Set<Order>()
+                  where o.OrderID < 10255
+                  let details = o.OrderID > 10250
+                      ? o.OrderDetails.OrderBy(od => od.ProductID)
+                      : o.OrderDetails.OrderByDescending(od => od.ProductID)
+                  orderby o.OrderID
+                  select new { Dto = new OrderWithDetailsDto { OrderID = o.OrderID, Details = details }, Count = details.Count() },
+            assertOrder: true,
+            elementAsserter: (e, a) =>
+            {
+                AssertOrderWithDetails(e.Dto, a.Dto, ordered: true);
+                Assert.Equal(e.Count, a.Count);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task DbSet_in_intermediate_projection(bool async)
+    {
+        // ISetSource returns an IQueryable<T> rather than a DbSet<T>, so use the context
+        using var context = CreateContext();
+
+        var let = from o in context.Orders
+                  let details = context.OrderDetails
+                  where o.OrderID < 10250 && details.Any(od => od.OrderID == o.OrderID)
+                  orderby o.OrderID
+                  select details.Count(od => od.OrderID == o.OrderID);
+
+        Assert.Equal([3, 2], async ? await let.ToListAsync() : let.ToList());
+
+        var select = context.Customers
+            .Where(c => c.CustomerID == "ALFKI")
+            .Select(c => context.Orders)
+            .Select(orders => orders.Count());
+
+        Assert.Equal([830], async ? await select.ToListAsync() : select.ToList());
+
+        // The initializer is only evaluated separately from the DbSet if it has a member which depends on the row
+        var initializer = context.Customers
+            .Where(c => c.CustomerID == "ALFKI")
+            .Select(c => new DbSetDto { CustomerID = c.CustomerID, Orders = context.Orders })
+            .Select(x => x.Orders.Count(o => o.CustomerID == x.CustomerID));
+
+        Assert.Equal([6], async ? await initializer.ToListAsync() : initializer.ToList());
+    }
+
+    private class DbSetDto
+    {
+        public string CustomerID { get; set; } = null!;
+        public DbSet<Order> Orders { get; set; } = null!;
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Queryable_passed_to_client_method_throws(bool async)
+    {
+        await AssertInvalidMaterializationType(
+            () => AssertQueryScalar(
+                async,
+                ss => from c in ss.Set<Customer>()
+                      let orders = ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID)
+                      select ClientCount(orders)),
+            typeof(IQueryable<Order>).ShortDisplayName());
+
+        // The method returns another queryable
+        await AssertInvalidMaterializationType(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Order>().Select(
+                    o => new { Details = ClientFilter(ss.Set<OrderDetail>().Where(od => od.OrderID == o.OrderID)) })),
+            typeof(IQueryable<OrderDetail>).ShortDisplayName());
+
+        await AssertInvalidMaterializationType(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Order>().Select(
+                    o => new OrderWithDetailsDto
+                    {
+                        OrderID = o.OrderID, Details = ClientFilter(ss.Set<OrderDetail>().Where(od => od.OrderID == o.OrderID))
+                    })),
+            typeof(IQueryable<OrderDetail>).ShortDisplayName());
+    }
+
+    private static int ClientCount(IQueryable<Order> orders)
+        => orders.Count();
+
+    private static IQueryable<OrderDetail> ClientFilter(IQueryable<OrderDetail> details)
+        => details.Where(od => od.Quantity > 10);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Composing_over_queryable_of_single_result_throws(bool async)
+    {
+        await AssertThrows(ss => ss.Set<Customer>()
+            .Select(c => c.Orders.Select(o => ss.Set<OrderDetail>().Where(od => od.OrderID == o.OrderID)).First().Count()));
+
+        // Materializing the queryable first
+        await AssertThrows(ss => ss.Set<Customer>()
+            .Select(c => c.Orders.Select(o => ss.Set<OrderDetail>().Where(od => od.OrderID == o.OrderID)).First().ToArray().Count()));
+
+        // With a conversion of the queryable
+        await AssertThrows(ss => ss.Set<Customer>()
+            .Select(c => c.Orders
+                .Select<Order, IQueryable<object>>(o => ss.Set<OrderDetail>().Where(od => od.OrderID == o.OrderID)).First().Count()));
+
+        // With a conversion to IEnumerable<T>
+        await AssertThrows(ss => ss.Set<Customer>()
+            .Select(c => c.Orders
+                .Select<Order, IEnumerable<OrderDetail>>(o => o.OrderID > 10500
+                    ? ss.Set<OrderDetail>().Where(od => od.OrderID == o.OrderID)
+                    : null!)
+                .First().Count()));
+
+        await AssertThrows(ss => ss.Set<Customer>()
+            .Select(c => (from o in c.Orders
+                          let details = ss.Set<OrderDetail>().Where(od => od.OrderID == o.OrderID)
+                          select details.AsEnumerable()).First().Count()));
+
+        Task AssertThrows(Func<ISetSource, IQueryable<int>> query)
+            => AssertInvalidMaterializationType(
+                () => AssertQueryScalar(async, query),
+                typeof(IQueryable<OrderDetail>).ShortDisplayName());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Select_correlated_subquery_filtered(bool async)
         => AssertQuery(
             async,
@@ -4835,10 +5252,20 @@ public abstract class NorthwindMiscellaneousQueryTestBase<TFixture>(TFixture fix
             });
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task SkipWhile_throws_meaningful_exception(bool async)
-        => AssertTranslationFailed(() => AssertQuery(
+    public virtual async Task SkipWhile_throws_meaningful_exception(bool async)
+    {
+        await AssertTranslationFailed(() => AssertQuery(
             async,
             ss => ss.Set<Customer>().OrderBy(c => c.CustomerID).SkipWhile(c => c.CustomerID != "Foo").Skip(1)));
+
+        // The queryable in the intermediate projection isn't what fails
+        await AssertTranslationFailed(() => AssertQuery(
+            async,
+            ss => (from c in ss.Set<Customer>()
+                   let orders = c.Orders.OrderBy(o => o.OrderID)
+                   where orders.Any()
+                   select c).SkipWhile(c => c.CustomerID != "Foo")));
+    }
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Skip_0_Take_0_works_when_parameter(bool async)

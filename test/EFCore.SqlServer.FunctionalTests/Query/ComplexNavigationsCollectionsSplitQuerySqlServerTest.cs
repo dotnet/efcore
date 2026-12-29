@@ -1456,7 +1456,52 @@ ORDER BY [l].[Id], [l26].[Id], [l38].[Id]
     {
         await base.Queryable_in_subquery_works_when_final_projection_is_List(async);
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT [l].[Id], [l3].[c]
+FROM [LevelOne] AS [l]
+LEFT JOIN (
+    SELECT [l2].[c], [l2].[OneToMany_Optional_Inverse2Id]
+    FROM (
+        SELECT 1 AS [c], [l1].[OneToMany_Optional_Inverse2Id], ROW_NUMBER() OVER(PARTITION BY [l1].[OneToMany_Optional_Inverse2Id] ORDER BY [l1].[Id]) AS [row]
+        FROM [LevelTwo] AS [l1]
+        WHERE [l1].[Name] <> N'Foo' OR [l1].[Name] IS NULL
+    ) AS [l2]
+    WHERE [l2].[row] <= 1
+) AS [l3] ON [l].[Id] = [l3].[OneToMany_Optional_Inverse2Id]
+WHERE EXISTS (
+    SELECT 1
+    FROM [LevelTwo] AS [l0]
+    WHERE [l].[Id] = [l0].[OneToMany_Optional_Inverse2Id] AND ([l0].[Name] <> N'Foo' OR [l0].[Name] IS NULL))
+ORDER BY [l].[Id]
+""",
+            //
+            """
+SELECT [l31].[Name], [l].[Id]
+FROM [LevelOne] AS [l]
+LEFT JOIN (
+    SELECT [l29].[Id], [l29].[OneToMany_Optional_Inverse2Id]
+    FROM (
+        SELECT [l22].[Id], [l22].[OneToMany_Optional_Inverse2Id], ROW_NUMBER() OVER(PARTITION BY [l22].[OneToMany_Optional_Inverse2Id] ORDER BY [l22].[Id]) AS [row]
+        FROM [LevelTwo] AS [l22]
+        WHERE [l22].[Name] <> N'Foo' OR [l22].[Name] IS NULL
+    ) AS [l29]
+    WHERE [l29].[row] <= 1
+) AS [l30] ON [l].[Id] = [l30].[OneToMany_Optional_Inverse2Id]
+CROSS APPLY (
+    SELECT [l27].[Name]
+    FROM [LevelOne] AS [l27]
+    WHERE EXISTS (
+        SELECT 1
+        FROM [LevelTwo] AS [l28]
+        WHERE [l27].[Id] = [l28].[OneToMany_Optional_Inverse2Id] AND [l28].[Id] = [l30].[Id])
+) AS [l31]
+WHERE EXISTS (
+    SELECT 1
+    FROM [LevelTwo] AS [l0]
+    WHERE [l].[Id] = [l0].[OneToMany_Optional_Inverse2Id] AND ([l0].[Name] <> N'Foo' OR [l0].[Name] IS NULL))
+ORDER BY [l].[Id]
+""");
     }
 
     public override async Task Complex_query_with_let_collection_projection_FirstOrDefault_with_ToList_on_inner_and_outer(bool async)

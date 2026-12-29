@@ -836,6 +836,30 @@ HAVING COUNT(*) + @offset > @threshold
 """);
     }
 
+    public override async Task Select_queryable_in_anonymous_object_composed_over()
+    {
+        await base.Select_queryable_in_anonymous_object_composed_over();
+
+        AssertSql(
+            """
+@minId='12'
+
+SELECT [b].[Id], (
+    SELECT COUNT(*)
+    FROM [Posts] AS [p0]
+    LEFT JOIN [Blogs] AS [b1] ON [p0].[BlogId] = [b1].[Id]
+    WHERE [b1].[Id] = [b].[Id] AND [p0].[Id] > @minId) AS [Count], (
+    SELECT COUNT(*)
+    FROM [Posts] AS [p1]) AS [TotalCount]
+FROM [Blogs] AS [b]
+WHERE EXISTS (
+    SELECT 1
+    FROM [Posts] AS [p]
+    LEFT JOIN [Blogs] AS [b0] ON [p].[BlogId] = [b0].[Id]
+    WHERE [b0].[Id] = [b].[Id] AND [p].[Id] > @minId)
+""");
+    }
+
     #endregion Regular operators
 
     #region Terminating operators

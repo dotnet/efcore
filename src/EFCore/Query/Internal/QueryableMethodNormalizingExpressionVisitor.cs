@@ -167,6 +167,8 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
                     index));
         }
 
+        node = MarkQueryableProjections(node);
+
         Expression? visitedExpression = null;
         if (method.DeclaringType == typeof(Enumerable))
         {
@@ -242,13 +244,6 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
 
         if (visitedExpression == null)
         {
-            if (method.IsGenericMethod
-                && method.GetGenericMethodDefinition() == QueryableMethods.Select)
-            {
-                var selector = node.Arguments[1].UnwrapLambdaFromQuote();
-                VerifyReturnType(selector.Body, selector.Parameters[0]);
-            }
-
             visitedExpression = base.VisitMethodCall(node);
         }
 
@@ -279,43 +274,80 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
         }
     }
 
-    private static void VerifyReturnType(Expression expression, ParameterExpression lambdaParameter)
+    // An IQueryable<T> or IOrderedEnumerable<T> can't be materialized, but it can be projected by a selector if it's composed over later,
+    // e.g. by the clauses which follow a 'let'. That's only known once navigation expansion has applied the projection,
+    // so mark it here; navigation expansion throws if it's still in the projection by then.
+    private static MethodCallExpression MarkQueryableProjections(MethodCallExpression node)
     {
-        switch (expression)
+        // FullJoin has a comparer after its result selector
+        var selectorIndex = node.Arguments.Count - (node.Method.Name == nameof(Queryable.FullJoin) ? 2 : 1);
+
+        if ((node.Method.DeclaringType != typeof(Queryable) && node.Method.DeclaringType != typeof(Enumerable))
+            || node.Method.Name is not (nameof(Queryable.Select)
+                or nameof(Queryable.SelectMany)
+                or nameof(Queryable.Join)
+                or nameof(Queryable.GroupJoin)
+                or nameof(Queryable.LeftJoin)
+                or nameof(Queryable.RightJoin)
+                or nameof(Queryable.FullJoin))
+            || !node.Arguments[selectorIndex].TryGetLambdaExpression(out var selector)
+            // The result of a collection selector is flattened rather than projected
+            || (node.Method.Name == nameof(Queryable.SelectMany) && node.Arguments.Count == 2))
         {
-            case NewExpression newExpression:
-                foreach (var argument in newExpression.Arguments)
-                {
-                    VerifyReturnType(argument, lambdaParameter);
-                }
-
-                break;
-
-            case MemberInitExpression memberInitExpression:
-                VerifyReturnType(memberInitExpression.NewExpression, lambdaParameter);
-                foreach (var memberBinding in memberInitExpression.Bindings)
-                {
-                    if (memberBinding is MemberAssignment memberAssignment)
-                    {
-                        VerifyReturnType(memberAssignment.Expression, lambdaParameter);
-                    }
-                }
-
-                break;
-
-            default:
-                if (expression.Type.TryGetElementType(typeof(IOrderedEnumerable<>)) != null
-                    || expression.Type.TryGetElementType(typeof(IQueryable<>)) != null)
-                {
-                    throw new InvalidOperationException(
-                        CoreStrings.QueryInvalidMaterializationType(
-                            new ExpressionPrinter().PrintExpression(Expression.Lambda(expression, lambdaParameter)),
-                            expression.Type.ShortDisplayName()));
-                }
-
-                break;
+            return node;
         }
+
+        var body = Mark(selector.Body, selector.ReturnType);
+        if (body == selector.Body)
+        {
+            return node;
+        }
+
+        Expression newSelector = Expression.Lambda(selector.Type, body, selector.Parameters);
+        if (node.Arguments[selectorIndex].NodeType == ExpressionType.Quote)
+        {
+            newSelector = Expression.Quote(newSelector);
+        }
+
+        return node.Update(node.Object, node.Arguments.Select((a, i) => i == selectorIndex ? newSelector : a));
+
+        Expression Mark(Expression expression, Type targetType)
+            => expression switch
+            {
+                NewExpression newExpression
+                    => newExpression.Update(
+                        newExpression.Arguments.Select(
+                            (a, i) => Mark(a, newExpression.Constructor!.GetParameters()[i].ParameterType))),
+
+                MemberInitExpression memberInitExpression
+                    => memberInitExpression.Update(
+                        (NewExpression)Mark(memberInitExpression.NewExpression, memberInitExpression.Type),
+                        memberInitExpression.Bindings.Select(b => b is MemberAssignment memberAssignment
+                            ? memberAssignment.Update(Mark(memberAssignment.Expression, memberAssignment.Member.GetMemberType()))
+                            : b)),
+
+                ConstantExpression { Value: null } => expression,
+
+                // Mark the branches separately: they keep their type that way, and either can be null
+                ConditionalExpression conditionalExpression when GetQueryableElementType(expression.Type) != null
+                    => QueryableProjectionExpression.ConvertForAssignment(
+                        Expression.Condition(
+                            conditionalExpression.Test,
+                            Mark(conditionalExpression.IfTrue, expression.Type),
+                            Mark(conditionalExpression.IfFalse, expression.Type),
+                            expression.Type),
+                        targetType),
+
+                _ when GetQueryableElementType(expression.Type) != null
+                    => QueryableProjectionExpression.ConvertForAssignment(
+                        new QueryableProjectionExpression(expression, selector.Parameters), targetType),
+
+                _ => expression
+            };
     }
+
+    private static Type? GetQueryableElementType(Type type)
+        => type.TryGetElementType(typeof(IOrderedEnumerable<>)) ?? type.TryGetElementType(typeof(IQueryable<>));
 
     private Expression? ExtractQueryMetadata(MethodCallExpression methodCallExpression)
     {
@@ -509,9 +541,13 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
                             innerArgument = unaryExpression.Operand;
                         }
 
-                        arguments[i] = Expression.Call(
-                            QueryableMethods.AsQueryable.MakeGenericMethod(genericType),
-                            innerArgument);
+                        // ThenBy requires an IOrderedQueryable<T>, e.g. over an IOrderedEnumerable<T> from a 'let'
+                        arguments[i] = queryableParameterType.IsGenericType
+                            && queryableParameterType.GetGenericTypeDefinition() == typeof(IOrderedQueryable<>)
+                                ? Expression.Convert(innerArgument, queryableParameterType)
+                                : Expression.Call(
+                                    QueryableMethods.AsQueryable.MakeGenericMethod(genericType),
+                                    innerArgument);
                     }
 
                     continue;

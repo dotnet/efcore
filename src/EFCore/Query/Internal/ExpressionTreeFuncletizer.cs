@@ -843,7 +843,7 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
                 return node;
             }
 
-            node = node.Update(ProcessEvaluatableRoot(node.Body, ref _state), node.Parameters);
+            node = node.Update(ConvertQueryRoot(ProcessEvaluatableRoot(node.Body, ref _state), node.ReturnType), node.Parameters);
         }
 
         if (_state.ContainsEvaluatable)
@@ -1428,7 +1428,8 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
                 ? State.NoEvaluatability
                 : State.CreateContainsEvaluatable(typeof(NewExpression), children);
 
-            return @new.Update(((IReadOnlyList<Expression>?)arguments) ?? @new.Arguments);
+            return @new.Update(
+                arguments?.Select((a, i) => ConvertQueryRoot(a, @new.Arguments[i].Type)) ?? @new.Arguments);
         }
     }
 
@@ -1575,7 +1576,8 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
                 {
                     bindings ??= memberInit.Bindings.ToArray();
                     var binding = (MemberAssignment)bindings[i];
-                    bindings[i] = binding.Update(ProcessEvaluatableRoot(binding.Expression, ref bindingState));
+                    bindings[i] = binding.Update(
+                        ConvertQueryRoot(ProcessEvaluatableRoot(binding.Expression, ref bindingState), binding.Expression.Type));
                     bindingStates[i] = bindingState;
                 }
 
@@ -2068,6 +2070,15 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
 
         return visitedExpressions;
     }
+
+    // Evaluating a DbSet<T> inlines its query root, which is typed IQueryable<T>. Convert it back where the type has to stay the same,
+    // e.g. for the member of an anonymous type in 'let blogs = context.Blogs'.
+    private static Expression ConvertQueryRoot(Expression expression, Type type)
+        => type.IsConstructedGenericType
+            && type.GetGenericTypeDefinition() == typeof(DbSet<>)
+            && !type.IsAssignableFrom(expression.Type)
+                ? Convert(expression, type)
+                : expression;
 
     [return: NotNullIfNotNull(nameof(evaluatableRoot))]
     private Expression? ProcessEvaluatableRoot(Expression? evaluatableRoot, ref State state, bool forceEvaluation = false)

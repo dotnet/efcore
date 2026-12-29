@@ -8,6 +8,12 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class ComplexNavigationsCollectionsSharedTypeQuerySqliteTest(ComplexNavigationsSharedTypeQuerySqliteFixture fixture)
     : ComplexNavigationsCollectionsSharedTypeQueryRelationalTestBase<ComplexNavigationsSharedTypeQuerySqliteFixture>(fixture)
 {
+    public override async Task Queryable_in_subquery_works_when_final_projection_is_List(bool async)
+        => Assert.Equal(
+            SqliteStrings.ApplyNotSupported,
+            (await Assert.ThrowsAsync<InvalidOperationException>(()
+                => base.Queryable_in_subquery_works_when_final_projection_is_List(async))).Message);
+
     public override async Task Complex_query_with_let_collection_projection_FirstOrDefault_with_ToList_on_inner_and_outer(bool async)
         => Assert.Equal(
             SqliteStrings.ApplyNotSupported,

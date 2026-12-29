@@ -489,6 +489,23 @@ Assert.Equal(2, group.Key);
 Assert.Equal(4, group.Count);
 """);
 
+    [Fact]
+    public virtual Task Select_queryable_in_anonymous_object_composed_over()
+        => Test(
+            """
+var minId = 12;
+var blogs = await context.Blogs
+    .Select(b => new { b.Id, Posts = context.Posts.Where(p => p.Blog!.Id == b.Id && p.Id > minId), AllPosts = context.Posts })
+    .Where(x => x.Posts.Any())
+    .Select(x => new { x.Id, Count = x.Posts.Count(), TotalCount = x.AllPosts.Count() })
+    .ToListAsync();
+
+var blog = Assert.Single(blogs);
+Assert.Equal(9, blog.Id);
+Assert.Equal(3, blog.Count);
+Assert.Equal(5, blog.TotalCount);
+""");
+
     #endregion Regular operators
 
     #region Terminating operators

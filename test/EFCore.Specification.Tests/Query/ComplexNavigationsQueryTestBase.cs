@@ -3255,18 +3255,15 @@ public abstract class ComplexNavigationsQueryTestBase<TFixture>(TFixture fixture
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Complex_query_with_let_collection_SelectMany(bool async)
-        // Materialization type. Issue #23302.
-        => AssertInvalidMaterializationType(
-            () => AssertQuery(
-                async,
-                ss => from l1 in ss.Set<Level1>()
-                      where l1.Name!.StartsWith("L1 0")
-                      let inner = from i in ss.Set<Level1>()
-                                  where i.Id == l1.Id && i.Id > 5
-                                  select i
-                      from die in inner.DefaultIfEmpty()
-                      select die ?? l1),
-            "IQueryable<Level1>");
+        => AssertQuery(
+            async,
+            ss => from l1 in ss.Set<Level1>()
+                  where l1.Name!.StartsWith("L1 0")
+                  let inner = from i in ss.Set<Level1>()
+                              where i.Id == l1.Id && i.Id > 5
+                              select i
+                  from die in inner.DefaultIfEmpty()
+                  select die ?? l1);
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task SelectMany_without_collection_selector_returning_queryable(bool async)
@@ -3276,43 +3273,43 @@ public abstract class ComplexNavigationsQueryTestBase<TFixture>(TFixture fixture
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Select_projecting_queryable_followed_by_SelectMany(bool async)
-        => AssertInvalidMaterializationType(
-            () => AssertQuery(
-                async,
-                ss => ss.Set<Level1>().Select(x => ss.Set<Level2>().Where(l2 => l2.Id < 10)).SelectMany(x => x)),
-            "IQueryable<Level2>");
-
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task Join_with_result_selector_returning_queryable_throws_validation_error(bool async)
         => AssertQuery(
             async,
-            ss => from l1 in ss.Set<Level1>()
-                  join l2 in ss.Set<Level2>() on l1.Id equals l2.Level1_Optional_Id
-                  select ss.Set<Level3>().Where(x => x.Id < 5));
+            ss => ss.Set<Level1>().Select(x => ss.Set<Level2>().Where(l2 => l2.Id < 10)).SelectMany(x => x));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Join_with_result_selector_returning_queryable_throws_validation_error(bool async)
+    {
+        await AssertInvalidMaterializationType(
+            () => AssertQuery(
+                async,
+                ss => from l1 in ss.Set<Level1>()
+                      join l2 in ss.Set<Level2>() on l1.Id equals l2.Level1_Optional_Id
+                      select ss.Set<Level3>().Where(x => x.Id < 5)),
+            "IQueryable<Level3>");
+
+        // The result selector isn't the last argument of FullJoin
+        await AssertInvalidMaterializationType(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Level1>().FullJoin(
+                    ss.Set<Level2>(), l1 => l1.Id, l2 => l2.Level1_Optional_Id, (l1, l2) => ss.Set<Level3>().Where(x => x.Id < 5))),
+            "IQueryable<Level3>");
+    }
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Select_projecting_queryable_followed_by_Join(bool async)
-        // Materialization type. Issue #23302.
-        => AssertInvalidMaterializationType(
-            () => AssertQuery(
-                async,
-                ss => ss.Set<Level1>().Select(x => ss.Set<Level2>().Where(l2 => l2.Id < 10))
-                    .Join(ss.Set<Level3>(), o => 7, i => i.Id, (o, i) => i)),
-            "IQueryable<Level1>");
+        => AssertQuery(
+            async,
+            ss => ss.Set<Level1>().Select(x => ss.Set<Level2>().Where(l2 => l2.Id < 10))
+                .Join(ss.Set<Level3>(), o => 7, i => i.Id, (o, i) => i));
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Select_projecting_queryable_in_anonymous_projection_followed_by_Join(bool async)
-        // Materialization type. Issue #23302.
-        => AssertInvalidMaterializationType(
-            () => AssertQuery(
-                async,
-                ss => ss.Set<Level1>().Select(x => new
-                {
-                    Subquery = ss.Set<Level2>()
-                            .Where(l2 => l2.Id < 10)
-                })
-                    .Join(ss.Set<Level3>(), o => 7, i => i.Id, (o, i) => i)),
-            "IQueryable<Level1>");
+        => AssertQuery(
+            async,
+            ss => ss.Set<Level1>().Select(x => new { Subquery = ss.Set<Level2>().Where(l2 => l2.Id < 10) })
+                .Join(ss.Set<Level3>(), o => 7, i => i.Id, (o, i) => i));
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Project_shadow_properties1(bool async)

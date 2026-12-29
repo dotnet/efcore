@@ -1326,6 +1326,15 @@ public abstract class PrimitiveCollectionsQueryTestBase<TFixture>(TFixture fixtu
         => AssertQuery(ss => ss.Set<PrimitiveCollectionsEntity>().Where(c => c.Ints.Where(i => i > 1).Contains(11)));
 
     [Fact]
+    public virtual Task Let_ordered_column_collection_composed_over()
+        => AssertQuery(
+            ss => from e in ss.Set<PrimitiveCollectionsEntity>()
+                  let ints = e.Ints.OrderByDescending(i => i)
+                  where ints.Any(i => i > 1)
+                  select new { e.Id, Count = ints.Count() },
+            elementSorter: e => e.Id);
+
+    [Fact]
     public virtual Task Column_collection_OrderByDescending_ElementAt()
         => AssertQuery(
             ss => ss.Set<PrimitiveCollectionsEntity>()

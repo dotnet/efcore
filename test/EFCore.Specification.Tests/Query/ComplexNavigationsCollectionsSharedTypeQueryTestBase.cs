@@ -1,6 +1,8 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.TestModels.ComplexNavigationsModel;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 public abstract class
@@ -45,6 +47,13 @@ public abstract class
 
     public override Task Include_inside_subquery(bool async)
         => AssertIncludeOnNonEntity(() => base.Include_inside_subquery(async));
+
+    public override Task Filtered_include_include_parameter_used_inside_filter_throws(bool async)
+        => AssertIncludeOnNonEntity(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Level1>()
+                    .Select(l1 => ss.Set<Level2>().Include(l2 => l2.OneToMany_Optional2.Where(x => x.Id != l2.Id)))));
 
     public override Task Filtered_include_outer_parameter_used_inside_filter(bool async)
         => AssertIncludeOnNonEntity(() => base.Filtered_include_outer_parameter_used_inside_filter(async));
