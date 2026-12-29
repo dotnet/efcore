@@ -182,6 +182,13 @@ public class NorthwindGroupByQueryInMemoryTest(NorthwindQueryInMemoryFixture<Noo
     public override Task GroupBy_aggregate_as_element_of_inline_collection_composed_over(bool async)
         => AssertTranslationFailed(() => base.GroupBy_aggregate_as_element_of_inline_collection_composed_over(async));
 
+    // The in-memory provider doesn't translate string.Join.
+    public override Task GroupBy_let_ordered_elements_with_string_Join(bool async)
+        => AssertTranslationFailed(() => base.GroupBy_let_ordered_elements_with_string_Join(async));
+
+    public override Task GroupBy_Select_ordered_elements_composed_over_after_Take(bool async)
+        => AssertTranslationFailed(() => base.GroupBy_Select_ordered_elements_composed_over_after_Take(async));
+
     public override Task SelectMany_correlated_GroupBy_Select_First_ordered(bool async)
         => Assert.ThrowsAsync<NotImplementedException>(() => base.SelectMany_correlated_GroupBy_Select_First_ordered(async));
 
