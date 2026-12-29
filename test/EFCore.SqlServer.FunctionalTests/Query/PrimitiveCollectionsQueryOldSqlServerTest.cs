@@ -1681,6 +1681,9 @@ WHERE (
         => AssertCompatibilityLevelTooLow(() => base.Let_ordered_column_collection_composed_over());
 
     // The compatibility level is too low, so the exception has a different message.
+    public override Task Column_collection_passed_to_client_method_throws()
+        => Assert.ThrowsAsync<EqualException>(base.Column_collection_passed_to_client_method_throws);
+
     public override Task Column_collection_OrderByDescending_ElementAt()
         => AssertTranslationFailed(base.Column_collection_OrderByDescending_ElementAt);
 

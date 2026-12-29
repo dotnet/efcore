@@ -1335,6 +1335,24 @@ public abstract class PrimitiveCollectionsQueryTestBase<TFixture>(TFixture fixtu
             elementSorter: e => e.Id);
 
     [Fact]
+    public virtual async Task Column_collection_passed_to_client_method_throws()
+    {
+        await AssertThrows(ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => ClientCount(c.Ints.AsQueryable().Where(i => i > 1))));
+
+        // The whole collection
+        await AssertThrows(ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => ClientCount(c.Ints.AsQueryable())));
+
+        async Task AssertThrows(Func<ISetSource, IQueryable<int>> query)
+            => Assert.Equal(
+                CoreStrings.QueryUnableToTranslateMethod(
+                    typeof(PrimitiveCollectionsQueryTestBase<TFixture>).DisplayName(), nameof(ClientCount)),
+                (await Assert.ThrowsAsync<InvalidOperationException>(() => AssertQueryScalar(query))).Message);
+    }
+
+    private static int ClientCount(IQueryable<int> ints)
+        => ints.Count();
+
+    [Fact]
     public virtual Task Column_collection_OrderByDescending_ElementAt()
         => AssertQuery(
             ss => ss.Set<PrimitiveCollectionsEntity>()

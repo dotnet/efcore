@@ -101,6 +101,27 @@ public class QueryableProjectionExpression : Expression, IPrintableExpression
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    // A query which is passed to a client method is materialized as a List<T>, which can't be passed as e.g. an IQueryable<T>.
+    // A binding can still have the type of the query, but the value which is read for it is a List<T> too.
+    public static void CheckClientMethodArgument(MethodCallExpression methodCall, int index, Expression translatedArgument)
+    {
+        var parameterType = methodCall.Method.GetParameters()[index].ParameterType;
+
+        if (parameterType.TryGetElementType(typeof(IQueryable<>)) != null
+            && (translatedArgument is ProjectionBindingExpression || !parameterType.IsAssignableFrom(translatedArgument.Type)))
+        {
+            throw new InvalidOperationException(
+                CoreStrings.QueryUnableToTranslateMethod(
+                    methodCall.Method.DeclaringType?.DisplayName(), methodCall.Method.Name));
+        }
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public virtual InvalidOperationException CreateInvalidMaterializationException()
         => new(
             CoreStrings.QueryInvalidMaterializationType(

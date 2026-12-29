@@ -2346,6 +2346,35 @@ public abstract class NorthwindMiscellaneousQueryTestBase<TFixture>(TFixture fix
                   select ss.Set<Employee>().Any());
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Queryable_passed_to_client_method_in_projection_throws(bool async)
+    {
+        await AssertUnableToTranslateMethod(
+            () => AssertQueryScalar(
+                async,
+                ss => ss.Set<Customer>().Select(c => ClientCount(ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID)))),
+            nameof(ClientCount));
+
+        await AssertUnableToTranslateMethod(
+            () => AssertQueryScalar(
+                async,
+                ss => ss.Set<Order>().Select(o => ClientFilter(ss.Set<OrderDetail>().Where(od => od.OrderID == o.OrderID)).Count())),
+            nameof(ClientFilter));
+
+        await AssertUnableToTranslateMethod(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Order>().Select(
+                    o => new { Details = ClientFilter(ss.Set<OrderDetail>().Where(od => od.OrderID == o.OrderID)).ToList() })),
+            nameof(ClientFilter));
+    }
+
+    protected virtual async Task AssertUnableToTranslateMethod(Func<Task> query, string methodName)
+        => Assert.Equal(
+            CoreStrings.QueryUnableToTranslateMethod(
+                typeof(NorthwindMiscellaneousQueryTestBase<TFixture>).DisplayName(), methodName),
+            (await Assert.ThrowsAsync<InvalidOperationException>(query)).Message);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Join_Where_Count(bool async)
         => AssertCount(
             async,

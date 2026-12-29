@@ -4805,6 +4805,17 @@ OFFSET @p LIMIT @p
         AssertSql();
     }
 
+    public override async Task Queryable_passed_to_client_method_in_projection_throws(bool async)
+    {
+        await base.Queryable_passed_to_client_method_in_projection_throws(async);
+
+        AssertSql();
+    }
+
+    protected override Task AssertUnableToTranslateMethod(Func<Task> query, string methodName)
+        // The subquery over another root entity type can't be translated, so the exception doesn't name the method.
+        => AssertTranslationFailed(query);
+
     public override async Task Composing_over_queryable_of_single_result_throws(bool async)
     {
         await base.Composing_over_queryable_of_single_result_throws(async);

@@ -2778,6 +2778,13 @@ WHERE EXISTS (
 """);
     }
 
+    public override async Task Column_collection_passed_to_client_method_throws()
+    {
+        await base.Column_collection_passed_to_client_method_throws();
+
+        AssertSql();
+    }
+
     public override async Task Column_collection_OrderByDescending_ElementAt()
     {
         await base.Column_collection_OrderByDescending_ElementAt();

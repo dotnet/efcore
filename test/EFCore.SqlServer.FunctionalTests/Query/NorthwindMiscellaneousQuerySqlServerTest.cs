@@ -7364,6 +7364,13 @@ WHERE [c].[CustomerID] = N'ALFKI'
         AssertSql();
     }
 
+    public override async Task Queryable_passed_to_client_method_in_projection_throws(bool async)
+    {
+        await base.Queryable_passed_to_client_method_in_projection_throws(async);
+
+        AssertSql();
+    }
+
     public override async Task Composing_over_queryable_of_single_result_throws(bool async)
     {
         await base.Composing_over_queryable_of_single_result_throws(async);
