@@ -48,7 +48,10 @@ public class SharedTableConvention : IModelFinalizingConvention
 
         var columns = new Dictionary<string, IConventionPropertyBase>();
         var keys = new Dictionary<string, (IConventionKey Key, StoreObjectIdentifier StoreObject)>();
-        var foreignKeys = new Dictionary<string, (IConventionForeignKey ForeignKey, StoreObjectIdentifier StoreObject)>();
+        // Foreign key constraints are registered by table, unless they're unique across tables, with the foreign keys sharing them,
+        // so that an entity splitting fragment that is also the main table of another entity type is checked as one table
+        var foreignKeyConstraints =
+            new Dictionary<(StoreObjectIdentifier? Table, string Name), (StoreObjectIdentifier Table, List<IConventionForeignKey> ForeignKeys)>();
         var indexes = new Dictionary<string, (IConventionIndex Index, StoreObjectIdentifier StoreObject)>();
         var checkConstraints = new Dictionary<(string Name, string? Schema), (IConventionCheckConstraint Constraint, StoreObjectIdentifier StoreObject)>();
         var defaultConstraints = new Dictionary<(string Name, string? Schema), (IConventionProperty Property, StoreObjectIdentifier StoreObject)>();
@@ -67,11 +70,6 @@ public class SharedTableConvention : IModelFinalizingConvention
                 if (!KeysUniqueAcrossTables)
                 {
                     keys.Clear();
-                }
-
-                if (!ForeignKeysUniqueAcrossTables)
-                {
-                    foreignKeys.Clear();
                 }
 
                 if (!IndexesUniqueAcrossTables)
@@ -105,7 +103,7 @@ public class SharedTableConvention : IModelFinalizingConvention
                 foreach (var entityType in conventionEntityTypes)
                 {
                     UniquifyKeyNames(entityType, keys, storeObject, maxLength);
-                    UniquifyForeignKeyNames(entityType, foreignKeys, storeObject, maxLength);
+                    UniquifyForeignKeyNames(entityType, foreignKeyConstraints, storeObject, maxLength);
                     UniquifyIndexNames(entityType, indexes, storeObject, maxLength);
                     UniquifyCheckConstraintNames(entityType, checkConstraints, storeObject, maxLength);
                     UniquifyDefaultConstraintNames(entityType, defaultConstraints, storeObject, maxLength);
@@ -712,7 +710,8 @@ public class SharedTableConvention : IModelFinalizingConvention
 
     private void UniquifyForeignKeyNames(
         IConventionEntityType entityType,
-        Dictionary<string, (IConventionForeignKey ForeignKey, StoreObjectIdentifier StoreObject)> foreignKeys,
+        Dictionary<(StoreObjectIdentifier? Table, string Name), (StoreObjectIdentifier Table, List<IConventionForeignKey> ForeignKeys)>
+            constraints,
         in StoreObjectIdentifier storeObject,
         int maxLength)
     {
@@ -724,54 +723,109 @@ public class SharedTableConvention : IModelFinalizingConvention
                 continue;
             }
 
-            var principalTable = foreignKey.PrincipalKey.IsPrimaryKey()
-                ? StoreObjectIdentifier.Create(foreignKey.PrincipalEntityType, StoreObjectType.Table)
-                : StoreObjectIdentifier.Create(foreignKey.PrincipalKey.DeclaringEntityType, StoreObjectType.Table);
-            if (principalTable == null
-                || storeObject == principalTable.Value)
+            // Entity types sharing an entity splitting fragment also share the main table,
+            // so the foreign keys on the fragments are uniquified here too
+            foreach (var table in foreignKey.GetMappedStoreObjects(storeObject).ToList())
             {
-                continue;
-            }
-
-            var foreignKeyName = foreignKey.GetConstraintName(storeObject, principalTable.Value);
-            if (foreignKeyName == null)
-            {
-                continue;
-            }
-
-            if (!foreignKeys.TryGetValue(foreignKeyName, out var otherForeignKeyPair))
-            {
-                foreignKeys[foreignKeyName] = (foreignKey, storeObject);
-                continue;
-            }
-
-            var (otherForeignKey, otherStoreObject) = otherForeignKeyPair;
-            if (storeObject == otherStoreObject
-                && AreCompatible(foreignKey, otherForeignKey, storeObject))
-            {
-                continue;
-            }
-
-            var newForeignKeyName = TryUniquify(foreignKey, foreignKeyName, foreignKeys, maxLength);
-            if (newForeignKeyName != null)
-            {
-                foreignKeys[newForeignKeyName] = (foreignKey, storeObject);
-                continue;
-            }
-
-            if (!otherForeignKey.DeclaringEntityType.IsAssignableFrom(entityType)
-                && !entityType.IsAssignableFrom(otherForeignKey.DeclaringEntityType))
-            {
-                continue;
-            }
-
-            var newOtherForeignKeyName = TryUniquify(otherForeignKey, foreignKeyName, foreignKeys, maxLength);
-            if (newOtherForeignKeyName != null)
-            {
-                foreignKeys[foreignKeyName] = (foreignKey, storeObject);
-                foreignKeys[newOtherForeignKeyName] = otherForeignKeyPair;
+                Uniquify(foreignKey, table);
             }
         }
+
+        void Uniquify(IConventionForeignKey foreignKey, StoreObjectIdentifier table)
+        {
+            // There's no name for a redundant foreign key to the same table
+            if (foreignKey.FindConstraintName(table) is not { } foreignKeyName)
+            {
+                return;
+            }
+
+            if (!constraints.TryGetValue(GetKey(table, foreignKeyName), out var constraint))
+            {
+                Register(foreignKey, table, foreignKeyName);
+                return;
+            }
+
+            var (otherTable, otherForeignKeys) = constraint;
+            if (table == otherTable)
+            {
+                if (otherForeignKeys.Contains(foreignKey))
+                {
+                    return;
+                }
+
+                if (otherForeignKeys.All(otherForeignKey => AreCompatible(foreignKey, otherForeignKey, table)))
+                {
+                    otherForeignKeys.Add(foreignKey);
+                    return;
+                }
+            }
+
+            if (foreignKey.Builder.CanSetConstraintName(null, table))
+            {
+                Rename([foreignKey], foreignKeyName, table);
+                return;
+            }
+
+            // The other foreign keys can be renamed instead when they're on the same table, such as ones of another entity type
+            // sharing it, or in the same hierarchy
+            if ((table != otherTable
+                    && otherForeignKeys.Any(otherForeignKey => !otherForeignKey.DeclaringEntityType.IsAssignableFrom(entityType)
+                        && !entityType.IsAssignableFrom(otherForeignKey.DeclaringEntityType)))
+                || otherForeignKeys.Any(otherForeignKey => !otherForeignKey.Builder.CanSetConstraintName(null, otherTable)))
+            {
+                return;
+            }
+
+            constraints[GetKey(table, foreignKeyName)] = (table, [foreignKey]);
+            Rename(otherForeignKeys, foreignKeyName, otherTable);
+        }
+
+        void Register(IConventionForeignKey foreignKey, in StoreObjectIdentifier table, string name)
+            => constraints.Add(GetKey(table, name), (table, [foreignKey]));
+
+        // Renames the constraint that the foreign keys share on the table, without affecting their constraints on other tables
+        void Rename(List<IConventionForeignKey> foreignKeys, string foreignKeyName, StoreObjectIdentifier table)
+        {
+            var usedNames = constraints.Keys
+                .Where(k => k.Table == null || k.Table == table)
+                .Select(k => k.Name)
+                .ToHashSet();
+            var newName = Uniquifier.Uniquify(foreignKeyName, usedNames, maxLength);
+            foreach (var foreignKey in foreignKeys)
+            {
+                SetName(foreignKey, newName, table);
+            }
+
+            // Other foreign keys in the same row would otherwise take the new name
+            foreach (var ((_, name), (constraintTable, otherForeignKeys)) in constraints)
+            {
+                if (constraintTable == table)
+                {
+                    foreach (var otherForeignKey in otherForeignKeys.Where(fk => fk.FindConstraintName(table) != name))
+                    {
+                        SetName(otherForeignKey, name, table);
+                    }
+                }
+            }
+
+            constraints.Add(GetKey(table, newName), (table, foreignKeys));
+        }
+
+        static void SetName(IConventionForeignKey foreignKey, string name, in StoreObjectIdentifier table)
+        {
+            if (foreignKey.GetConstrainedTables().Count() <= 1
+                && foreignKey.FindOverrides(table)?.ConstraintName == null)
+            {
+                foreignKey.Builder.HasConstraintName(name);
+            }
+            else
+            {
+                foreignKey.Builder.HasConstraintName(name, table);
+            }
+        }
+
+        (StoreObjectIdentifier? Table, string Name) GetKey(in StoreObjectIdentifier table, string name)
+            => (ForeignKeysUniqueAcrossTables ? null : table, name);
     }
 
     /// <summary>
@@ -786,22 +840,6 @@ public class SharedTableConvention : IModelFinalizingConvention
         IReadOnlyForeignKey duplicateForeignKey,
         in StoreObjectIdentifier storeObject)
         => foreignKey.AreCompatible(duplicateForeignKey, storeObject, shouldThrow: false);
-
-    private static string? TryUniquify(
-        IConventionForeignKey foreignKey,
-        string foreignKeyName,
-        Dictionary<string, (IConventionForeignKey ForeignKey, StoreObjectIdentifier StoreObject)> foreignKeys,
-        int maxLength)
-    {
-        if (foreignKey.Builder.CanSetConstraintName(null))
-        {
-            foreignKeyName = Uniquifier.Uniquify(foreignKeyName, foreignKeys, maxLength);
-            foreignKey.Builder.HasConstraintName(foreignKeyName);
-            return foreignKeyName;
-        }
-
-        return null;
-    }
 
     private void UniquifyCheckConstraintNames(
         IConventionEntityType entityType,

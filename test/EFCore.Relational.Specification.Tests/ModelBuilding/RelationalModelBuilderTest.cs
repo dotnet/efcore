@@ -1537,6 +1537,47 @@ public class RelationalModelBuilderTest : ModelBuilderTest
         }
 
         [Fact]
+        public virtual void Can_configure_foreign_keys_for_particular_tables()
+        {
+            var modelBuilder = CreateModelBuilder();
+            modelBuilder.Ignore<Product>();
+            modelBuilder.Ignore<OrderCombination>();
+            modelBuilder.Entity<Customer>().Ignore(c => c.Details).Ignore(c => c.Orders);
+            modelBuilder.Entity<Order>(b =>
+            {
+                b.HasOne(o => o.Customer).WithMany();
+                b.ToTable("Orders", t => t.ForeignKey(o => o.Customer).HasConstraintName("FK_Order"));
+                b.SplitToTable(
+                    "OrdersSplit", t =>
+                    {
+                        t.Property(o => o.AnotherCustomerId);
+                        t.ForeignKey(typeof(Order).FullName!, nameof(Order.OrderId)).HasConstraintName("FK_OrderSplit");
+                    });
+                b.OwnsOne(
+                    o => o.Details, d =>
+                    {
+                        d.WithOwner(e => e.Order).HasForeignKey(e => e.OrderId);
+                        d.HasKey(e => e.Id);
+                        d.Property<string>("Notes");
+                        d.ToTable("Details", t => t.ForeignKey(e => e.Order).HasConstraintName("FK_Details"));
+                        d.SplitToTable(
+                            "DetailsSplit", t =>
+                            {
+                                t.Property<string>("Notes");
+                                t.ForeignKey(e => e.Id).HasConstraintName("FK_DetailsSplit");
+                            });
+                    });
+            });
+
+            var model = modelBuilder.FinalizeModel();
+
+            Assert.Equal(
+                ["FK_Details", "FK_DetailsSplit", "FK_Order", "FK_OrderSplit"],
+                model.GetRelationalModel().Tables.SelectMany(t => t.ForeignKeyConstraints).Select(c => c.Name)
+                    .Order(StringComparer.Ordinal));
+        }
+
+        [Fact]
         public virtual void Can_use_view_splitting_with_owned_collection()
         {
             var modelBuilder = CreateModelBuilder();
@@ -2414,6 +2455,10 @@ public class RelationalModelBuilderTest : ModelBuilderTest
         public abstract TestColumnBuilder<TProperty> Property<TProperty>(string propertyName);
 
         public abstract TestColumnBuilder<TProperty> Property<TProperty>(Expression<Func<TEntity, TProperty>> propertyExpression);
+
+        public abstract ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TEntity, object?>> foreignKeyExpression);
+
+        public abstract ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, params string[] propertyNames);
     }
 
     public class GenericTestTableBuilder<TEntity>(TableBuilder<TEntity> tableBuilder)
@@ -2448,6 +2493,12 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
         public override TestColumnBuilder<TProperty> Property<TProperty>(Expression<Func<TEntity, TProperty>> propertyExpression)
             => new GenericTestColumnBuilder<TProperty>(TableBuilder.Property(propertyExpression));
+
+        public override ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TEntity, object?>> foreignKeyExpression)
+            => TableBuilder.ForeignKey(foreignKeyExpression);
+
+        public override ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, params string[] propertyNames)
+            => TableBuilder.ForeignKey(principalEntityTypeName, propertyNames);
     }
 
     public class NonGenericTestTableBuilder<TEntity>(TableBuilder tableBuilder) : TestTableBuilder<TEntity>, IInfrastructure<TableBuilder>
@@ -2481,6 +2532,13 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
         public override TestColumnBuilder<TProperty> Property<TProperty>(Expression<Func<TEntity, TProperty>> propertyExpression)
             => new GenericTestColumnBuilder<TProperty>(TableBuilder.Property<TProperty>(propertyExpression.GetPropertyAccess().Name));
+
+        public override ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TEntity, object?>> foreignKeyExpression)
+            => TableBuilder.ForeignKey(
+                foreignKeyExpression.GetMemberAccessList().Select(p => p.GetSimpleMemberName()).ToArray());
+
+        public override ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, params string[] propertyNames)
+            => TableBuilder.ForeignKey(principalEntityTypeName, propertyNames);
     }
 
     public abstract class TestOwnedNavigationTableBuilder<TOwnerEntity, TDependentEntity>
@@ -2500,6 +2558,10 @@ public class RelationalModelBuilderTest : ModelBuilderTest
         public abstract TestColumnBuilder<TProperty> Property<TProperty>(string propertyName);
 
         public abstract TestColumnBuilder<TProperty> Property<TProperty>(Expression<Func<TDependentEntity, TProperty>> propertyExpression);
+
+        public abstract ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TDependentEntity, object?>> foreignKeyExpression);
+
+        public abstract ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, params string[] propertyNames);
     }
 
     public class GenericTestOwnedNavigationTableBuilder<TOwnerEntity, TDependentEntity>(
@@ -2536,6 +2598,12 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
         public override TestColumnBuilder<TProperty> Property<TProperty>(Expression<Func<TDependentEntity, TProperty>> propertyExpression)
             => new GenericTestColumnBuilder<TProperty>(TableBuilder.Property(propertyExpression));
+
+        public override ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TDependentEntity, object?>> foreignKeyExpression)
+            => TableBuilder.ForeignKey(foreignKeyExpression);
+
+        public override ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, params string[] propertyNames)
+            => TableBuilder.ForeignKey(principalEntityTypeName, propertyNames);
     }
 
     public class NonGenericTestOwnedNavigationTableBuilder<TOwnerEntity, TDependentEntity>(OwnedNavigationTableBuilder tableBuilder) :
@@ -2569,6 +2637,13 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
         public override TestColumnBuilder<TProperty> Property<TProperty>(Expression<Func<TDependentEntity, TProperty>> propertyExpression)
             => new GenericTestColumnBuilder<TProperty>(TableBuilder.Property<TProperty>(propertyExpression.GetPropertyAccess().Name));
+
+        public override ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TDependentEntity, object?>> foreignKeyExpression)
+            => TableBuilder.ForeignKey(
+                foreignKeyExpression.GetMemberAccessList().Select(p => p.GetSimpleMemberName()).ToArray());
+
+        public override ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, params string[] propertyNames)
+            => TableBuilder.ForeignKey(principalEntityTypeName, propertyNames);
     }
 
     public abstract class TestSplitTableBuilder<TEntity>
@@ -2591,6 +2666,10 @@ public class RelationalModelBuilderTest : ModelBuilderTest
         public abstract TestSplitTableBuilder<TEntity> HasAnnotation(
             string annotation,
             object? value);
+
+        public abstract ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TEntity, object?>> foreignKeyExpression);
+
+        public abstract ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, params string[] propertyNames);
     }
 
     public class GenericTestSplitTableBuilder<TEntity>(SplitTableBuilder<TEntity> tableBuilder)
@@ -2628,6 +2707,12 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
         public override TestSplitTableBuilder<TEntity> HasAnnotation(string annotation, object? value)
             => Wrap(TableBuilder.HasAnnotation(annotation, value));
+
+        public override ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TEntity, object?>> foreignKeyExpression)
+            => TableBuilder.ForeignKey(foreignKeyExpression);
+
+        public override ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, params string[] propertyNames)
+            => TableBuilder.ForeignKey(principalEntityTypeName, propertyNames);
     }
 
     public class NonGenericTestSplitTableBuilder<TEntity>(SplitTableBuilder tableBuilder)
@@ -2665,6 +2750,13 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
         public override TestSplitTableBuilder<TEntity> HasAnnotation(string annotation, object? value)
             => Wrap(TableBuilder.HasAnnotation(annotation, value));
+
+        public override ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TEntity, object?>> foreignKeyExpression)
+            => TableBuilder.ForeignKey(
+                foreignKeyExpression.GetMemberAccessList().Select(p => p.GetSimpleMemberName()).ToArray());
+
+        public override ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, params string[] propertyNames)
+            => TableBuilder.ForeignKey(principalEntityTypeName, propertyNames);
     }
 
     public abstract class TestOwnedNavigationSplitTableBuilder<TOwnerEntity, TDependentEntity>
@@ -2684,6 +2776,10 @@ public class RelationalModelBuilderTest : ModelBuilderTest
         public abstract TestOwnedNavigationSplitTableBuilder<TOwnerEntity, TDependentEntity> HasAnnotation(
             string annotation,
             object? value);
+
+        public abstract ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TDependentEntity, object?>> foreignKeyExpression);
+
+        public abstract ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, params string[] propertyNames);
     }
 
     public class GenericTestOwnedNavigationSplitTableBuilder<TOwnerEntity, TDependentEntity>(
@@ -2720,6 +2816,12 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
         public override TestOwnedNavigationSplitTableBuilder<TOwnerEntity, TDependentEntity> HasAnnotation(string annotation, object? value)
             => Wrap(TableBuilder.HasAnnotation(annotation, value));
+
+        public override ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TDependentEntity, object?>> foreignKeyExpression)
+            => TableBuilder.ForeignKey(foreignKeyExpression);
+
+        public override ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, params string[] propertyNames)
+            => TableBuilder.ForeignKey(principalEntityTypeName, propertyNames);
     }
 
     public class NonGenericTestOwnedNavigationSplitTableBuilder<TOwnerEntity, TDependentEntity>(
@@ -2755,6 +2857,13 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
         public override TestOwnedNavigationSplitTableBuilder<TOwnerEntity, TDependentEntity> HasAnnotation(string annotation, object? value)
             => Wrap(TableBuilder.HasAnnotation(annotation, value));
+
+        public override ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TDependentEntity, object?>> foreignKeyExpression)
+            => TableBuilder.ForeignKey(
+                foreignKeyExpression.GetMemberAccessList().Select(p => p.GetSimpleMemberName()).ToArray());
+
+        public override ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, params string[] propertyNames)
+            => TableBuilder.ForeignKey(principalEntityTypeName, propertyNames);
     }
 
     public abstract class TestColumnBuilder<TProperty>

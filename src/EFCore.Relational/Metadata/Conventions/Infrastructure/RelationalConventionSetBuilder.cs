@@ -73,6 +73,8 @@ public abstract class RelationalConventionSetBuilder : ProviderConventionSetBuil
         conventionSet.Add(new EntitySplittingConvention(Dependencies, RelationalDependencies));
         conventionSet.Add(new DiscriminatorLengthConvention(Dependencies, RelationalDependencies));
         conventionSet.Add(new EntityTypeHierarchyMappingConvention(Dependencies, RelationalDependencies));
+        // Needs to run after the two conventions that add the foreign keys linking the tables of an entity type
+        conventionSet.Add(new ForeignKeyOverridesConvention(Dependencies, RelationalDependencies));
         conventionSet.Add(new SequenceUniquificationConvention(Dependencies, RelationalDependencies));
         conventionSet.Add(new SharedTableConvention(Dependencies, RelationalDependencies));
         conventionSet.Add(new RelationalMapToJsonConvention(Dependencies, RelationalDependencies));

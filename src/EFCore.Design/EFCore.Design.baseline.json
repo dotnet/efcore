@@ -277,6 +277,15 @@
           "Member": "virtual void GenerateForeignKeyAnnotations(string foreignKeyBuilderName, Microsoft.EntityFrameworkCore.Metadata.IForeignKey foreignKey, Microsoft.EntityFrameworkCore.Infrastructure.IndentedStringBuilder stringBuilder);"
         },
         {
+          "Member": "virtual void GenerateForeignKeyOverride(string tableBuilderName, Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides overrides, Microsoft.EntityFrameworkCore.Infrastructure.IndentedStringBuilder stringBuilder);"
+        },
+        {
+          "Member": "virtual void GenerateForeignKeyOverrides(string entityTypeBuilderName, Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType, Microsoft.EntityFrameworkCore.Infrastructure.IndentedStringBuilder stringBuilder);"
+        },
+        {
+          "Member": "virtual void GenerateForeignKeyOverridesAnnotations(string foreignKeyBuilderName, Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides overrides, Microsoft.EntityFrameworkCore.Infrastructure.IndentedStringBuilder stringBuilder);"
+        },
+        {
           "Member": "virtual void GenerateForeignKeys(string entityTypeBuilderName, System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Metadata.IForeignKey> foreignKeys, Microsoft.EntityFrameworkCore.Migrations.Design.CSharpSnapshotGeneratorParameters parameters);"
         },
         {

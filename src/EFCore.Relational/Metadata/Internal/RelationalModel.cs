@@ -2184,7 +2184,7 @@ public class RelationalModel : Annotatable, IRelationalModel
                     Check.DebugAssert(principalUniqueConstraint != null, "Invalid unique constraint " + principalUniqueConstraintName);
 
                     constraint = new ForeignKeyConstraint(
-                        name, table, principalTable, columns, principalUniqueConstraint, ToReferentialAction(foreignKey.DeleteBehavior));
+                        name, table, principalTable, columns, principalUniqueConstraint, foreignKey.GetOnDeleteAction(storeObject));
                     constraint.MappedForeignKeys.Add(foreignKey);
 
                     GetOrCreateForeignKeyConstraints(foreignKey).Add(constraint);

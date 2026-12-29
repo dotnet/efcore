@@ -4356,6 +4356,41 @@ ALTER TABLE [Orders] ADD CONSTRAINT [FK_Orders_Customers_CustomerId] FOREIGN KEY
 """);
     }
 
+    [Fact]
+    public virtual async Task Alter_foreign_key_on_delete_for_one_TPC_table()
+    {
+        await Test(
+            builder =>
+            {
+                builder.Entity("Owner").Property<int>("Id");
+                builder.Entity(
+                    "Animal", e =>
+                    {
+                        e.UseTpcMappingStrategy().ToTable((string)null!).Property<int>("Id").ValueGeneratedNever();
+                        e.HasOne("Owner").WithMany().HasForeignKey("OwnerId").OnDelete(DeleteBehavior.Cascade);
+                    });
+                // SQL Server requires constraint names to be unique in a schema
+                builder.Entity("Cat").HasBaseType("Animal").ToTable(
+                    "Cats", t => t.ForeignKey("OwnerId").HasConstraintName("FK_Cat_Owner"));
+                builder.Entity("Dog").HasBaseType("Animal").ToTable(
+                    "Dogs", t => t.ForeignKey("OwnerId").HasConstraintName("FK_Dog_Owner"));
+            },
+            builder => { },
+            builder => builder.Entity("Cat").ToTable("Cats", t => t.ForeignKey("OwnerId").OnDelete(ReferentialAction.NoAction)),
+            model => Assert.Equal(
+                [("FK_Cat_Owner", ReferentialAction.NoAction), ("FK_Dog_Owner", ReferentialAction.Cascade)],
+                model.Tables.SelectMany(t => t.ForeignKeys).Select(fk => (fk.Name!, fk.OnDelete!.Value)).Order()));
+
+        AssertSql(
+            """
+ALTER TABLE [Cats] DROP CONSTRAINT [FK_Cat_Owner];
+""",
+            //
+            """
+ALTER TABLE [Cats] ADD CONSTRAINT [FK_Cat_Owner] FOREIGN KEY ([OwnerId]) REFERENCES [Owner] ([Id]);
+""");
+    }
+
     public override async Task Add_unique_constraint()
     {
         await base.Add_unique_constraint();

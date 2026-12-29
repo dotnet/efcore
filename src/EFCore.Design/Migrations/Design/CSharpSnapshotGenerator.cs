@@ -106,7 +106,8 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
         }
 
         foreach (var entityType in nonOwnedTypes.Where(e => e.GetDeclaredForeignKeys().Any()
-                     || e.GetDeclaredReferencingForeignKeys().Any(fk => fk.IsOwnership)))
+                     || e.GetDeclaredReferencingForeignKeys().Any(fk => fk.IsOwnership)
+                     || GetForeignKeyOverrides(e).Any()))
         {
             stringBuilder.AppendLine();
 
@@ -297,6 +298,8 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
         GenerateNavigations(
             entityTypeBuilderName, entityType.GetDeclaredNavigations()
                 .Where(n => n.IsOnDependent || (!n.IsOnDependent && n.ForeignKey.IsOwnership)), parameters);
+
+        GenerateForeignKeyOverrides(entityTypeBuilderName, entityType, parameters.StringBuilder);
     }
 
     /// <summary>
@@ -1674,6 +1677,142 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
     }
 
     /// <summary>
+    ///     Generates code for <see cref="IRelationalForeignKeyOverrides" /> objects.
+    /// </summary>
+    /// <remarks>
+    ///     This is separate from the rest of the table mapping, because the foreign keys need to be configured first.
+    /// </remarks>
+    /// <param name="entityTypeBuilderName">The name of the builder variable.</param>
+    /// <param name="entityType">The entity type.</param>
+    /// <param name="stringBuilder">The builder code is added to.</param>
+    protected virtual void GenerateForeignKeyOverrides(
+        string entityTypeBuilderName,
+        IEntityType entityType,
+        IndentedStringBuilder stringBuilder)
+    {
+        foreach (var tableOverrides in GetForeignKeyOverrides(entityType).GroupBy(o => o.StoreObject))
+        {
+            var table = tableOverrides.Key;
+            stringBuilder
+                .AppendLine()
+                .Append(entityTypeBuilderName)
+                .Append(entityType.FindMappingFragment(table) == null ? ".ToTable(" : ".SplitToTable(")
+                .Append(Code.Literal(table.Name))
+                .Append(", ")
+                .Append(Code.Literal(table.Schema))
+                .AppendLine(", t =>");
+
+            using (stringBuilder.Indent())
+            {
+                stringBuilder.Append("{");
+
+                using (stringBuilder.Indent())
+                {
+                    foreach (var overrides in tableOverrides)
+                    {
+                        GenerateForeignKeyOverride("t", overrides, stringBuilder);
+                    }
+                }
+
+                stringBuilder
+                    .Append("}")
+                    .AppendLine(");");
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Generates code for an <see cref="IRelationalForeignKeyOverrides" />.
+    /// </summary>
+    /// <param name="tableBuilderName">The name of the table builder variable.</param>
+    /// <param name="overrides">The overrides.</param>
+    /// <param name="stringBuilder">The builder code is added to.</param>
+    protected virtual void GenerateForeignKeyOverride(
+        string tableBuilderName,
+        IRelationalForeignKeyOverrides overrides,
+        IndentedStringBuilder stringBuilder)
+    {
+        var foreignKey = overrides.ForeignKey;
+        var foreignKeyBuilderName = new StringBuilder()
+            .Append(tableBuilderName)
+            .Append(".ForeignKey(")
+            .Append(Code.Literal(GetFullName(foreignKey.PrincipalEntityType)))
+            .Append(", ")
+            .Append(Code.Literal(GetPaths(foreignKey.Properties)))
+            .Append(", ")
+            .Append(Code.Literal(GetPaths(foreignKey.PrincipalKey.Properties)))
+            .Append(')')
+            .ToString();
+        stringBuilder
+            .AppendLine()
+            .Append(foreignKeyBuilderName);
+
+        // Note that GenerateAnnotations below does the corresponding decrement
+        stringBuilder.IncrementIndent();
+
+        AppendCall(nameof(ForeignKeyConstraintBuilder.HasConstraintName), overrides.ConstraintName, Code.Literal);
+        AppendCall(nameof(ForeignKeyConstraintBuilder.OnDelete), overrides.OnDeleteAction, a => Code.Literal(a!.Value));
+        AppendCall(nameof(ForeignKeyConstraintBuilder.OnUpdate), overrides.OnUpdateAction, a => Code.Literal(a!.Value));
+
+        GenerateForeignKeyOverridesAnnotations(foreignKeyBuilderName, overrides, stringBuilder);
+
+        void AppendCall<T>(string method, T value, Func<T, string> literal)
+        {
+            if (value != null)
+            {
+                stringBuilder
+                    .AppendLine()
+                    .Append(".")
+                    .Append(method)
+                    .Append("(")
+                    .Append(literal(value))
+                    .Append(")");
+            }
+        }
+
+        static string[] GetPaths(IReadOnlyList<IProperty> properties)
+            => properties.Select(p => BuildPropertyPath(p, collectionIndices: null)).ToArray();
+    }
+
+    /// <summary>
+    ///     Generates code for foreign key overrides annotations.
+    /// </summary>
+    /// <param name="foreignKeyBuilderName">The name of the builder variable.</param>
+    /// <param name="overrides">The overrides.</param>
+    /// <param name="stringBuilder">The builder code is added to.</param>
+    protected virtual void GenerateForeignKeyOverridesAnnotations(
+        string foreignKeyBuilderName,
+        IRelationalForeignKeyOverrides overrides,
+        IndentedStringBuilder stringBuilder)
+    {
+        var annotations = GetAnnotations(overrides);
+
+        GenerateAnnotations(foreignKeyBuilderName, overrides, stringBuilder, annotations, inChainedCall: true);
+    }
+
+    // Returns the overrides for the tables of the entity type, except the ones that are generated for its base type
+    private static IEnumerable<IRelationalForeignKeyOverrides> GetForeignKeyOverrides(IEntityType entityType)
+        => GetTables(entityType).SelectMany(
+            table => entityType.GetForeignKeys()
+                .Where(fk => fk.DeclaringEntityType == entityType || !GetTables(entityType.BaseType!).Contains(table))
+                .Select(fk => fk.FindOverrides(table))
+                .Where(o => o != null)
+                .Select(o => o!));
+
+    private static IEnumerable<StoreObjectIdentifier> GetTables(IEntityType entityType)
+    {
+        if (StoreObjectIdentifier.Create(entityType, StoreObjectType.Table) is { } table)
+        {
+            yield return table;
+        }
+
+        foreach (var fragment in entityType.GetMappingFragments(StoreObjectType.Table))
+        {
+            yield return fragment.StoreObject;
+        }
+    }
+
+    /// <summary>
     ///     Generates code for <see cref="IForeignKey" /> objects.
     /// </summary>
     /// <param name="entityTypeBuilderName">The name of the builder variable.</param>
@@ -1738,11 +1877,9 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
         // Note that GenerateAnnotations below does the corresponding decrement
         stringBuilder.IncrementIndent();
 
-        if (foreignKey.IsUnique
-            && !foreignKey.IsOwnership)
+        if (!foreignKey.IsOwnership)
         {
-            stringBuilder
-                .Append(".WithOne(");
+            stringBuilder.Append(foreignKey.IsUnique ? ".WithOne(" : ".WithMany(");
 
             if (foreignKey.PrincipalToDependent != null)
             {
@@ -1751,55 +1888,20 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
             }
 
             stringBuilder
-                .AppendLine(")")
-                .Append(".HasForeignKey(")
-                .Append(Code.Literal(GetFullName(foreignKey.DeclaringEntityType)))
-                .Append(", ")
-                .Append(string.Join(", ", foreignKey.Properties.Select(p => Code.Literal(p.Name))))
-                .Append(")");
-
-            if (foreignKey.PrincipalKey != foreignKey.PrincipalEntityType.FindPrimaryKey())
-            {
-                stringBuilder
-                    .AppendLine()
-                    .Append(".HasPrincipalKey(")
-                    .Append(Code.Literal(GetFullName(foreignKey.PrincipalEntityType)))
-                    .Append(", ")
-                    .Append(string.Join(", ", foreignKey.PrincipalKey.Properties.Select(p => Code.Literal(BuildPropertyPath(p, collectionIndices: null)))))
-                    .Append(")");
-            }
+                .AppendLine(")");
         }
-        else
+
+        // The principal key has to be configured first, otherwise HasForeignKey can match an inherited foreign key
+        // that uses the same properties, but references the primary key
+        if (foreignKey.PrincipalKey != foreignKey.PrincipalEntityType.FindPrimaryKey())
         {
-            if (!foreignKey.IsOwnership)
-            {
-                stringBuilder
-                    .Append(".WithMany(");
-
-                if (foreignKey.PrincipalToDependent != null)
-                {
-                    stringBuilder
-                        .Append(Code.Literal(foreignKey.PrincipalToDependent.Name));
-                }
-
-                stringBuilder
-                    .AppendLine(")");
-            }
-
-            stringBuilder
-                .Append(".HasForeignKey(")
-                .Append(string.Join(", ", foreignKey.Properties.Select(p => Code.Literal(p.Name))))
-                .Append(")");
-
-            if (foreignKey.PrincipalKey != foreignKey.PrincipalEntityType.FindPrimaryKey())
-            {
-                stringBuilder
-                    .AppendLine()
-                    .Append(".HasPrincipalKey(")
-                    .Append(string.Join(", ", foreignKey.PrincipalKey.Properties.Select(p => Code.Literal(BuildPropertyPath(p, collectionIndices: null)))))
-                    .Append(")");
-            }
+            AppendKeyCall(
+                ".HasPrincipalKey(", foreignKey.PrincipalEntityType,
+                foreignKey.PrincipalKey.Properties.Select(p => BuildPropertyPath(p, collectionIndices: null)));
+            stringBuilder.AppendLine();
         }
+
+        AppendKeyCall(".HasForeignKey(", foreignKey.DeclaringEntityType, foreignKey.Properties.Select(p => p.Name));
 
         if (!foreignKey.IsOwnership)
         {
@@ -1828,6 +1930,23 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
         }
 
         GenerateForeignKeyAnnotations(foreignKeyBuilderName, foreignKey, stringBuilder);
+
+        void AppendKeyCall(string method, IEntityType entityType, IEnumerable<string> properties)
+        {
+            stringBuilder.Append(method);
+
+            // The entity type is only specified for one-to-one relationships
+            if (foreignKey is { IsUnique: true, IsOwnership: false })
+            {
+                stringBuilder
+                    .Append(Code.Literal(GetFullName(entityType)))
+                    .Append(", ");
+            }
+
+            stringBuilder
+                .Append(string.Join(", ", properties.Select(p => Code.Literal(p))))
+                .Append(")");
+        }
     }
 
     /// <summary>

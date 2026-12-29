@@ -172,6 +172,16 @@ public interface IAnnotationCodeGenerator
     ///     Removes annotation whose configuration is already applied by convention, and do not need to be
     ///     specified explicitly.
     /// </summary>
+    /// <param name="overrides">The foreign key overrides to which the annotations are applied.</param>
+    /// <param name="annotations">The set of annotations from which to remove the conventional ones.</param>
+    void RemoveAnnotationsHandledByConventions(IRelationalForeignKeyOverrides overrides, IDictionary<string, IAnnotation> annotations)
+    {
+    }
+
+    /// <summary>
+    ///     Removes annotation whose configuration is already applied by convention, and do not need to be
+    ///     specified explicitly.
+    /// </summary>
     /// <param name="sequence">The sequence to which the annotations are applied.</param>
     /// <param name="annotations">The set of annotations from which to remove the conventional ones.</param>
     void RemoveAnnotationsHandledByConventions(ISequence sequence, IDictionary<string, IAnnotation> annotations)
@@ -247,6 +257,10 @@ public interface IAnnotationCodeGenerator
                 return;
 
             case IRelationalPropertyOverrides overrides:
+                RemoveAnnotationsHandledByConventions(overrides, annotations);
+                return;
+
+            case IRelationalForeignKeyOverrides overrides:
                 RemoveAnnotationsHandledByConventions(overrides, annotations);
                 return;
 
@@ -417,6 +431,17 @@ public interface IAnnotationCodeGenerator
     ///     For the given annotations which have corresponding fluent API calls, returns those fluent API calls
     ///     and removes the annotations.
     /// </summary>
+    /// <param name="overrides">The foreign key overrides to which the annotations are applied.</param>
+    /// <param name="annotations">The set of annotations from which to generate fluent API calls.</param>
+    IReadOnlyList<MethodCallCodeFragment> GenerateFluentApiCalls(
+        IRelationalForeignKeyOverrides overrides,
+        IDictionary<string, IAnnotation> annotations)
+        => [];
+
+    /// <summary>
+    ///     For the given annotations which have corresponding fluent API calls, returns those fluent API calls
+    ///     and removes the annotations.
+    /// </summary>
     /// <param name="sequence">The sequence to which the annotations are applied.</param>
     /// <param name="annotations">The set of annotations from which to generate fluent API calls.</param>
     IReadOnlyList<MethodCallCodeFragment> GenerateFluentApiCalls(
@@ -446,6 +471,7 @@ public interface IAnnotationCodeGenerator
             IProperty property => GenerateFluentApiCalls(property, annotations),
             IComplexProperty complexProperty => GenerateFluentApiCalls(complexProperty, annotations),
             IRelationalPropertyOverrides overrides => GenerateFluentApiCalls(overrides, annotations),
+            IRelationalForeignKeyOverrides overrides => GenerateFluentApiCalls(overrides, annotations),
             IKey key => GenerateFluentApiCalls(key, annotations),
             IForeignKey foreignKey => GenerateFluentApiCalls(foreignKey, annotations),
             INavigation navigation => GenerateFluentApiCalls(navigation, annotations),

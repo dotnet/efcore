@@ -1204,6 +1204,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 explicitDefaultConstraintName);
 
         /// <summary>
+        ///     The foreign key {foreignKeyProperties} on the entity type '{entityType}' is configured to use the delete action '{deleteAction}' on the table '{table}', but this could change rows that aren't tracked, as its delete behavior is '{deleteBehavior}'. Use '{defaultDeleteAction}', 'NoAction' or 'Restrict' instead, or change the delete behavior.
+        /// </summary>
+        public static string ForeignKeyDeleteActionMismatch(object? foreignKeyProperties, object? entityType, object? deleteAction, object? table, object? deleteBehavior, object? defaultDeleteAction)
+            => string.Format(
+                GetString("ForeignKeyDeleteActionMismatch", nameof(foreignKeyProperties), nameof(entityType), nameof(deleteAction), nameof(table), nameof(deleteBehavior), nameof(defaultDeleteAction)),
+                foreignKeyProperties, entityType, deleteAction, table, deleteBehavior, defaultDeleteAction);
+
+        /// <summary>
         ///     The required column '{column}' was not present in the results of a 'FromSql' operation.
         /// </summary>
         public static string FromSqlMissingColumn(object? column)
@@ -1800,7 +1808,7 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 entityType, functionName);
 
         /// <summary>
-        ///     Table name must be specified to configure a table-specific property mapping.
+        ///     Table name must be specified to provide table-specific configuration.
         /// </summary>
         public static string MappingFragmentMissingName
             => GetString("MappingFragmentMissingName");
@@ -2560,6 +2568,30 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => string.Format(
                 GetString("SubqueryOverComplexTypesNotSupported", nameof(complexType)),
                 complexType);
+
+        /// <summary>
+        ///     More than one foreign key on the entity type '{entityType}' matches {names}, so it can't be configured for the table '{table}'. Use a navigation or specify the principal entity type to select a single foreign key.
+        /// </summary>
+        public static string TableForeignKeyAmbiguous(object? names, object? entityType, object? table)
+            => string.Format(
+                GetString("TableForeignKeyAmbiguous", nameof(names), nameof(entityType), nameof(table)),
+                names, entityType, table);
+
+        /// <summary>
+        ///     No foreign key on the entity type '{entityType}' matches {names}, so it can't be configured for the table '{table}'. Configure the relationship before configuring the foreign key for a particular table.
+        /// </summary>
+        public static string TableForeignKeyNotFound(object? names, object? entityType, object? table)
+            => string.Format(
+                GetString("TableForeignKeyNotFound", nameof(names), nameof(entityType), nameof(table)),
+                names, entityType, table);
+
+        /// <summary>
+        ///     The foreign key {foreignKeyProperties} on the entity type '{entityType}' has specific configuration for the table '{table}', but it doesn't have a constraint on that table. Remove the specific configuration, or change the mapping so that the foreign key has a constraint on '{table}'.
+        /// </summary>
+        public static string TableForeignKeyOverrideMismatch(object? foreignKeyProperties, object? entityType, object? table)
+            => string.Format(
+                GetString("TableForeignKeyOverrideMismatch", nameof(foreignKeyProperties), nameof(entityType), nameof(table)),
+                foreignKeyProperties, entityType, table);
 
         /// <summary>
         ///     The type '{entityType}' is not mapped to the store object '{table}'.

@@ -329,6 +329,9 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Design.MethodCallCodeFragment? GenerateFluentApi(Microsoft.EntityFrameworkCore.Metadata.IRelationalPropertyOverrides overrides, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation annotation);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Design.MethodCallCodeFragment? GenerateFluentApi(Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides overrides, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation annotation);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Design.MethodCallCodeFragment? GenerateFluentApi(Microsoft.EntityFrameworkCore.Metadata.ISequence sequence, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation annotation);"
         },
         {
@@ -372,6 +375,9 @@
         },
         {
           "Member": "virtual System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Design.MethodCallCodeFragment> GenerateFluentApiCalls(Microsoft.EntityFrameworkCore.Metadata.IRelationalPropertyOverrides overrides, System.Collections.Generic.IDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
+        },
+        {
+          "Member": "virtual System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Design.MethodCallCodeFragment> GenerateFluentApiCalls(Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides overrides, System.Collections.Generic.IDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
         },
         {
           "Member": "virtual System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Design.MethodCallCodeFragment> GenerateFluentApiCalls(Microsoft.EntityFrameworkCore.Metadata.ISequence sequence, System.Collections.Generic.IDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
@@ -422,6 +428,9 @@
           "Member": "virtual bool IsHandledByConvention(Microsoft.EntityFrameworkCore.Metadata.IRelationalPropertyOverrides overrides, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation annotation);"
         },
         {
+          "Member": "virtual bool IsHandledByConvention(Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides overrides, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation annotation);"
+        },
+        {
           "Member": "virtual bool IsHandledByConvention(Microsoft.EntityFrameworkCore.Metadata.ISequence sequence, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation annotation);"
         },
         {
@@ -465,6 +474,9 @@
         },
         {
           "Member": "virtual void RemoveAnnotationsHandledByConventions(Microsoft.EntityFrameworkCore.Metadata.IRelationalPropertyOverrides overrides, System.Collections.Generic.IDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
+        },
+        {
+          "Member": "virtual void RemoveAnnotationsHandledByConventions(Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides overrides, System.Collections.Generic.IDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
         },
         {
           "Member": "virtual void RemoveAnnotationsHandledByConventions(Microsoft.EntityFrameworkCore.Metadata.ISequence sequence, System.Collections.Generic.IDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
@@ -2763,6 +2775,56 @@
       ]
     },
     {
+      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder",
+      "Methods": [
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder HasAnnotation(string annotation, object? value);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder HasConstraintName(string? name);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder OnDelete(Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? onDeleteAction);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder OnUpdate(Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? onUpdateAction);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.IMutableRelationalForeignKeyOverrides Overrides { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.ForeignKeyOverridesConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyRemovedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyAnnotationChangedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IModelFinalizingConvention",
+      "Methods": [
+        {
+          "Member": "ForeignKeyOverridesConvention(Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.ProviderConventionSetBuilderDependencies dependencies, Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.RelationalConventionSetBuilderDependencies relationalDependencies);"
+        },
+        {
+          "Member": "virtual void ProcessForeignKeyAdded(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder foreignKeyBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder> context);"
+        },
+        {
+          "Member": "virtual void ProcessForeignKeyAnnotationChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, string name, Microsoft.EntityFrameworkCore.Metadata.IConventionAnnotation? annotation, Microsoft.EntityFrameworkCore.Metadata.IConventionAnnotation? oldAnnotation, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.IConventionAnnotation> context);"
+        },
+        {
+          "Member": "virtual void ProcessForeignKeyRemoved(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionEntityTypeBuilder entityTypeBuilder, Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey foreignKey, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey> context);"
+        },
+        {
+          "Member": "virtual void ProcessModelFinalizing(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionModelBuilder modelBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionModelBuilder> context);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.ProviderConventionSetBuilderDependencies Dependencies { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.RelationalConventionSetBuilderDependencies RelationalDependencies { get; }"
+        }
+      ]
+    },
+    {
       "Type": "class Microsoft.EntityFrameworkCore.Query.SqlExpressions.FromSqlExpression : Microsoft.EntityFrameworkCore.Query.SqlExpressions.TableExpressionBase, Microsoft.EntityFrameworkCore.Query.SqlExpressions.ITableBasedExpression",
       "Methods": [
         {
@@ -3106,6 +3168,9 @@
           "Member": "System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Design.MethodCallCodeFragment> GenerateFluentApiCalls(Microsoft.EntityFrameworkCore.Metadata.IRelationalPropertyOverrides overrides, System.Collections.Generic.IDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
         },
         {
+          "Member": "System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Design.MethodCallCodeFragment> GenerateFluentApiCalls(Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides overrides, System.Collections.Generic.IDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
+        },
+        {
           "Member": "System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Design.MethodCallCodeFragment> GenerateFluentApiCalls(Microsoft.EntityFrameworkCore.Metadata.ISequence sequence, System.Collections.Generic.IDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
         },
         {
@@ -3152,6 +3217,9 @@
         },
         {
           "Member": "void RemoveAnnotationsHandledByConventions(Microsoft.EntityFrameworkCore.Metadata.IRelationalPropertyOverrides overrides, System.Collections.Generic.IDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
+        },
+        {
+          "Member": "void RemoveAnnotationsHandledByConventions(Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides overrides, System.Collections.Generic.IDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
         },
         {
           "Member": "void RemoveAnnotationsHandledByConventions(Microsoft.EntityFrameworkCore.Metadata.ISequence sequence, System.Collections.Generic.IDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
@@ -3662,6 +3730,59 @@
       "Properties": [
         {
           "Member": "Microsoft.EntityFrameworkCore.Metadata.IConventionEntityTypeMappingFragment Metadata { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "interface Microsoft.EntityFrameworkCore.Metadata.IConventionRelationalForeignKeyOverrides : Microsoft.EntityFrameworkCore.Metadata.IReadOnlyRelationalForeignKeyOverrides, Microsoft.EntityFrameworkCore.Infrastructure.IReadOnlyAnnotatable, Microsoft.EntityFrameworkCore.Metadata.IConventionAnnotatable",
+      "Methods": [
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.ConfigurationSource GetConfigurationSource();"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.ConfigurationSource? GetConstraintNameConfigurationSource();"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.ConfigurationSource? GetOnDeleteActionConfigurationSource();"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.ConfigurationSource? GetOnUpdateActionConfigurationSource();"
+        },
+        {
+          "Member": "string? SetConstraintName(string? name, bool fromDataAnnotation = false);"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? SetOnDeleteAction(Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? onDeleteAction, bool fromDataAnnotation = false);"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? SetOnUpdateAction(Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? onUpdateAction, bool fromDataAnnotation = false);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionRelationalForeignKeyOverridesBuilder Builder { get; }"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey ForeignKey { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "interface Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionRelationalForeignKeyOverridesBuilder : Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionAnnotatableBuilder",
+      "Methods": [
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionRelationalForeignKeyOverridesBuilder? HasAnnotation(string name, object? value, bool fromDataAnnotation = false);"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionRelationalForeignKeyOverridesBuilder? HasNoAnnotation(string name, bool fromDataAnnotation = false);"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionRelationalForeignKeyOverridesBuilder? HasNonNullAnnotation(string name, object? value, bool fromDataAnnotation = false);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.IConventionRelationalForeignKeyOverrides Metadata { get; }"
         }
       ]
     },
@@ -4771,6 +4892,23 @@
       ]
     },
     {
+      "Type": "interface Microsoft.EntityFrameworkCore.Metadata.IMutableRelationalForeignKeyOverrides : Microsoft.EntityFrameworkCore.Metadata.IReadOnlyRelationalForeignKeyOverrides, Microsoft.EntityFrameworkCore.Infrastructure.IReadOnlyAnnotatable, Microsoft.EntityFrameworkCore.Metadata.IMutableAnnotatable",
+      "Properties": [
+        {
+          "Member": "string? ConstraintName { get; set; }"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.IMutableForeignKey ForeignKey { get; }"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? OnDeleteAction { get; set; }"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? OnUpdateAction { get; set; }"
+        }
+      ]
+    },
+    {
       "Type": "interface Microsoft.EntityFrameworkCore.Metadata.IMutableRelationalPropertyOverrides : Microsoft.EntityFrameworkCore.Metadata.IReadOnlyRelationalPropertyOverrides, Microsoft.EntityFrameworkCore.Infrastructure.IReadOnlyAnnotatable, Microsoft.EntityFrameworkCore.Metadata.IMutableAnnotatable",
       "Methods": [
         {
@@ -5337,6 +5475,31 @@
         },
         {
           "Member": "string TableName { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "interface Microsoft.EntityFrameworkCore.Metadata.IReadOnlyRelationalForeignKeyOverrides : Microsoft.EntityFrameworkCore.Infrastructure.IReadOnlyAnnotatable",
+      "Methods": [
+        {
+          "Member": "string ToDebugString(Microsoft.EntityFrameworkCore.Infrastructure.MetadataDebugStringOptions options = Microsoft.EntityFrameworkCore.Infrastructure.MetadataDebugStringOptions.ShortDefault, int indent = 0);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "string? ConstraintName { get; }"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.IReadOnlyForeignKey ForeignKey { get; }"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? OnDeleteAction { get; }"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? OnUpdateAction { get; }"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier StoreObject { get; }"
         }
       ]
     },
@@ -5921,6 +6084,14 @@
       "Properties": [
         {
           "Member": "Microsoft.EntityFrameworkCore.DbContextOptionsBuilder OptionsBuilder { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "interface Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides : Microsoft.EntityFrameworkCore.Metadata.IReadOnlyRelationalForeignKeyOverrides, Microsoft.EntityFrameworkCore.Infrastructure.IReadOnlyAnnotatable, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotatable",
+      "Properties": [
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Metadata.IForeignKey ForeignKey { get; }"
         }
       ]
     },
@@ -8528,6 +8699,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationSplitTableBuilder ExcludeFromMigrations(bool excluded = true);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(params string[] propertyOrNavigationNames);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, string[] propertyNames, string[]? principalKeyPropertyNames = null);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationSplitTableBuilder HasAnnotation(string annotation, object? value);"
         },
         {
@@ -8563,6 +8740,12 @@
       "Methods": [
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationSplitTableBuilder<TOwnerEntity, TDependentEntity> ExcludeFromMigrations(bool excluded = true);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(System.Linq.Expressions.Expression<System.Func<TDependentEntity, object?>> foreignKeyExpression);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey<TPrincipalEntity>(System.Linq.Expressions.Expression<System.Func<TPrincipalEntity, object?>> foreignKeyExpression) where TPrincipalEntity : class;"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationSplitTableBuilder<TOwnerEntity, TDependentEntity> HasAnnotation(string annotation, object? value);"
@@ -8723,6 +8906,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationTableBuilder ExcludeFromMigrations(bool excluded = true);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(params string[] propertyOrNavigationNames);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, string[] propertyNames, string[]? principalKeyPropertyNames = null);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.CheckConstraintBuilder HasCheckConstraint(string name, string? sql);"
         },
         {
@@ -8755,6 +8944,12 @@
       "Methods": [
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationTableBuilder<TOwnerEntity, TDependentEntity> ExcludeFromMigrations(bool excluded = true);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(System.Linq.Expressions.Expression<System.Func<TDependentEntity, object?>> foreignKeyExpression);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey<TPrincipalEntity>(System.Linq.Expressions.Expression<System.Func<TPrincipalEntity, object?>> foreignKeyExpression) where TPrincipalEntity : class;"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationTableBuilder<TOwnerEntity, TDependentEntity> HasComment(string? comment);"
@@ -12495,6 +12690,9 @@
           "Member": "static bool CanSetConstraintName(this Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationship, string? name, bool fromDataAnnotation = false);"
         },
         {
+          "Member": "static bool CanSetConstraintName(this Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationship, string? name, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject, bool fromDataAnnotation = false);"
+        },
+        {
           "Member": "static bool CanSetDeferrability(this Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationship, Microsoft.EntityFrameworkCore.ConstraintDeferrability? deferrability, bool fromDataAnnotation = false);"
         },
         {
@@ -12546,6 +12744,9 @@
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder? HasConstraintName(this Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationship, string? name, bool fromDataAnnotation = false);"
         },
         {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder? HasConstraintName(this Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationship, string? name, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject, bool fromDataAnnotation = false);"
+        },
+        {
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.ReferenceCollectionBuilder HasDeferrability(this Microsoft.EntityFrameworkCore.Metadata.Builders.ReferenceCollectionBuilder referenceCollectionBuilder, Microsoft.EntityFrameworkCore.ConstraintDeferrability deferrability);"
         },
         {
@@ -12593,6 +12794,18 @@
       "Type": "static class Microsoft.EntityFrameworkCore.RelationalForeignKeyExtensions",
       "Methods": [
         {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.IReadOnlyRelationalForeignKeyOverrides? FindOverrides(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
+        },
+        {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.IMutableRelationalForeignKeyOverrides? FindOverrides(this Microsoft.EntityFrameworkCore.Metadata.IMutableForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
+        },
+        {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.IConventionRelationalForeignKeyOverrides? FindOverrides(this Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
+        },
+        {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides? FindOverrides(this Microsoft.EntityFrameworkCore.Metadata.IForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
+        },
+        {
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.IReadOnlyForeignKey? FindSharedObjectRootForeignKey(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
         },
         {
@@ -12614,6 +12827,9 @@
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.ConfigurationSource? GetConstraintNameConfigurationSource(this Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey foreignKey);"
         },
         {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.ConfigurationSource? GetConstraintNameConfigurationSource(this Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
+        },
+        {
           "Member": "static string? GetDefaultName(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyForeignKey foreignKey);"
         },
         {
@@ -12632,10 +12848,34 @@
           "Member": "static System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Metadata.IForeignKeyConstraint> GetMappedConstraints(this Microsoft.EntityFrameworkCore.Metadata.IForeignKey foreignKey);"
         },
         {
+          "Member": "static Microsoft.EntityFrameworkCore.Migrations.ReferentialAction GetOnDeleteAction(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
+        },
+        {
           "Member": "static Microsoft.EntityFrameworkCore.Migrations.ReferentialAction GetOnUpdateAction(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyForeignKey foreignKey);"
         },
         {
+          "Member": "static Microsoft.EntityFrameworkCore.Migrations.ReferentialAction GetOnUpdateAction(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
+        },
+        {
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.ConfigurationSource? GetOnUpdateActionConfigurationSource(this Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey foreignKey);"
+        },
+        {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.IMutableRelationalForeignKeyOverrides GetOrCreateOverrides(this Microsoft.EntityFrameworkCore.Metadata.IMutableForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
+        },
+        {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.IConventionRelationalForeignKeyOverrides GetOrCreateOverrides(this Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject, bool fromDataAnnotation = false);"
+        },
+        {
+          "Member": "static System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Metadata.IReadOnlyRelationalForeignKeyOverrides> GetOverrides(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyForeignKey foreignKey);"
+        },
+        {
+          "Member": "static System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Metadata.IMutableRelationalForeignKeyOverrides> GetOverrides(this Microsoft.EntityFrameworkCore.Metadata.IMutableForeignKey foreignKey);"
+        },
+        {
+          "Member": "static System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Metadata.IConventionRelationalForeignKeyOverrides> GetOverrides(this Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey foreignKey);"
+        },
+        {
+          "Member": "static System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides> GetOverrides(this Microsoft.EntityFrameworkCore.Metadata.IForeignKey foreignKey);"
         },
         {
           "Member": "static bool IsExcludedFromMigrations(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyForeignKey foreignKey);"
@@ -12644,10 +12884,22 @@
           "Member": "static bool IsRowInternal(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyForeignKey foreignKey, Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
         },
         {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.IMutableRelationalForeignKeyOverrides? RemoveOverrides(this Microsoft.EntityFrameworkCore.Metadata.IMutableForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
+        },
+        {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.IConventionRelationalForeignKeyOverrides? RemoveOverrides(this Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
+        },
+        {
           "Member": "static void SetConstraintName(this Microsoft.EntityFrameworkCore.Metadata.IMutableForeignKey foreignKey, string? value);"
         },
         {
           "Member": "static string? SetConstraintName(this Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey foreignKey, string? value, bool fromDataAnnotation = false);"
+        },
+        {
+          "Member": "static void SetConstraintName(this Microsoft.EntityFrameworkCore.Metadata.IMutableForeignKey foreignKey, string? value, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject);"
+        },
+        {
+          "Member": "static string? SetConstraintName(this Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey foreignKey, string? value, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject, bool fromDataAnnotation = false);"
         },
         {
           "Member": "static void SetDeferrability(this Microsoft.EntityFrameworkCore.Metadata.IMutableForeignKey foreignKey, Microsoft.EntityFrameworkCore.ConstraintDeferrability? deferrability);"
@@ -13764,6 +14016,9 @@
         },
         {
           "Member": "virtual void ValidateDefaultValuesOnKey(Microsoft.EntityFrameworkCore.Metadata.IKey key, Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> logger);"
+        },
+        {
+          "Member": "virtual void ValidateForeignKeyOverrides(Microsoft.EntityFrameworkCore.Metadata.IForeignKey foreignKey, Microsoft.EntityFrameworkCore.Metadata.IReadOnlyRelationalForeignKeyOverrides foreignKeyOverrides, Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> logger);"
         },
         {
           "Member": "virtual void ValidateIndexPropertyMapping(Microsoft.EntityFrameworkCore.Metadata.IIndex index, Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> logger);"
@@ -15156,6 +15411,9 @@
           "Member": "virtual void ProcessEntityTypeMappingFragmentAnnotations(System.Collections.Generic.Dictionary<string, object?> annotations, Microsoft.EntityFrameworkCore.Metadata.IEntityTypeMappingFragment entityTypeMappingFragment, Microsoft.EntityFrameworkCore.Metadata.RuntimeEntityTypeMappingFragment runtimeEntityTypeMappingFragment, bool runtime);"
         },
         {
+          "Member": "virtual void ProcessForeignKeyOverridesAnnotations(System.Collections.Generic.Dictionary<string, object?> annotations, Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides foreignKeyOverrides, Microsoft.EntityFrameworkCore.Metadata.RuntimeRelationalForeignKeyOverrides runtimeForeignKeyOverrides, bool runtime);"
+        },
+        {
           "Member": "virtual void ProcessFunctionAnnotations(System.Collections.Generic.Dictionary<string, object?> annotations, Microsoft.EntityFrameworkCore.Metadata.IDbFunction function, Microsoft.EntityFrameworkCore.Metadata.RuntimeDbFunction runtimeFunction, bool runtime);"
         },
         {
@@ -15839,6 +16097,9 @@
           "Member": "static string ExplicitDefaultConstraintNamesNotSupportedForTpc(object? explicitDefaultConstraintName);"
         },
         {
+          "Member": "static string ForeignKeyDeleteActionMismatch(object? foreignKeyProperties, object? entityType, object? deleteAction, object? table, object? deleteBehavior, object? defaultDeleteAction);"
+        },
+        {
           "Member": "static string FromSqlMissingColumn(object? column);"
         },
         {
@@ -16272,6 +16533,15 @@
         },
         {
           "Member": "static string SubqueryOverComplexTypesNotSupported(object? complexType);"
+        },
+        {
+          "Member": "static string TableForeignKeyAmbiguous(object? names, object? entityType, object? table);"
+        },
+        {
+          "Member": "static string TableForeignKeyNotFound(object? names, object? entityType, object? table);"
+        },
+        {
+          "Member": "static string TableForeignKeyOverrideMismatch(object? foreignKeyProperties, object? entityType, object? table);"
         },
         {
           "Member": "static string TableNotMappedEntityType(object? entityType, object? table);"
@@ -17608,6 +17878,28 @@
       ]
     },
     {
+      "Type": "class Microsoft.EntityFrameworkCore.Metadata.RuntimeRelationalForeignKeyOverrides : Microsoft.EntityFrameworkCore.Infrastructure.AnnotatableBase, Microsoft.EntityFrameworkCore.Metadata.IRelationalForeignKeyOverrides, Microsoft.EntityFrameworkCore.Metadata.IReadOnlyRelationalForeignKeyOverrides, Microsoft.EntityFrameworkCore.Infrastructure.IReadOnlyAnnotatable, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotatable",
+      "Methods": [
+        {
+          "Member": "RuntimeRelationalForeignKeyOverrides(Microsoft.EntityFrameworkCore.Metadata.RuntimeForeignKey foreignKey, in Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier storeObject, string? constraintName, Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? onDeleteAction);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual string? ConstraintName { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.RuntimeForeignKey ForeignKey { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Migrations.ReferentialAction? OnDeleteAction { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier StoreObject { get; }"
+        }
+      ]
+    },
+    {
       "Type": "class Microsoft.EntityFrameworkCore.Metadata.RuntimeRelationalPropertyOverrides : Microsoft.EntityFrameworkCore.Infrastructure.AnnotatableBase, Microsoft.EntityFrameworkCore.Metadata.IRelationalPropertyOverrides, Microsoft.EntityFrameworkCore.Metadata.IReadOnlyRelationalPropertyOverrides, Microsoft.EntityFrameworkCore.Infrastructure.IReadOnlyAnnotatable, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotatable",
       "Methods": [
         {
@@ -18075,6 +18367,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.SplitTableBuilder ExcludeFromMigrations(bool excluded = true);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(params string[] propertyOrNavigationNames);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, string[] propertyNames, string[]? principalKeyPropertyNames = null);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.SplitTableBuilder HasAnnotation(string annotation, object? value);"
         },
         {
@@ -18110,6 +18408,12 @@
       "Methods": [
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.SplitTableBuilder<TEntity> ExcludeFromMigrations(bool excluded = true);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(System.Linq.Expressions.Expression<System.Func<TEntity, object?>> foreignKeyExpression);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey<TPrincipalEntity>(System.Linq.Expressions.Expression<System.Func<TPrincipalEntity, object?>> foreignKeyExpression) where TPrincipalEntity : class;"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.SplitTableBuilder<TEntity> HasAnnotation(string annotation, object? value);"
@@ -19157,6 +19461,12 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TableBuilder ExcludeFromMigrations(bool excluded = true);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(params string[] propertyOrNavigationNames);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(string principalEntityTypeName, string[] propertyNames, string[]? principalKeyPropertyNames = null);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.CheckConstraintBuilder HasCheckConstraint(string name, string? sql);"
         },
         {
@@ -19189,6 +19499,12 @@
       "Methods": [
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TableBuilder<TEntity> ExcludeFromMigrations(bool excluded = true);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey(System.Linq.Expressions.Expression<System.Func<TEntity, object?>> foreignKeyExpression);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.ForeignKeyConstraintBuilder ForeignKey<TPrincipalEntity>(System.Linq.Expressions.Expression<System.Func<TPrincipalEntity, object?>> foreignKeyExpression) where TPrincipalEntity : class;"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.TableBuilder<TEntity> HasComment(string? comment);"

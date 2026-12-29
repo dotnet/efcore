@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
+
 namespace Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 /// <summary>
@@ -65,6 +67,43 @@ public class OwnedNavigationTableBuilder<TOwnerEntity, TDependentEntity> :
     /// <returns>An object that can be used to configure the property.</returns>
     public virtual ColumnBuilder<TProperty> Property<TProperty>(Expression<Func<TDependentEntity, TProperty>> propertyExpression)
         => new(GetStoreObjectIdentifier(), OwnedNavigationBuilder.Property(propertyExpression));
+
+    /// <summary>
+    ///     Returns an object that can be used to provide table-specific configuration for an existing foreign key
+    ///     that has a constraint on the current table.
+    /// </summary>
+    /// <param name="foreignKeyExpression">
+    ///     A lambda expression representing a navigation using the foreign key (<c>post => post.Blog</c>)
+    ///     or the foreign key properties (<c>post => post.BlogId</c>, or <c>post => new { post.BlogId1, post.BlogId2 }</c>).
+    /// </param>
+    /// <returns>An object that can be used to configure the foreign key constraint.</returns>
+    public virtual ForeignKeyConstraintBuilder ForeignKey(Expression<Func<TDependentEntity, object?>> foreignKeyExpression)
+    {
+        Check.NotNull(foreignKeyExpression);
+
+        return new ForeignKeyConstraintBuilder(
+            TableForeignKeyFinder.FindOverrides(Metadata, GetStoreObjectIdentifier(), foreignKeyExpression));
+    }
+
+    /// <summary>
+    ///     Returns an object that can be used to provide table-specific configuration for an existing foreign key
+    ///     that has a constraint on the current table.
+    /// </summary>
+    /// <typeparam name="TPrincipalEntity">The principal entity type of the foreign key.</typeparam>
+    /// <param name="foreignKeyExpression">
+    ///     A lambda expression representing a navigation from the principal entity type (<c>blog => blog.Posts</c>),
+    ///     or the foreign key properties when the foreign key references the same entity type or a base type.
+    /// </param>
+    /// <returns>An object that can be used to configure the foreign key constraint.</returns>
+    public virtual ForeignKeyConstraintBuilder ForeignKey<TPrincipalEntity>(
+        Expression<Func<TPrincipalEntity, object?>> foreignKeyExpression)
+        where TPrincipalEntity : class
+    {
+        Check.NotNull(foreignKeyExpression);
+
+        return new ForeignKeyConstraintBuilder(
+            TableForeignKeyFinder.FindOverrides(Metadata, GetStoreObjectIdentifier(), typeof(TPrincipalEntity), foreignKeyExpression));
+    }
 
     OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> IInfrastructure<OwnedNavigationBuilder<TOwnerEntity, TDependentEntity>>.Instance
         => OwnedNavigationBuilder;

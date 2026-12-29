@@ -845,7 +845,7 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
 
             eb.Navigation(e => e.Dependent).IsRequired();
 
-            eb.ToTable("PrincipalDerived");
+            eb.ToTable("PrincipalDerived", t => t.ForeignKey("PrincipalDerivedId").OnDelete(ReferentialAction.Restrict));
             eb.ToView("PrincipalDerivedView");
 
             eb.Property(p => p.Id).ValueGeneratedNever();
@@ -889,7 +889,17 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
                     .HasOriginalValueParameter(p => p.Id));
         });
 
-        modelBuilder.Entity<DependentBase<byte?>>(eb => eb.Property<byte?>("Id"));
+        modelBuilder.Entity<DependentBase<byte?>>(eb =>
+        {
+            eb.Property<byte?>("Id");
+            eb.ToTable(
+                "DependentBase<byte?>",
+                t => t.ForeignKey(e => e.Principal).HasConstraintName("FK_Dependent").OnDelete(ReferentialAction.Restrict));
+        });
+
+        // This foreign key is only added when the derived type is configured
+        modelBuilder.Entity<PrincipalBase>().ToTable(
+            "PrincipalBase", t => t.ForeignKey("PrincipalDerivedId").HasConstraintName("FK_Base").HasAnnotation("foo", "bar4"));
     }
 
     protected virtual bool UseSprocReturnValue
@@ -1136,6 +1146,22 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
         Assert.Same(dependentNavigation.Inverse, dependentForeignKey.DependentToPrincipal);
         Assert.Same(dependentNavigation, dependentForeignKey.PrincipalToDependent);
         Assert.Equal(DeleteBehavior.ClientCascade, dependentForeignKey.DeleteBehavior);
+        var dependentForeignKeyOverrides = dependentForeignKey.GetOverrides().Single();
+        Assert.Equal("FK_Dependent", dependentForeignKeyOverrides.ConstraintName);
+        Assert.Equal(ReferentialAction.Restrict, dependentForeignKeyOverrides.OnDeleteAction);
+        var dependentConstraint = dependentForeignKey.GetMappedConstraints().Single();
+        Assert.Equal("FK_Dependent", dependentConstraint.Name);
+        Assert.Equal(ReferentialAction.Restrict, dependentConstraint.OnDeleteAction);
+
+        var principalForeignKey = principalBase.GetForeignKeys().Single(fk => fk.PrincipalEntityType == principalDerived);
+        var baseTable = StoreObjectIdentifier.Create(principalBase, StoreObjectType.Table)!.Value;
+        var derivedTable = StoreObjectIdentifier.Create(principalDerived, StoreObjectType.Table)!.Value;
+        Assert.Equal(2, principalForeignKey.GetOverrides().Count());
+        Assert.Equal("FK_Base", principalForeignKey.FindOverrides(baseTable)!.ConstraintName);
+        Assert.Null(principalForeignKey.FindOverrides(baseTable)!.OnDeleteAction);
+        Assert.Equal("bar4", principalForeignKey.FindOverrides(baseTable)!["foo"]);
+        Assert.Null(principalForeignKey.FindOverrides(derivedTable)!.ConstraintName);
+        Assert.Equal(ReferentialAction.Restrict, principalForeignKey.FindOverrides(derivedTable)!.OnDeleteAction);
         Assert.Equal(["PrincipalId"], dependentForeignKey.Properties.Select(p => p.Name));
 
         var dependentBase = dependentNavigation.TargetEntityType;

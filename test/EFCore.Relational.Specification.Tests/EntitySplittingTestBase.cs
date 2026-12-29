@@ -40,6 +40,39 @@ public abstract class EntitySplittingTestBase : NonSharedModelTestBase, IClassFi
         }
     }
 
+    [Fact]
+    public virtual async Task Can_delete_when_linking_foreign_keys_have_no_action()
+    {
+        await InitializeAsync(modelBuilder =>
+        {
+            OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<MeterReading>().SplitToTable(
+                "MeterReadingDetails", t => t.ForeignKey<MeterReading>(m => m.Id).OnDelete(ReferentialAction.NoAction));
+            modelBuilder.Entity<Meter>().ToTable("Meters");
+            modelBuilder.Entity<SmartMeter>().ToTable(
+                "SmartMeters", t => t.ForeignKey<Meter>(m => m.Id).OnDelete(ReferentialAction.NoAction));
+        });
+
+        await using (var context = CreateContext())
+        {
+            context.AddRange(new MeterReading { CurrentRead = "100" }, new SmartMeter { Address = "10.0.0.1" });
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = CreateContext())
+        {
+            context.RemoveRange(await context.MeterReadings.SingleAsync(), await context.Set<SmartMeter>().SingleAsync());
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = CreateContext())
+        {
+            Assert.Empty(await context.MeterReadings.ToListAsync());
+            Assert.Empty(await context.Set<Meter>().ToListAsync());
+        }
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task ExecuteDelete_throws_for_entity_splitting(bool async)
     {
@@ -136,6 +169,16 @@ public abstract class EntitySplittingTestBase : NonSharedModelTestBase, IClassFi
         public MeterReadingStatus? ReadingStatus { get; set; }
         public string? CurrentRead { get; set; }
         public string? PreviousRead { get; set; }
+    }
+
+    protected class Meter
+    {
+        public int Id { get; set; }
+    }
+
+    protected class SmartMeter : Meter
+    {
+        public string? Address { get; set; }
     }
 
     protected enum MeterReadingStatus

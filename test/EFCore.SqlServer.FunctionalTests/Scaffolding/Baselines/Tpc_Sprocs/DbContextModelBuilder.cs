@@ -1334,41 +1334,41 @@ public partial class DbContextModel
         pIX0.MappedIndexes.Add(pIXIx);
         RelationalModel.GetOrCreateTableIndexes(pIXIx).Add(pIX0);
         principalDerivedTable.Indexes.Add("PIX", pIX0);
-        var fK_DependentBasebyte_PrincipalDerived_PrincipalId = new ForeignKeyConstraint(
-            "FK_DependentBase<byte?>_PrincipalDerived_PrincipalId", dependentBasebyteTable, principalDerivedTable,
+        var fK_Dependent = new ForeignKeyConstraint(
+            "FK_Dependent", dependentBasebyteTable, principalDerivedTable,
             new[] { principalIdColumn },
-            principalDerivedTable.FindUniqueConstraint("PK_PrincipalDerived")!, ReferentialAction.NoAction);
-        fK_DependentBasebyte_PrincipalDerived_PrincipalId.SetRowForeignKeyValueFactory(RowForeignKeyValueFactoryFactory.CreateSimpleNonNullableFactory<long, long>(fK_DependentBasebyte_PrincipalDerived_PrincipalId));
-        var fK_DependentBasebyte_PrincipalDerived_PrincipalIdFk = RelationalModel.GetForeignKey(this,
+            principalDerivedTable.FindUniqueConstraint("PK_PrincipalDerived")!, ReferentialAction.Restrict);
+        fK_Dependent.SetRowForeignKeyValueFactory(RowForeignKeyValueFactoryFactory.CreateSimpleNonNullableFactory<long, long>(fK_Dependent));
+        var fK_DependentFk = RelationalModel.GetForeignKey(this,
             "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+DependentBase<byte?>",
             new[] { "PrincipalId" },
             "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+PrincipalDerived<Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+DependentBase<byte?>>",
             new[] { "Id" });
-        fK_DependentBasebyte_PrincipalDerived_PrincipalId.MappedForeignKeys.Add(fK_DependentBasebyte_PrincipalDerived_PrincipalIdFk);
-        RelationalModel.GetOrCreateForeignKeyConstraints(fK_DependentBasebyte_PrincipalDerived_PrincipalIdFk).Add(fK_DependentBasebyte_PrincipalDerived_PrincipalId);
-        dependentBasebyteTable.ForeignKeyConstraints.Add(fK_DependentBasebyte_PrincipalDerived_PrincipalId);
-        principalDerivedTable.ReferencingForeignKeyConstraints.Add(fK_DependentBasebyte_PrincipalDerived_PrincipalId);
-        var fK_PrincipalBase_PrincipalDerived_PrincipalDerivedDependentBasebyteId = new ForeignKeyConstraint(
-            "FK_PrincipalBase_PrincipalDerived_PrincipalDerived<DependentBase<byte?>>Id", principalBaseTable, principalDerivedTable,
+        fK_Dependent.MappedForeignKeys.Add(fK_DependentFk);
+        RelationalModel.GetOrCreateForeignKeyConstraints(fK_DependentFk).Add(fK_Dependent);
+        dependentBasebyteTable.ForeignKeyConstraints.Add(fK_Dependent);
+        principalDerivedTable.ReferencingForeignKeyConstraints.Add(fK_Dependent);
+        var fK_Base = new ForeignKeyConstraint(
+            "FK_Base", principalBaseTable, principalDerivedTable,
             new[] { principalDerivedDependentBasebyteIdColumn },
             principalDerivedTable.FindUniqueConstraint("PK_PrincipalDerived")!, ReferentialAction.NoAction);
-        fK_PrincipalBase_PrincipalDerived_PrincipalDerivedDependentBasebyteId.SetRowForeignKeyValueFactory(RowForeignKeyValueFactoryFactory.CreateSimpleNonNullableFactory<long, long>(fK_PrincipalBase_PrincipalDerived_PrincipalDerivedDependentBasebyteId));
-        var fK_PrincipalBase_PrincipalDerived_PrincipalDerivedDependentBasebyteIdFk = RelationalModel.GetForeignKey(this,
+        fK_Base.SetRowForeignKeyValueFactory(RowForeignKeyValueFactoryFactory.CreateSimpleNonNullableFactory<long, long>(fK_Base));
+        var fK_BaseFk = RelationalModel.GetForeignKey(this,
             "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+PrincipalBase",
             new[] { "PrincipalDerivedId" },
             "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+PrincipalDerived<Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+DependentBase<byte?>>",
             new[] { "Id" });
-        fK_PrincipalBase_PrincipalDerived_PrincipalDerivedDependentBasebyteId.MappedForeignKeys.Add(fK_PrincipalBase_PrincipalDerived_PrincipalDerivedDependentBasebyteIdFk);
-        RelationalModel.GetOrCreateForeignKeyConstraints(fK_PrincipalBase_PrincipalDerived_PrincipalDerivedDependentBasebyteIdFk).Add(fK_PrincipalBase_PrincipalDerived_PrincipalDerivedDependentBasebyteId);
-        principalBaseTable.ForeignKeyConstraints.Add(fK_PrincipalBase_PrincipalDerived_PrincipalDerivedDependentBasebyteId);
-        principalDerivedTable.ReferencingForeignKeyConstraints.Add(fK_PrincipalBase_PrincipalDerived_PrincipalDerivedDependentBasebyteId);
+        fK_Base.MappedForeignKeys.Add(fK_BaseFk);
+        RelationalModel.GetOrCreateForeignKeyConstraints(fK_BaseFk).Add(fK_Base);
+        principalBaseTable.ForeignKeyConstraints.Add(fK_Base);
+        principalDerivedTable.ReferencingForeignKeyConstraints.Add(fK_Base);
         var fK_PrincipalDerived_PrincipalDerived_PrincipalDerivedDependentBasebyteId = new ForeignKeyConstraint(
             "FK_PrincipalDerived_PrincipalDerived_PrincipalDerived<DependentBase<byte?>>Id", principalDerivedTable, principalDerivedTable,
             new[] { principalDerivedDependentBasebyteIdColumn0 },
-            principalDerivedTable.FindUniqueConstraint("PK_PrincipalDerived")!, ReferentialAction.NoAction);
+            principalDerivedTable.FindUniqueConstraint("PK_PrincipalDerived")!, ReferentialAction.Restrict);
         fK_PrincipalDerived_PrincipalDerived_PrincipalDerivedDependentBasebyteId.SetRowForeignKeyValueFactory(RowForeignKeyValueFactoryFactory.CreateSimpleNonNullableFactory<long, long>(fK_PrincipalDerived_PrincipalDerived_PrincipalDerivedDependentBasebyteId));
-        fK_PrincipalDerived_PrincipalDerived_PrincipalDerivedDependentBasebyteId.MappedForeignKeys.Add(fK_PrincipalBase_PrincipalDerived_PrincipalDerivedDependentBasebyteIdFk);
-        RelationalModel.GetOrCreateForeignKeyConstraints(fK_PrincipalBase_PrincipalDerived_PrincipalDerivedDependentBasebyteIdFk).Add(fK_PrincipalDerived_PrincipalDerived_PrincipalDerivedDependentBasebyteId);
+        fK_PrincipalDerived_PrincipalDerived_PrincipalDerivedDependentBasebyteId.MappedForeignKeys.Add(fK_BaseFk);
+        RelationalModel.GetOrCreateForeignKeyConstraints(fK_BaseFk).Add(fK_PrincipalDerived_PrincipalDerived_PrincipalDerivedDependentBasebyteId);
         principalDerivedTable.ForeignKeyConstraints.Add(fK_PrincipalDerived_PrincipalDerived_PrincipalDerivedDependentBasebyteId);
         principalDerivedTable.ReferencingForeignKeyConstraints.Add(fK_PrincipalDerived_PrincipalDerived_PrincipalDerivedDependentBasebyteId);
         return relationalModel.MakeReadOnly();

@@ -88,6 +88,12 @@ public class RelationalApiConsistencyTest(RelationalApiConsistencyTest.Relationa
                         typeof(IConventionRelationalPropertyOverrides),
                         null!,
                         typeof(IRelationalPropertyOverrides))
+                },
+                {
+                    typeof(IReadOnlyRelationalForeignKeyOverrides), (typeof(IMutableRelationalForeignKeyOverrides),
+                        typeof(IConventionRelationalForeignKeyOverrides),
+                        typeof(IConventionRelationalForeignKeyOverridesBuilder),
+                        typeof(IRelationalForeignKeyOverrides))
                 }
             };
 
@@ -119,7 +125,8 @@ public class RelationalApiConsistencyTest(RelationalApiConsistencyTest.Relationa
             typeof(IForeignKeyConstraint),
             typeof(IUniqueConstraint),
             typeof(ITrigger),
-            typeof(IRelationalPropertyOverrides)
+            typeof(IRelationalPropertyOverrides),
+            typeof(IRelationalForeignKeyOverrides)
         ];
 
         public override HashSet<Type> FluentApiTypes { get; } =
@@ -163,6 +170,7 @@ public class RelationalApiConsistencyTest(RelationalApiConsistencyTest.Relationa
             typeof(OwnedNavigationStoredProcedureBuilder<,>),
             typeof(ColumnBuilder),
             typeof(ColumnBuilder<>),
+            typeof(ForeignKeyConstraintBuilder),
             typeof(ViewColumnBuilder),
             typeof(ViewColumnBuilder<>),
             typeof(StoredProcedureParameterBuilder),
@@ -316,6 +324,12 @@ public class RelationalApiConsistencyTest(RelationalApiConsistencyTest.Relationa
             typeof(RelationalPropertyExtensions).GetMethod(
                 nameof(RelationalPropertyExtensions.GetOverrides),
                 [typeof(IReadOnlyProperty)])!,
+            typeof(RelationalForeignKeyExtensions).GetMethod(
+                nameof(RelationalForeignKeyExtensions.FindOverrides),
+                [typeof(IReadOnlyForeignKey), typeof(StoreObjectIdentifier).MakeByRefType()])!,
+            typeof(RelationalForeignKeyExtensions).GetMethod(
+                nameof(RelationalForeignKeyExtensions.GetOverrides),
+                [typeof(IReadOnlyForeignKey)])!,
             GetMethod(
                 typeof(StoredProcedureBuilder<>),
                 nameof(StoredProcedureBuilder<object>.HasParameter),
