@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Scaffolding;
 using Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal;
 
@@ -178,6 +179,16 @@ public partial class DependentBaseEntityType
             relationshipIndex: 4,
             storeGenerationIndex: -1);
         dependent.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent", "TestNamespace") });
+
+        var overrides = new StoreObjectDictionary<RuntimeRelationalForeignKeyOverrides>();
+        var runtimeForeignKeyDependentBasebyte = new RuntimeRelationalForeignKeyOverrides(
+            runtimeForeignKey,
+            StoreObjectIdentifier.Table("DependentBase<byte?>", "TPC"),
+            "FK_Dependent",
+            ReferentialAction.Restrict);
+        overrides.Add(StoreObjectIdentifier.Table("DependentBase<byte?>", "TPC"), runtimeForeignKeyDependentBasebyte);
+        runtimeForeignKey.AddAnnotation("Relational:RelationalOverrides", overrides);
+
         return runtimeForeignKey;
     }
 

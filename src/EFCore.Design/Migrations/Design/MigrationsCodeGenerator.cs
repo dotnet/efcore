@@ -183,6 +183,11 @@ public abstract class MigrationsCodeGenerator : IMigrationsCodeGenerator
                     e.GetDeclaredComplexProperties().Any()
                         ? Model.DefaultPropertyBagType.GetNamespaces()
                         : []))
+            .Concat(
+                model.GetEntityTypes().SelectMany(e => e.GetDeclaredForeignKeys()).SelectMany(fk => fk.GetOverrides())
+                    .Any(o => o.OnDeleteAction != null || o.OnUpdateAction != null)
+                    ? typeof(ReferentialAction).GetNamespaces()
+                    : [])
             .Concat(GetAnnotationNamespaces(GetAnnotatables(model)));
 
     private IEnumerable<string> GetNamespaces(ITypeBase typeBase)
@@ -234,6 +239,11 @@ public abstract class MigrationsCodeGenerator : IMigrationsCodeGenerator
             foreach (var foreignKey in entityType.GetDeclaredForeignKeys())
             {
                 yield return foreignKey;
+
+                foreach (var @override in foreignKey.GetOverrides())
+                {
+                    yield return @override;
+                }
             }
 
             foreach (var index in entityType.GetDeclaredIndexes())

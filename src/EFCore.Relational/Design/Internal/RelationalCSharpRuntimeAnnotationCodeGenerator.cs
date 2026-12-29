@@ -2482,10 +2482,85 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             parameters.Annotations.Remove(RelationalAnnotationNames.IsForeignKeyExcludedFromMigrations);
             parameters.Annotations.Remove(RelationalAnnotationNames.Deferrability);
             parameters.Annotations.Remove(RelationalAnnotationNames.OnUpdateAction);
+
+            if (parameters.Annotations.TryGetAndRemove(
+                    RelationalAnnotationNames.RelationalOverrides,
+                    out IReadOnlyStoreObjectDictionary<IRelationalForeignKeyOverrides>? tableOverrides))
+            {
+                AddNamespace(typeof(StoreObjectDictionary<RuntimeRelationalForeignKeyOverrides>), parameters.Namespaces);
+                AddNamespace(typeof(StoreObjectIdentifier), parameters.Namespaces);
+                var overridesVariable = Dependencies.CSharpHelper.Identifier(
+                    "overrides", tableOverrides, parameters.ScopeObjects, capitalize: false);
+                parameters.MainBuilder.AppendLine()
+                    .Append("var ").Append(overridesVariable)
+                    .Append(" = new ")
+                    .Append(Dependencies.CSharpHelper.Reference(typeof(StoreObjectDictionary<RuntimeRelationalForeignKeyOverrides>)))
+                    .AppendLine("();");
+
+                foreach (var overrides in tableOverrides.GetValues())
+                {
+                    Create(overrides, overridesVariable, parameters);
+                }
+
+                GenerateSimpleAnnotation(RelationalAnnotationNames.RelationalOverrides, overridesVariable, parameters);
+                parameters.MainBuilder.AppendLine();
+            }
         }
 
         base.Generate(foreignKey, parameters);
     }
+
+    private void Create(
+        IRelationalForeignKeyOverrides overrides,
+        string overridesVariable,
+        CSharpRuntimeAnnotationCodeGeneratorParameters parameters)
+    {
+        var storeObject = overrides.StoreObject;
+        var code = Dependencies.CSharpHelper;
+        var overrideVariable =
+            code.Identifier(parameters.TargetName + Capitalize(storeObject.Name), overrides, parameters.ScopeObjects, capitalize: false);
+        var mainBuilder = parameters.MainBuilder;
+        mainBuilder
+            .Append("var ").Append(overrideVariable).Append(" = new ").Append(code.Reference(typeof(RuntimeRelationalForeignKeyOverrides)))
+            .AppendLine("(").IncrementIndent()
+            .Append(parameters.TargetName).AppendLine(",");
+        AppendLiteral(storeObject, mainBuilder, code);
+
+        mainBuilder.AppendLine(",")
+            .Append(code.Literal(overrides.ConstraintName)).AppendLine(",");
+
+        if (overrides.OnDeleteAction is { } onDeleteAction)
+        {
+            AddNamespace(typeof(ReferentialAction), parameters.Namespaces);
+            mainBuilder.Append(code.Literal(onDeleteAction));
+        }
+        else
+        {
+            mainBuilder.Append("null");
+        }
+
+        mainBuilder.AppendLine(");").DecrementIndent();
+
+        CreateAnnotations(
+            overrides,
+            Generate,
+            parameters with { TargetName = overrideVariable });
+
+        mainBuilder.Append(overridesVariable).Append(".Add(");
+        AppendLiteral(storeObject, mainBuilder, code);
+
+        mainBuilder
+            .Append(", ")
+            .Append(overrideVariable).AppendLine(");");
+    }
+
+    /// <summary>
+    ///     Generates code to create the given annotations.
+    /// </summary>
+    /// <param name="overrides">The foreign key overrides to which the annotations are applied.</param>
+    /// <param name="parameters">Additional parameters used during code generation.</param>
+    public virtual void Generate(IRelationalForeignKeyOverrides overrides, CSharpRuntimeAnnotationCodeGeneratorParameters parameters)
+        => GenerateSimpleAnnotations(parameters);
 
     /// <inheritdoc />
     public override void Generate(IIndex index, CSharpRuntimeAnnotationCodeGeneratorParameters parameters)

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Scaffolding;
 using Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -862,6 +863,23 @@ public partial class PrincipalBaseEntityType
             ICollection<CompiledModelTestBase.PrincipalBase> (CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> entity, Action<CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>, ICollection<CompiledModelTestBase.PrincipalBase>> setter) => ClrCollectionAccessorFactory.CreateAndSetHashSet<CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>, ICollection<CompiledModelTestBase.PrincipalBase>, CompiledModelTestBase.PrincipalBase>(entity, setter),
             ICollection<CompiledModelTestBase.PrincipalBase> () => ((ICollection<CompiledModelTestBase.PrincipalBase>)(((ICollection<CompiledModelTestBase.PrincipalBase>)(new HashSet<CompiledModelTestBase.PrincipalBase>(ReferenceEqualityComparer.Instance))))));
         principals.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Principals", "TestNamespace") });
+
+        var overrides = new StoreObjectDictionary<RuntimeRelationalForeignKeyOverrides>();
+        var runtimeForeignKeyPrincipalBase = new RuntimeRelationalForeignKeyOverrides(
+            runtimeForeignKey,
+            StoreObjectIdentifier.Table("PrincipalBase", "TPC"),
+            "FK_Base",
+            null);
+        runtimeForeignKeyPrincipalBase.AddAnnotation("foo", "bar4");
+        overrides.Add(StoreObjectIdentifier.Table("PrincipalBase", "TPC"), runtimeForeignKeyPrincipalBase);
+        var runtimeForeignKeyPrincipalDerived = new RuntimeRelationalForeignKeyOverrides(
+            runtimeForeignKey,
+            StoreObjectIdentifier.Table("PrincipalDerived", "TPC"),
+            null,
+            ReferentialAction.Restrict);
+        overrides.Add(StoreObjectIdentifier.Table("PrincipalDerived", "TPC"), runtimeForeignKeyPrincipalDerived);
+        runtimeForeignKey.AddAnnotation("Relational:RelationalOverrides", overrides);
+
         return runtimeForeignKey;
     }
 

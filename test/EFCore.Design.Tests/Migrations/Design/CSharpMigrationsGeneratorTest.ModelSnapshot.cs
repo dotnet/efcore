@@ -276,6 +276,165 @@ partial class Snapshot : ModelSnapshot
         Assert.True(fragment.IsOptional);
     }
 
+    [Fact]
+    public void Foreign_key_facets_for_specific_tables_are_stored_in_snapshot()
+    {
+        var modelBuilder = CreateConventionalModelBuilder();
+        modelBuilder.HasDefaultSchema(null);
+        modelBuilder.Model.RemoveAnnotation(CoreAnnotationNames.ProductVersion);
+        modelBuilder.Entity<SplitEntity>().Property<int>("Code");
+        modelBuilder.Entity<TpcDependent>(b =>
+        {
+            b.UseTpcMappingStrategy();
+            b.HasOne(e => e.Principal).WithMany().HasPrincipalKey(e => e.Id).HasForeignKey("PrincipalId")
+                .OnDelete(DeleteBehavior.Cascade);
+            // This has the same default name, so it's renamed separately for each table
+            b.HasOne<SplitEntity>().WithMany().HasPrincipalKey("Code").HasForeignKey("PrincipalId");
+        });
+        modelBuilder.Entity<TpcDependent1>().ToTable(
+            "Dependent1", t => t.ForeignKey(e => e.Principal)
+                .HasConstraintName("FK_Tpc")
+                .OnDelete(ReferentialAction.NoAction)
+                .OnUpdate(ReferentialAction.Cascade)
+                .HasAnnotation("foo", "bar"));
+        modelBuilder.Entity<TpcDependent2>(b =>
+        {
+            b.ToTable("Dependent2");
+            ConfigureOwned(b.OwnsOne(e => e.Owned1), "a");
+            ConfigureOwned(b.OwnsOne(e => e.Owned2), "b");
+        });
+        modelBuilder.Entity<SplitEntity>().SplitToTable(
+            "SplitEntityDetails", "other", t =>
+            {
+                t.Property(e => e.Description);
+                t.ForeignKey<SplitEntity>(e => e.Id).HasConstraintName("FK_Split");
+            });
+        modelBuilder.Entity<BaseType>().ToTable("BaseTypes").Ignore(e => e.Navigation);
+        modelBuilder.Entity<DerivedType>().HasOne<SplitEntity>().WithMany().HasForeignKey("DerivedPrincipalId");
+        modelBuilder.Entity<DerivedType>().ToTable(
+            "BaseTypes", t => t.ForeignKey("DerivedPrincipalId").HasConstraintName("FK_Derived"));
+        modelBuilder.Entity<ManyToManyLeft>().HasMany(e => e.Rights).WithMany(e => e.Lefts).UsingEntity(j => j.ToTable(
+            "Joins", t => t.ForeignKey("LeftsId").HasConstraintName("FK_Join").OnDelete(ReferentialAction.NoAction)));
+
+        var (code, roundTrippedModel) = AssertForeignKeyConstraintsRoundTrip(
+            modelBuilder,
+            "BaseTypes.FK_Derived (DerivedPrincipalId -> Id) NoAction, NoAction",
+            "Dependent1.FK_Dependent1_SplitEntity_PrincipalId (PrincipalId -> Code) NoAction, NoAction",
+            "Dependent1.FK_Tpc (PrincipalId -> Id) NoAction, Cascade",
+            "Dependent2.FK_Dependent2_SplitEntity_PrincipalId (PrincipalId -> Code) NoAction, NoAction",
+            "Dependent2.FK_Dependent2_SplitEntity_PrincipalId1 (PrincipalId -> Id) Cascade, NoAction",
+            "Joins.FK_Join (LeftsId -> Id) NoAction, NoAction",
+            "Joins.FK_Joins_ManyToManyRight_RightsId (RightsId -> Id) Cascade, NoAction",
+            "a.Owned.FK_Owned (TpcDependent2Id -> Id) Cascade, NoAction",
+            "a.OwnedDetails.FK_OwnedDetails_Dependent2_TpcDependent2Id (TpcDependent2Id -> Id) Cascade, NoAction",
+            "a.OwnedDetails.FK_OwnedSplit (TpcDependent2Id -> TpcDependent2Id) NoAction, NoAction",
+            "b.Owned.FK_Owned (TpcDependent2Id -> Id) Cascade, NoAction",
+            "b.OwnedDetails.FK_OwnedDetails_Dependent2_TpcDependent2Id (TpcDependent2Id -> Id) Cascade, NoAction",
+            "b.OwnedDetails.FK_OwnedSplit (TpcDependent2Id -> TpcDependent2Id) NoAction, NoAction",
+            "other.SplitEntityDetails.FK_Split (Id -> Id) Cascade, NoAction");
+
+        Assert.Contains(
+            """
+                b.ToTable("Dependent1", null, t =>
+                    {
+                        t.ForeignKey("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+SplitEntity", new[] { "PrincipalId" }, new[] { "Id" })
+                            .HasConstraintName("FK_Tpc")
+                            .OnDelete(ReferentialAction.NoAction)
+                            .OnUpdate(ReferentialAction.Cascade)
+                            .HasAnnotation("foo", "bar");
+                    });
+""", code, StringComparison.Ordinal);
+
+        Assert.Equal(
+            "bar", roundTrippedModel.FindEntityType(typeof(TpcDependent))!.GetForeignKeys().SelectMany(fk => fk.GetOverrides())
+                .Single(o => o.ConstraintName == "FK_Tpc")["foo"]);
+
+        static void ConfigureOwned(OwnedNavigationBuilder<TpcDependent2, GenericOwned<int>> builder, string schema)
+        {
+            builder.ToTable("Owned", schema, t => t.ForeignKey("TpcDependent2Id").HasConstraintName("FK_Owned"));
+            builder.SplitToTable(
+                "OwnedDetails", schema, t =>
+                {
+                    t.Property(e => e.Notes);
+                    t.ForeignKey(builder.OwnedEntityType.Name, ["TpcDependent2Id"])
+                        .HasConstraintName("FK_OwnedSplit")
+                        .OnDelete(ReferentialAction.NoAction);
+                });
+        }
+    }
+
+    [Theory, InlineData("Id", "Code"), InlineData("Code", "Id")]
+    public void Foreign_keys_using_inherited_property_are_stored_in_snapshot(string inheritedKey, string declaredKey)
+    {
+        var modelBuilder = CreateConventionalModelBuilder();
+        modelBuilder.HasDefaultSchema(null);
+        modelBuilder.Entity<SplitEntity>().Property<int>("Code");
+        modelBuilder.Entity<TpcDependent>(b =>
+        {
+            b.UseTpcMappingStrategy();
+            b.HasOne(e => e.Principal).WithMany().HasPrincipalKey(inheritedKey).HasForeignKey("PrincipalId");
+        });
+        modelBuilder.Entity<TpcDependent1>(b =>
+        {
+            b.ToTable("Dependent1", t => t.ForeignKey(e => e.Principal).HasConstraintName("FK_Inherited"));
+            b.HasOne<SplitEntity>().WithMany().HasPrincipalKey(declaredKey).HasForeignKey("PrincipalId").HasConstraintName("FK_Many");
+        });
+        modelBuilder.Entity<TpcDependent2>(b =>
+        {
+            b.ToTable("Dependent2").Ignore(e => e.Owned1).Ignore(e => e.Owned2);
+            // This is the default name of the inherited foreign key, so that one is renamed for this table
+            b.HasOne<SplitEntity>().WithOne().HasPrincipalKey<SplitEntity>(declaredKey).HasForeignKey<TpcDependent2>("PrincipalId")
+                .HasConstraintName("FK_Dependent2_SplitEntity_PrincipalId");
+        });
+
+        AssertForeignKeyConstraintsRoundTrip(
+            modelBuilder,
+            $"Dependent1.FK_Inherited (PrincipalId -> {inheritedKey}) NoAction, NoAction",
+            $"Dependent1.FK_Many (PrincipalId -> {declaredKey}) NoAction, NoAction",
+            $"Dependent2.FK_Dependent2_SplitEntity_PrincipalId (PrincipalId -> {declaredKey}) NoAction, NoAction",
+            $"Dependent2.FK_Dependent2_SplitEntity_PrincipalId1 (PrincipalId -> {inheritedKey}) NoAction, NoAction");
+    }
+
+    private (string Code, IModel RoundTrippedModel) AssertForeignKeyConstraintsRoundTrip(
+        TestHelpers.TestModelBuilder modelBuilder,
+        params string[] expectedConstraints)
+    {
+        var model = modelBuilder.FinalizeModel(designTime: true);
+        var code = CreateMigrationsGenerator().GenerateSnapshot("RootNamespace", typeof(DbContext), "Snapshot", model);
+        var roundTrippedModel = BuildModelFromSnapshotSource(code);
+
+        Assert.Equal(expectedConstraints, GetConstraints(model));
+        Assert.Equal(expectedConstraints, GetConstraints(roundTrippedModel));
+
+        return (code, roundTrippedModel);
+
+        static IEnumerable<string> GetConstraints(IModel model)
+            => model.GetRelationalModel().Tables.SelectMany(t => t.ForeignKeyConstraints)
+                .Select(c => $"{c.Table.SchemaQualifiedName}.{c.Name} ({c.Columns.Single().Name} -> {c.PrincipalColumns.Single().Name})"
+                    + $" {c.OnDeleteAction}, {c.OnUpdateAction}")
+                .Order(StringComparer.Ordinal);
+    }
+
+    private abstract class TpcDependent
+    {
+        public int Id { get; set; }
+        public SplitEntity? Principal { get; set; }
+    }
+
+    private class TpcDependent1 : TpcDependent;
+
+    private class TpcDependent2 : TpcDependent
+    {
+        public GenericOwned<int>? Owned1 { get; set; }
+        public GenericOwned<int>? Owned2 { get; set; }
+    }
+
+    private class GenericOwned<T>
+    {
+        public T? Value { get; set; }
+        public string? Notes { get; set; }
+    }
+
     private class SplitEntity
     {
         public int Id { get; set; }
@@ -8749,8 +8908,8 @@ partial class Snapshot : ModelSnapshot
             {
                 b.HasOne("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithStringAlternateKey", null)
                     .WithMany("Properties")
-                    .HasForeignKey("Name")
-                    .HasPrincipalKey("AlternateId");
+                    .HasPrincipalKey("AlternateId")
+                    .HasForeignKey("Name");
             });
 
         modelBuilder.Entity("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithStringAlternateKey", b =>
@@ -9326,8 +9485,8 @@ partial class Snapshot : ModelSnapshot
             {
                 b.HasOne("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithTwoProperties", "EntityWithTwoProperties")
                     .WithOne("EntityWithOneProperty")
-                    .HasForeignKey("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithOneProperty", "Id")
                     .HasPrincipalKey("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithTwoProperties", "AlternateId")
+                    .HasForeignKey("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithOneProperty", "Id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
@@ -9394,8 +9553,8 @@ partial class Snapshot : ModelSnapshot
             {
                 b.HasOne("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithTwoProperties", "EntityWithTwoProperties")
                     .WithOne("EntityWithOneProperty")
-                    .HasForeignKey("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithOneProperty", "Id")
                     .HasPrincipalKey("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithTwoProperties", "AlternateId")
+                    .HasForeignKey("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithOneProperty", "Id")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 

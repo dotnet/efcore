@@ -967,6 +967,9 @@ public class RelationalModelAsserter : ModelAsserter
 
         Assert.Multiple(
             () => Assert.Equal(expected.GetConstraintName(), actual.GetConstraintName()),
+            () => Assert.Equal(
+                expected.GetOverrides().Select(o => (o.StoreObject, o.ConstraintName, o.OnDeleteAction)),
+                actual.GetOverrides().Select(o => (o.StoreObject, o.ConstraintName, o.OnDeleteAction))),
             () =>
             {
                 if (isFinalized)
