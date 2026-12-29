@@ -1845,6 +1845,41 @@ FROM [Customers] AS [c]
 """);
     }
 
+    public override async Task Update_with_select_collection_used_multiple_times(bool async)
+    {
+        await base.Update_with_select_collection_used_multiple_times(async);
+
+        AssertSql(
+            """
+SET NOCOUNT OFF;
+UPDATE [c]
+SET [c].[ContactName] = COALESCE(CONVERT(varchar(11), (
+    SELECT COUNT(*)
+    FROM [Orders] AS [o]
+    WHERE [c].[CustomerID] = [o].[CustomerID] AND [o].[OrderID] > 10800)), ''),
+    [c].[City] = COALESCE(CONVERT(varchar(11), (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o0]
+        WHERE [c].[CustomerID] = [o0].[CustomerID])), ''),
+    [c].[Region] = COALESCE(CONVERT(varchar(11), (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o1]
+        WHERE [o1].[CustomerID] = [c].[CustomerID] AND [o1].[OrderID] > 10800)), ''),
+    [c].[Country] = COALESCE(CONVERT(varchar(11), (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o2]
+        WHERE [o2].[CustomerID] = [c].[CustomerID])), '')
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] = N'FRANK'
+""",
+            //
+            """
+SELECT TOP(2) [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region]
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] = N'FRANK'
+""");
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 

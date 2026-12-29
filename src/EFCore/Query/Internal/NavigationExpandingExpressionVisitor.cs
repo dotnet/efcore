@@ -1110,6 +1110,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
 
     private Expression ProcessExecuteUpdate(NavigationExpansionExpression source, MethodInfo method, Expression setters)
     {
+        var unexpandedSelector = source.PendingSelector;
         source = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(source);
 
         // Apply any pending selector before processing the ExecuteUpdate setters; this adds a Select() (if necessary) before
@@ -1125,6 +1126,11 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             var navigationTree = new NavigationTreeExpression(newStructure);
             var parameterName = source.CurrentParameter.Name ?? GetParameterName("e");
             source = new NavigationExpansionExpression(queryable, navigationTree, navigationTree, parameterName);
+        }
+        else
+        {
+            // Operators modify the expanded subqueries, so each use in the setters needs to expand the selector separately.
+            source.ApplySelector(unexpandedSelector);
         }
 
         NewArrayExpression settersArray;
