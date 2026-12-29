@@ -18,6 +18,53 @@ public abstract class AdHocPrecompiledQueryRelationalTestBase : NonSharedModelTe
         => TestOutputHelper = testOutputHelper;
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Query_filter_parameter_name_collision(bool async)
+    {
+        var factory = await InitializeNonSharedTest<PrecompiledQueryFilterContext>(
+            seed: context =>
+            {
+                context.AddRange(
+                    new PrecompiledQueryFilterContext.Item { Id = 1, Tenant = 1 },
+                    new PrecompiledQueryFilterContext.Item { Id = 2, Tenant = 2 });
+                return context.SaveChangesAsync();
+            });
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.PrecompiledQueryFilterContext(dbContextOptions);
+foreach (var tenant in new[] { 1, 2 })
+{
+    context.Tenant = tenant;
+    var ef_filter__Tenant = 3 - tenant;
+    var id = {{(async ? "await " : "")}}context.Items.Where(e => e.Tenant != ef_filter__Tenant)
+        .Select(e => e.Id).{{(async ? "SingleAsync" : "Single")}}();
+    Assert.Equal(tenant, id);
+}
+""",
+            typeof(PrecompiledQueryFilterContext),
+            factory.GetOptions());
+    }
+
+    public class PrecompiledQueryFilterContext(DbContextOptions options) : DbContext(options)
+    {
+        public int Tenant { get; set; }
+        public DbSet<Item> Items => Set<Item>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Item>().Property(e => e.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Item>().HasQueryFilter(e => e.Tenant == Tenant);
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public int Tenant { get; set; }
+        }
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
     {
         var timestamp = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);

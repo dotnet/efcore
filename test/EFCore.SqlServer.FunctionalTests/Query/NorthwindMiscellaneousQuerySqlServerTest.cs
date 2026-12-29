@@ -170,10 +170,11 @@ WHERE [o].[OrderID] = @entity_equality_local_OrderID AND [o].[ProductID] = @enti
         AssertSql(
             """
 @entity_equality_local_CustomerID='ANATR' (Size = 5) (DbType = StringFixedLength)
+@entity_equality_local_CustomerID1='ANATR' (Size = 5) (DbType = StringFixedLength)
 
 SELECT [c].[CustomerID]
 FROM [Customers] AS [c]
-WHERE [c].[CustomerID] = @entity_equality_local_CustomerID AND @entity_equality_local_CustomerID = [c].[CustomerID]
+WHERE [c].[CustomerID] = @entity_equality_local_CustomerID AND @entity_equality_local_CustomerID1 = [c].[CustomerID]
 """);
     }
 
@@ -183,6 +184,7 @@ WHERE [c].[CustomerID] = @entity_equality_local_CustomerID AND @entity_equality_
 
         AssertSql(
             """
+@entity_equality_local_CustomerID1='ANATR' (Size = 5) (DbType = StringFixedLength)
 @entity_equality_local_CustomerID='ANATR' (Size = 5) (DbType = StringFixedLength)
 
 SELECT [c].[CustomerID]
@@ -190,7 +192,7 @@ FROM [Customers] AS [c]
 INNER JOIN (
     SELECT [c0].[CustomerID]
     FROM [Customers] AS [c0]
-    WHERE [c0].[CustomerID] = @entity_equality_local_CustomerID
+    WHERE [c0].[CustomerID] = @entity_equality_local_CustomerID1
 ) AS [c1] ON [c].[CustomerID] = [c1].[CustomerID]
 WHERE [c].[CustomerID] = @entity_equality_local_CustomerID
 """);

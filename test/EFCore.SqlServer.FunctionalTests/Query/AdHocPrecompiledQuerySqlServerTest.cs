@@ -8,6 +8,30 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class AdHocPrecompiledQuerySqlServerTest(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
     : AdHocPrecompiledQueryRelationalTestBase(fixture, testOutputHelper)
 {
+    public override async Task Query_filter_parameter_name_collision(bool async)
+    {
+        await base.Query_filter_parameter_name_collision(async);
+
+        AssertSql(
+            """
+@ef_filter__Tenant1='1'
+@ef_filter__Tenant='2'
+
+SELECT TOP(2) [i].[Id]
+FROM [Items] AS [i]
+WHERE [i].[Tenant] = @ef_filter__Tenant1 AND [i].[Tenant] <> @ef_filter__Tenant
+""",
+            //
+            """
+@ef_filter__Tenant1='2'
+@ef_filter__Tenant='1'
+
+SELECT TOP(2) [i].[Id]
+FROM [Items] AS [i]
+WHERE [i].[Tenant] = @ef_filter__Tenant1 AND [i].[Tenant] <> @ef_filter__Tenant
+""");
+    }
+
     public override async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
     {
         await base.Model_JSON_reader_is_not_used_for_native_collection_transport(async);
