@@ -584,6 +584,21 @@ FROM [Owners] AS [o]
 """);
     }
 
+    public override async Task Properties_of_types_nested_in_generic_type()
+    {
+        await base.Properties_of_types_nested_in_generic_type();
+
+        AssertSql(
+            """
+@generic_Value='foo' (Size = 4000)
+@status='1'
+
+SELECT TOP(2) [e].[Generic_Value] AS [Generic], [e].[NonGeneric_Value] AS [NonGeneric], [e].[Status], [e].[History]
+FROM [Entities] AS [e]
+WHERE [e].[Generic_Value] = @generic_Value AND [e].[Status] = @status
+""");
+    }
+
     public override async Task Materialize_sealed_entity()
     {
         await base.Materialize_sealed_entity();
@@ -615,16 +630,17 @@ FROM [InjectableEntities] AS [i]
 @p0='10' (Nullable = true)
 @p1='9' (Nullable = true)
 @p2='8' (Nullable = true)
+@p3='11'
 
 SET IMPLICIT_TRANSACTIONS OFF;
 SET NOCOUNT ON;
-INSERT INTO [NonPublicEntities] ([PrivateAutoProperty], [PrivateProperty], [_privateField])
+INSERT INTO [NonPublicEntities] ([PrivateAutoProperty], [PrivateProperty], [_privateField], [Struct_Value])
 OUTPUT INSERTED.[Id]
-VALUES (@p0, @p1, @p2);
+VALUES (@p0, @p1, @p2, @p3);
 """,
             //
             """
-SELECT TOP(2) [n].[Id], [n].[PrivateAutoProperty], [n].[PrivateProperty], [n].[_privateField]
+SELECT TOP(2) [n].[Id], [n].[PrivateAutoProperty], [n].[PrivateProperty], [n].[_privateField], [n].[Struct_Value]
 FROM [NonPublicEntities] AS [n]
 """);
     }

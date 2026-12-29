@@ -1245,6 +1245,15 @@ _ = await context.Blogs.Where(b => ((IEnumerable<int>)ids).Contains(b.Id)).ToLis
             $""""_ = await context.Blogs.FromSqlRaw("""{NormalizeDelimitersInRawString("SELECT * FROM [Blogs] WHERE [Id] > 8")}""").OrderBy(b => b.Id).ToListAsync();"""");
 
     [Fact]
+    public virtual Task FromSqlRaw_with_value_type_parameter()
+        => Test(
+            $$""""
+var id = 8;
+var blog = await context.Blogs.FromSqlRaw("""{{NormalizeDelimitersInRawString("SELECT * FROM [Blogs] WHERE [Id] = {0}")}}""", id).SingleAsync();
+Assert.Equal(8, blog.Id);
+"""");
+
+    [Fact]
     public virtual Task FromSql_with_FormattableString_parameters()
         => Test(
             $""""_ = await context.Blogs.FromSql($"""{NormalizeDelimitersInRawString("SELECT * FROM [Blogs] WHERE [Id] > {8} AND [Id] < {9}")}""").OrderBy(b => b.Id).ToListAsync();"""");
@@ -1525,6 +1534,34 @@ var lessNumbers = numbers.Where(i => i > 1).ToList();
         => throw new InvalidOperationException();
 
     [Fact]
+    public virtual Task Private_types_and_methods_are_not_supported()
+        => FullSourceTest(
+            """
+public static class TestContainer
+{
+    private enum Kind { Eight = 8 }
+
+    private static T Identity<T>(T value)
+        => value;
+
+    public static async Task Test(DbContextOptions dbContextOptions)
+    {
+        await using var context = new PrecompiledQueryContext(dbContextOptions);
+
+        _ = await context.Blogs.Where(b => b.Id == (int)Kind.Eight).ToListAsync();
+        _ = await context.Blogs.Select(b => new { Kind = (Kind)b.Id }).ToListAsync();
+        _ = await context.Blogs.Select(b => new { Id = Identity(b.Id) }).ToListAsync();
+    }
+}
+""",
+            errorAsserter: errors => Assert.Collection(
+                errors,
+                e => Assert.Equal(DesignStrings.UnableToTranslateType("Kind"), e.Exception.Message),
+                e => Assert.Equal(DesignStrings.UnableToTranslateType("Kind"), e.Exception.Message),
+                e => Assert.Equal(
+                    "Can't translate method 'Identity' which is only accessible in its containing type", e.Exception.Message)));
+
+    [Fact]
     public virtual Task EF_Constant_is_not_supported()
         => Test(
             "_ = await context.Blogs.Where(b => b.Id > EF.Constant(8)).ToListAsync();",
@@ -1619,6 +1656,101 @@ foreach (var range in new[]
     var end = range.Item2;
     var ids = await context.TimeSlots.Where(t => t.Time.IsBetween(start, end)).OrderBy(t => t.Id).Select(t => t.Id).ToArrayAsync();
     Assert.Equal(range.Item3, ids);
+}
+""");
+
+    [Fact]
+    public virtual Task Greatest_and_Least()
+        => Test(
+            """
+var id = 8L;
+var blog = await context.Blogs.SingleAsync(b => EF.Functions.Greatest(b.Id, id) == 9 && EF.Functions.Least(b.Id, 10) == 9);
+Assert.Equal(9, blog.Id);
+""");
+
+    [Fact]
+    public virtual Task Members_of_generic_and_internal_types()
+        => FullSourceTest(
+            """
+public class Generic<T>
+{
+    internal enum Kind { Zero, Eight = 8 }
+
+    public class Nested<T2>
+    {
+        internal static int Eight
+            => 8;
+
+        internal static string Format<T3>(T t, T2 t2, T3[] t3)
+            => $"{t} {t2} {t3[0]}";
+    }
+}
+
+internal class InternalDto
+{
+    internal int Value { get; init; }
+
+    internal static InternalDto Create(int value)
+        => new() { Value = value };
+
+    internal string Kind()
+        => "instance";
+}
+
+internal readonly struct InternalStruct(int value)
+{
+    internal int Value
+        => value;
+
+    internal static InternalStruct Create(int value)
+        => new(value);
+}
+
+internal static class Overloads
+{
+    internal static string Get<T>(T? value)
+        where T : struct
+        => "struct";
+
+    internal static string Get<T>(T value)
+        where T : class
+        => "class";
+
+    internal static string Kind<T>(this T value)
+        => "generic";
+
+    internal static string Kind(string value)
+        => "non-generic";
+}
+
+public static class TestContainer
+{
+    public static async Task Test(DbContextOptions dbContextOptions)
+    {
+        await using var context = new PrecompiledQueryContext(dbContextOptions);
+
+        var result = await context.Blogs
+            .Where(b => b.Id == (int)Generic<int>.Kind.Eight && b.Id == Generic<int>.Nested<string>.Eight)
+            .Select(b => new
+            {
+                Formatted = Generic<int>.Nested<string>.Format(b.Id, b.Name!, new[] { (long)b.Id }),
+                Struct = Overloads.Get((int?)b.Id),
+                Class = Overloads.Get(b.Name!),
+                Generic = Overloads.Kind<string>(b.Name!),
+                Extension = InternalDto.Create(b.Id).Kind<InternalDto>(),
+                InternalProperty = InternalDto.Create(b.Id).Value,
+                InternalStructProperty = InternalStruct.Create(b.Id).Value
+            })
+            .SingleAsync();
+
+        Assert.Equal("8 Blog1 8", result.Formatted);
+        Assert.Equal("struct", result.Struct);
+        Assert.Equal("class", result.Class);
+        Assert.Equal("generic", result.Generic);
+        Assert.Equal("generic", result.Extension);
+        Assert.Equal(8, result.InternalProperty);
+        Assert.Equal(8, result.InternalStructProperty);
+    }
 }
 """);
 

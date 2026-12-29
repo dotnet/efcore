@@ -1415,7 +1415,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     protected virtual bool TryGenerate(Type type, [NotNullWhen(true)] out TypeSyntax? result)
     {
         result = null;
-        if (type.IsAnonymousType())
+        if (type.IsAnonymousType() || IsOnlyAccessibleInContainingType(type))
         {
             return false;
         }
@@ -1425,7 +1425,12 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             if (type.IsConstructedGenericType
                 && type.GetGenericTypeDefinition() == typeof(Nullable<>))
             {
-                result = NullableType(Generate(type.GenericTypeArguments[0]));
+                if (!TryGenerate(type.GenericTypeArguments[0], out var underlyingType))
+                {
+                    return false;
+                }
+
+                result = NullableType(underlyingType);
                 return true;
             }
 
@@ -1446,7 +1451,12 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
         if (type.IsArray)
         {
-            result = ArrayType(Generate(type.GetElementType()!))
+            if (!TryGenerate(type.GetElementType()!, out var elementType))
+            {
+                return false;
+            }
+
+            result = ArrayType(elementType)
                 .WithRankSpecifiers(
                     SingletonList(ArrayRankSpecifier(SingletonSeparatedList<ExpressionSyntax>(OmittedArraySizeExpression()))));
             return true;
@@ -1569,6 +1579,12 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
         result = IdentifierName(type.Name);
         return true;
+
+        static bool IsOnlyAccessibleInContainingType(Type type)
+            => type.IsNestedPrivate
+                || type.IsNestedFamily
+                || type.IsNestedFamANDAssem
+                || (type.DeclaringType is { } declaringType && IsOnlyAccessibleInContainingType(declaringType));
 
         NameSyntax GenerateGenericType(Type type, List<TypeSyntax> genericArguments, int length)
         {
@@ -1949,13 +1965,17 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                 // Unsafe accessor for methods. Note that this is used also for property getter and setter:
                 // [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_Bar")]
                 // private static void SetPrivateProperty(Foo f, int value);
+                // The runtime requires a struct to be passed by reference; 'in' also allows this for a temporary value.
                 unsafeAccessorDeclaration = (MethodDeclarationSyntax)_g.MethodDeclaration(
                     unsafeAccessorName,
                     accessibility: Accessibility.Private,
                     modifiers: DeclarationModifiers.Static | DeclarationModifiers.Extern,
+                    returnType: method.ReturnType == typeof(void) ? null : Generate(method.ReturnType),
                     parameters:
                     [
-                        _g.ParameterDeclaration("instance", Generate(member.DeclaringType)),
+                        _g.ParameterDeclaration(
+                            "instance", Generate(member.DeclaringType),
+                            refKind: member.DeclaringType.IsValueType ? RefKind.In : RefKind.None),
                         .. method.GetParameters()
                             .Select(p => _g.ParameterDeclaration(
                                 p.Name ?? throw new UnreachableException("Missing parameter name"),
@@ -2062,15 +2082,27 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             throw new NotSupportedException($"Can't translate method '{node.Method.Name}' which has no declaring type");
         }
 
+        if (node.Method is { IsPrivate: true } or { IsFamily: true } or { IsFamilyAndAssembly: true })
+        {
+            throw new NotSupportedException(
+                $"Can't translate method '{node.Method.Name}' which is only accessible in its containing type");
+        }
+
         using var _ = ChangeContext(ExpressionContext.Expression);
 
         var arguments = TranslateMethodArguments(node.Method.GetParameters(), node.Arguments);
 
+        const BindingFlags allMembers = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+
         // For generic methods, we check whether the generic type arguments are inferrable (e.g. they all appear in the parameters), and
         // only explicitly specify the arguments if not. Note that this isn't just for prettier code: anonymous types cannot be explicitly
-        // named in code.
+        // named in code. When a non-generic overload accepts the same arguments we also specify them if possible, since C# could choose
+        // that one otherwise.
         SimpleNameSyntax methodIdentifier;
-        if (!node.Method.IsGenericMethod || GenericTypeParameterAreInferrable())
+        if (!node.Method.IsGenericMethod
+            || (GenericTypeParameterAreInferrable()
+                && (!HasApplicableNonGenericOverload()
+                    || node.Method.GetGenericArguments().Any(ga => !TryGenerate(ga, out var _)))))
         {
             methodIdentifier = IdentifierName(node.Method.Name);
         }
@@ -2087,9 +2119,10 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                         node.Method.GetGenericArguments().Select(Generate))));
         }
 
-        // Extension syntax
+        // Extension syntax, unless C# could choose a member of the receiver's type instead (e.g. List<T>.Reverse())
         if (node.Method.IsDefined(typeof(ExtensionAttribute), inherit: false)
-            && !IsNull(arguments[0].Expression))
+            && !IsNull(arguments[0].Expression)
+            && !HasMemberWithSameName(node.Arguments[0].Type))
         {
             Result = InvocationExpression(
                 MemberAccessExpression(
@@ -2137,6 +2170,37 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
         return node;
 
+        // Whether C# would choose the member depends on all its conversion rules, so any member counts. The interfaces are included since
+        // reflection doesn't return the inherited members of an interface.
+        bool HasMemberWithSameName(Type type)
+            => type.GetInterfaces().Prepend(type).Any(t => t.GetMember(node.Method.Name, allMembers).Length > 0);
+
+        bool HasApplicableNonGenericOverload()
+            => node.Method.DeclaringType.GetMethods(allMembers)
+                .Any(m => m.Name == node.Method.Name
+                    && !m.IsGenericMethod
+                    && AcceptsArguments(m.GetParameters()));
+
+        bool AcceptsArguments(ParameterInfo[] parameters)
+        {
+            // The arguments can also be packed into a params array
+            var paramsElementType = parameters is [.., var lastParameter] && lastParameter.IsDefined(typeof(ParamArrayAttribute))
+                ? lastParameter.ParameterType.GetElementType()
+                : null;
+
+            return AreAssignable(parameters.Select(p => p.ParameterType).ToList())
+                || (paramsElementType is not null
+                    && AreAssignable(
+                    [
+                        .. parameters.SkipLast(1).Select(p => p.ParameterType),
+                        .. Enumerable.Repeat(paramsElementType, Math.Max(0, node.Arguments.Count - parameters.Length + 1))
+                    ]));
+
+            bool AreAssignable(IReadOnlyList<Type> parameterTypes)
+                => parameterTypes.Count == node.Arguments.Count
+                    && parameterTypes.Zip(node.Arguments).All(p => p.First.IsAssignableFrom(p.Second.Type));
+        }
+
         bool GenericTypeParameterAreInferrable()
         {
             var originalDefinition = node.Method.GetGenericMethodDefinition();
@@ -2154,6 +2218,10 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                 if (type.IsGenericParameter)
                 {
                     unseenTypeParameters.Remove(type);
+                }
+                else if (type.IsArray)
+                {
+                    ProcessType(type.GetElementType()!);
                 }
                 else if (type.IsGenericType)
                 {

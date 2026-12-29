@@ -42,6 +42,22 @@ public class CSharpToLinqTranslatorTest
             () => "foo" as string,
             """ "foo" as string""");
 
+    [Fact]
+    public void Is_with_qualified_type()
+        => AssertExpression(
+            () => new object() is System.DayOfWeek,
+            "new object() is System.DayOfWeek");
+
+    [Fact]
+    public void Is_with_qualified_constant_is_not_supported()
+    {
+        // C# doesn't allow this in an expression tree, but it can be used in an argument which isn't a lambda
+        var compilation = Compile("_ = System.DayOfWeek.Monday is System.DayOfWeek.Friday;");
+        var expression = compilation.SyntaxTrees.Single().GetRoot().DescendantNodes().OfType<AssignmentExpressionSyntax>().Single().Right;
+
+        Assert.Throws<NotSupportedException>(() => Translate(expression, compilation));
+    }
+
     [Theory, InlineData("1 + 2", ExpressionType.Add), InlineData("1 - 2", ExpressionType.Subtract),
      InlineData("1 * 2", ExpressionType.Multiply), InlineData("1 / 2", ExpressionType.Divide), InlineData("1 % 2", ExpressionType.Modulo),
      InlineData("1 & 2", ExpressionType.And), InlineData("1 | 2", ExpressionType.Or), InlineData("1 ^ 2", ExpressionType.ExclusiveOr),
@@ -308,6 +324,12 @@ class TestContainer
             "CSharpToLinqTranslatorTest.ParamsAndOptionalMethod(1, 4, 5, 6)");
 
     [Fact]
+    public void Invocation_method_with_params_parameter_with_user_defined_conversion()
+        => AssertExpression(
+            () => ParamsWithConversion(1),
+            "CSharpToLinqTranslatorTest.ParamsWithConversion(1)");
+
+    [Fact]
     public void Invocation_method_with_params_parameter_missing_argument()
         => AssertExpression(
             Call(
@@ -362,10 +384,46 @@ class TestContainer
             "CSharpToLinqTranslatorTest.SomeGenericType<int>.SomeFunction(1)");
 
     [Fact]
+    public void Invocation_non_generic_method_with_generic_overload_with_same_parameters()
+        => AssertExpression(
+            () => OverloadedMethod("foo"),
+            """CSharpToLinqTranslatorTest.OverloadedMethod("foo")""");
+
+    [Fact]
     public void Invocation_generic_method_on_generic_type()
         => AssertExpression(
             () => SomeGenericType<int>.SomeGenericFunction<string>(1, "foo"),
             """CSharpToLinqTranslatorTest.SomeGenericType<int>.SomeGenericFunction<string>(1, "foo")""");
+
+    [Fact]
+    public void Invocation_generic_method_with_type_parameter_hiding_that_of_containing_type()
+        => AssertExpression(
+            () => SomeGenericType<int>.FunctionWithHidingTypeParameter(SomeGenericType<int>.NestedEnum.One, "foo"),
+            """CSharpToLinqTranslatorTest.SomeGenericType<int>.FunctionWithHidingTypeParameter(CSharpToLinqTranslatorTest.SomeGenericType<int>.NestedEnum.One, "foo")""");
+
+    [Fact]
+    public void Invocation_generic_method_with_containing_type_as_parameter_when_nullable_disabled()
+        => AssertExpression(
+            () => SomeGenericType<int>.FunctionWithContainingTypeParameter(new SomeGenericType<int>(), "foo"),
+            """CSharpToLinqTranslatorTest.SomeGenericType<int>.FunctionWithContainingTypeParameter(new CSharpToLinqTranslatorTest.SomeGenericType<int>(), "foo")""");
+
+    [Fact]
+    public void Invocation_generic_method_on_type_nested_in_generic_type()
+        => AssertExpression(
+            () => SomeGenericType<int>.NestedGenericType<string>.NestedGenericFunction(1, new[] { "foo" }, new[] { 2L }),
+            """CSharpToLinqTranslatorTest.SomeGenericType<int>.NestedGenericType<string>.NestedGenericFunction(1, new[] { "foo" }, new[] { 2L })""");
+
+    [Fact]
+    public void Invocation_generic_method_with_hidden_method_and_overload_with_same_signature_on_closed_type()
+        => AssertExpression(
+            () => new SomeGenericType<int>().OverloadedFunction(1, "foo"),
+            """new CSharpToLinqTranslatorTest.SomeGenericType<int>().OverloadedFunction(1, "foo")""");
+
+    [Fact]
+    public void Invocation_generic_method_with_overload_with_different_constraint()
+        => AssertExpression(
+            () => OverloadedByConstraint((int?)1),
+            "CSharpToLinqTranslatorTest.OverloadedByConstraint((int?)1)");
 
     [Theory, InlineData(
          """
@@ -456,6 +514,30 @@ class TestContainer
             () => DateTime.Now,
             "DateTime.Now");
 
+    [Fact]
+    public void MemberAccess_static_on_generic_type()
+        => AssertExpression(
+            () => EqualityComparer<int>.Default,
+            "EqualityComparer<int>.Default");
+
+    [Fact]
+    public void MemberAccess_static_on_type_nested_in_generic_type()
+        => AssertExpression(
+            () => SomeGenericType<int>.NestedGenericType<string>.StaticProperty,
+            "CSharpToLinqTranslatorTest.SomeGenericType<int>.NestedGenericType<string>.StaticProperty");
+
+    [Fact]
+    public void MemberAccess_on_type_qualified_by_namespace()
+        => AssertExpression(
+            () => System.DateTime.Now,
+            "System.DateTime.Now");
+
+    [Fact]
+    public void MemberAccess_property_hiding_non_public_one()
+        => AssertExpression(
+            () => new SomeGenericType<int>().HidingProperty,
+            "new CSharpToLinqTranslatorTest.SomeGenericType<int>().HidingProperty");
+
     // TODO: MemberAccess on fields
 
     [Fact]
@@ -520,6 +602,19 @@ class TestContainer
         => AssertExpression(
             () => typeof(string),
             "typeof(string)");
+
+    [Theory]
+    [InlineData("CSharpToLinqTranslatorTest.SomeEnum[]", typeof(SomeEnum[]))]
+    [InlineData("CSharpToLinqTranslatorTest.SomeEnum?[][,]", typeof(SomeEnum?[][,]))]
+    [InlineData("List<CSharpToLinqTranslatorTest.SomeEnum>[]", typeof(List<SomeEnum>[]))]
+    [InlineData("CSharpToLinqTranslatorTest.SomeGenericType<int>.NestedEnum", typeof(SomeGenericType<int>.NestedEnum))]
+    [InlineData(
+        "CSharpToLinqTranslatorTest.SomeGenericType<int>.NestedGenericType<string>.NestedType",
+        typeof(SomeGenericType<int>.NestedGenericType<string>.NestedType))]
+    public void Typeof_array_or_nested_type(string typeName, Type type)
+        => AssertExpression(
+            Constant(type, typeof(Type)),
+            $"typeof({typeName})");
 
     [Fact]
     public void Array_type()
@@ -669,6 +764,14 @@ _ = {code};
             => value.Value;
     }
 
+    public readonly struct ConvertibleFromInt(int value)
+    {
+        public int Value { get; } = value;
+
+        public static implicit operator ConvertibleFromInt(int value)
+            => new(value);
+    }
+
     public class NullableConversionPair(long longValue, ConvertibleInt value)
     {
         public long? LongValue { get; } = longValue;
@@ -688,16 +791,77 @@ _ = {code};
         public string? Name { get; set; }
     }
 
-    public class SomeGenericType<T1>
+    public class SomeBaseType
     {
+        internal object HidingProperty
+            => 0;
+
+        public int OverloadedFunction<T>(int t1, T t2)
+            => 0;
+    }
+
+    public class SomeGenericType<T1> : SomeBaseType
+    {
+        public new int HidingProperty
+            => 0;
+
+        public new int OverloadedFunction<T2>(int t1, T2 t2)
+            => 0;
+
+        public int OverloadedFunction<T3>(T1 t1, T3 t2)
+            => 0;
+
         public static int SomeFunction(T1 t1)
             => 0;
 
         public static int SomeGenericFunction<T2>(T1 t1, T2 t2)
             => 0;
+
+#nullable disable
+        public static int FunctionWithContainingTypeParameter<T2>(SomeGenericType<T1> t1, T2 t2)
+            => 0;
+#nullable restore
+
+#pragma warning disable CS0693 // Type parameter has the same name as the type parameter from outer type
+        public static int FunctionWithHidingTypeParameter<T1>(NestedEnum nested, T1 t1)
+            => 0;
+#pragma warning restore CS0693
+
+        public enum NestedEnum
+        {
+            One
+        }
+
+        public class NestedGenericType<T2>
+        {
+            public static int StaticProperty
+                => 0;
+
+            public static int NestedGenericFunction<T3>(T1 t1, T2[] t2, T3[] t3)
+                => 0;
+
+            public class NestedType;
+        }
     }
 
+    public static int OverloadedByConstraint<TStruct>(TStruct? value)
+        where TStruct : struct
+        => 0;
+
+    public static int OverloadedByConstraint<TClass>(TClass value)
+        where TClass : class
+        => 0;
+
+    public static int OverloadedMethod(string a)
+        => throw new NotSupportedException();
+
+    public static int OverloadedMethod<T>(string a)
+        => throw new NotSupportedException();
+
     public static int ParamsAndOptionalMethod(int a, int b = 3, params int[] c)
+        => throw new NotSupportedException();
+
+    public static int ParamsWithConversion(params ConvertibleFromInt[] values)
         => throw new NotSupportedException();
 
     public static int FormattableStringMethod(FormattableString formattableString)

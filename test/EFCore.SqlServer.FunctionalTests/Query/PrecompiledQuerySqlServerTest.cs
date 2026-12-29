@@ -2357,6 +2357,21 @@ ORDER BY [m].[Id]
 """);
     }
 
+    public override async Task FromSqlRaw_with_value_type_parameter()
+    {
+        await base.FromSqlRaw_with_value_type_parameter();
+
+        AssertSql(
+            """
+p0='8'
+
+SELECT TOP(2) [m].[Id], [m].[Name], [m].[Json]
+FROM (
+    SELECT * FROM "Blogs" WHERE "Id" = @p0
+) AS [m]
+""");
+    }
+
     public override async Task FromSql_with_FormattableString_parameters()
     {
         await base.FromSql_with_FormattableString_parameters();
@@ -2768,6 +2783,13 @@ WHERE [b].[Id] = @id1
         AssertSql();
     }
 
+    public override async Task Private_types_and_methods_are_not_supported()
+    {
+        await base.Private_types_and_methods_are_not_supported();
+
+        AssertSql();
+    }
+
     public override async Task EF_Constant_is_not_supported()
     {
         await base.EF_Constant_is_not_supported();
@@ -2846,6 +2868,36 @@ ORDER BY [e].[Id]
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
+
+    public override async Task Greatest_and_Least()
+    {
+        Assert.SkipUnless(SqlServerTestEnvironment.IsFunctions2022Supported, "Requires SQL Server 2022 for GREATEST and LEAST.");
+
+        await base.Greatest_and_Least();
+
+        AssertSql(
+            """
+@id='8'
+
+SELECT TOP(2) [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+WHERE GREATEST(CAST([b].[Id] AS bigint), @id) = CAST(9 AS bigint) AND LEAST([b].[Id], 10) = 9
+""");
+    }
+
+    public override async Task Members_of_generic_and_internal_types()
+    {
+        await base.Members_of_generic_and_internal_types();
+
+        AssertSql(
+            """
+@Eight='8'
+
+SELECT TOP(2) [b].[Id], [b].[Name], CAST([b].[Id] AS bigint)
+FROM [Blogs] AS [b]
+WHERE [b].[Id] = 8 AND [b].[Id] = @Eight
+""");
+    }
 
     public override async Task TimeOnly_IsBetween()
     {
