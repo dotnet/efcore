@@ -693,51 +693,15 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
                 originalDefinition = originalDefinition.ReducedFrom;
             }
 
-            // To accurately find the right open generic method definition based on the Roslyn symbol, we need to create a mapping between
-            // generic type parameter names (based on the Roslyn side) and .NET reflection Types representing those type parameters.
-            // This includes both type parameters immediately on the generic method, as well as type parameters from the method's
-            // containing type (and recursively, its containing types)
-            var typeTypeParameterMap = new Dictionary<string, Type>(GetTypeTypeParameters(methodSymbol.ContainingType));
-
-            var definitionMethodInfos = declaringType.GetMethods()
-                .Where(m =>
-                {
-                    if (m.Name == methodSymbol.Name
-                        && m.IsGenericMethodDefinition
-                        && m.GetGenericArguments() is var candidateGenericArguments
-                        && candidateGenericArguments.Length == originalDefinition.TypeParameters.Length
-                        && m.GetParameters() is var candidateParams
-                        && candidateParams.Length == originalDefinition.Parameters.Length)
-                    {
-                        var methodTypeParameterMap = new Dictionary<string, Type>(typeTypeParameterMap);
-
-                        // Prepare a dictionary that will be used to resolve generic type parameters (ITypeParameterSymbol) to the
-                        // corresponding reflection Type. This is needed to correctly (and recursively) resolve the type of parameters
-                        // below.
-                        foreach (var (symbol, type) in methodSymbol.TypeParameters.Zip(candidateGenericArguments))
-                        {
-                            if (symbol.Name != type.Name)
-                            {
-                                return false;
-                            }
-
-                            methodTypeParameterMap[symbol.Name] = type;
-                        }
-
-                        for (var i = 0; i < candidateParams.Length; i++)
-                        {
-                            var translatedParamType = ResolveType(originalDefinition.Parameters[i].Type, methodTypeParameterMap);
-                            if (translatedParamType != candidateParams[i].ParameterType)
-                            {
-                                return false;
-                            }
-                        }
-
-                        return true;
-                    }
-
-                    return false;
-                }).ToArray();
+            // The method is looked up on the type definition, since overloads which differ there can have the same signature on the closed
+            // type.
+            var declaringTypeDefinition = declaringType.IsGenericType ? declaringType.GetGenericTypeDefinition() : declaringType;
+            var definitionMethodInfos = declaringTypeDefinition.GetMethods(DeclaredMembers)
+                .Where(m => m.Name == methodSymbol.Name
+                    && m.IsGenericMethodDefinition
+                    && m.GetGenericArguments().Length == originalDefinition.TypeParameters.Length
+                    && HasSameParameters(originalDefinition, m))
+                .ToArray();
 
             if (definitionMethodInfos.Length != 1)
             {
@@ -745,7 +709,7 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
                     $"Invocation: Found {definitionMethodInfos.Length} matches for generic method: {node}");
             }
 
-            var definitionMethodInfo = definitionMethodInfos[0];
+            var definitionMethodInfo = (MethodInfo)declaringType.GetMemberWithSameMetadataDefinitionAs(definitionMethodInfos[0]);
             var typeParams = methodSymbol.TypeArguments.Select(a => ResolveType(a)).ToArray();
             methodInfo = definitionMethodInfo.MakeGenericMethod(typeParams);
         }
@@ -756,6 +720,7 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
 
             methodInfo = declaringType.GetMethod(
                 methodSymbol.Name,
+                genericParameterCount: 0,
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static,
                 reducedMethodSymbol.Parameters.Select(p => ResolveType(p.Type)).ToArray());
 
@@ -799,7 +764,7 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
                     var arg = node.ArgumentList.Arguments[sourceArgIndex];
                     Check.DebugAssert(arg.NameColon is null, "Named argument in params");
 
-                    paramsArguments[paramsArgIndex] = Visit(arg);
+                    paramsArguments[paramsArgIndex] = VisitWithConversion(arg.Expression, convertReferenceTypes: false);
                 }
 
                 destArguments[paramIndex] = NewArrayInit(elementType, paramsArguments);
@@ -836,30 +801,6 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
         Check.DebugAssert(destArguments.All(a => a is not null), "arguments.All(a => a is not null)");
 
         return Call(instance, methodInfo, destArguments!);
-
-        IEnumerable<KeyValuePair<string, Type>> GetTypeTypeParameters(INamedTypeSymbol typeSymbol)
-        {
-            // TODO: We match Roslyn type parameters by name, not sure that's right; also for the method's generic type parameters
-
-            if (typeSymbol.ContainingType is { } containingTypeSymbol)
-            {
-                foreach (var kvp in GetTypeTypeParameters(containingTypeSymbol))
-                {
-                    yield return kvp;
-                }
-            }
-
-            var type = ResolveType(typeSymbol);
-            var genericArguments = type.GetGenericArguments();
-
-            Check.DebugAssert(
-                genericArguments.Length == typeSymbol.TypeParameters.Length);
-
-            foreach (var (typeParamSymbol, typeParamType) in typeSymbol.TypeParameters.Zip(genericArguments))
-            {
-                yield return new KeyValuePair<string, Type>(typeParamSymbol.Name, typeParamType);
-            }
-        }
     }
 
     /// <summary>
@@ -871,9 +812,15 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
     public override Expression VisitLiteralExpression(LiteralExpressionSyntax node)
     {
         var value = node.Token.Value;
-        if (_semanticModel.GetTypeInfo(node) is not { ConvertedType: { } type })
+        if (_semanticModel.GetTypeInfo(node) is not { ConvertedType: { } type } typeInfo)
         {
             return Constant(value);
+        }
+
+        // A constant can't have the type which a user-defined conversion returns; VisitWithConversion applies the conversion
+        if (_semanticModel.GetConversion(node).IsUserDefined)
+        {
+            type = typeInfo.Type ?? type;
         }
 
         var clrType = ResolveType(type);
@@ -1273,7 +1220,38 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
             ? GetAllTypeArguments(containingType).Concat(typeSymbol.TypeArguments)
             : typeSymbol.TypeArguments;
 
-    private Type ResolveType(ITypeSymbol typeSymbol, Dictionary<string, Type>? genericParameterMap = null)
+    private bool HasSameParameters(IMethodSymbol definition, MethodBase candidate)
+        => candidate.GetParameters() is var candidateParameters
+            && candidateParameters.Length == definition.Parameters.Length
+            && definition.Parameters.Zip(candidateParameters).All(p => IsSameType(p.First.Type, p.Second.ParameterType));
+
+    // Compares a type used in the definition of a generic type or method to its CLR counterpart. The two are compared part by part, since
+    // constructing the CLR type from the type parameters of an unrelated overload throws if those don't satisfy its constraints.
+    private bool IsSameType(ITypeSymbol symbol, Type type)
+        => symbol switch
+        {
+            ITypeParameterSymbol { DeclaringMethod: not null } typeParameter
+                => type.IsGenericMethodParameter && type.GenericParameterPosition == typeParameter.Ordinal,
+
+            // The position also counts the type parameters of the containing types
+            ITypeParameterSymbol { DeclaringType: { } declaringType, Ordinal: var ordinal }
+                => type.IsGenericTypeParameter
+                && type.GenericParameterPosition == GetAllTypeArguments(declaringType).Count() - declaringType.Arity + ordinal,
+
+            IArrayTypeSymbol array
+                => type.IsArray
+                && type.GetArrayRank() == array.Rank
+                && IsSameType(array.ElementType, type.GetElementType()!),
+
+            INamedTypeSymbol { IsGenericType: true } named
+                => type.IsGenericType
+                && type.GetGenericTypeDefinition() == ResolveType(named.OriginalDefinition)
+                && GetAllTypeArguments(named).Zip(type.GetGenericArguments()).All(a => IsSameType(a.First, a.Second)),
+
+            _ => ResolveType(symbol) == type
+        };
+
+    private Type ResolveType(ITypeSymbol typeSymbol)
     {
         switch (typeSymbol)
         {
@@ -1304,18 +1282,16 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
             case INamedTypeSymbol { IsGenericType: true } genericTypeSymbol:
                 return GetClrType(genericTypeSymbol.OriginalDefinition)
                     .MakeGenericType(
-                        GetAllTypeArguments(genericTypeSymbol).Select(a => ResolveType(a, genericParameterMap)).ToArray());
+                        GetAllTypeArguments(genericTypeSymbol).Select(ResolveType).ToArray());
 
             case ITypeParameterSymbol typeParameterSymbol:
-                return genericParameterMap?.TryGetValue(typeParameterSymbol.Name, out var type) == true
-                    ? type
-                    : throw new InvalidOperationException($"Unknown generic type parameter symbol {typeParameterSymbol}");
+                throw new InvalidOperationException($"Unknown generic type parameter symbol {typeParameterSymbol}");
 
             case INamedTypeSymbol namedTypeSymbol:
                 return GetClrType(namedTypeSymbol);
 
             case IArrayTypeSymbol arrayTypeSymbol:
-                var elementType = ResolveType(arrayTypeSymbol.ElementType, genericParameterMap);
+                var elementType = ResolveType(arrayTypeSymbol.ElementType);
                 return arrayTypeSymbol.IsSZArray ? elementType.MakeArrayType() : elementType.MakeArrayType(arrayTypeSymbol.Rank);
 
             default:

@@ -1245,6 +1245,15 @@ _ = await context.Blogs.Where(b => ((IEnumerable<int>)ids).Contains(b.Id)).ToLis
             $""""_ = await context.Blogs.FromSqlRaw("""{NormalizeDelimitersInRawString("SELECT * FROM [Blogs] WHERE [Id] > 8")}""").OrderBy(b => b.Id).ToListAsync();"""");
 
     [Fact]
+    public virtual Task FromSqlRaw_with_value_type_parameter()
+        => Test(
+            $$""""
+var id = 8;
+var blog = await context.Blogs.FromSqlRaw("""{{NormalizeDelimitersInRawString("SELECT * FROM [Blogs] WHERE [Id] = {0}")}}""", id).SingleAsync();
+Assert.Equal(8, blog.Id);
+"""");
+
+    [Fact]
     public virtual Task FromSql_with_FormattableString_parameters()
         => Test(
             $""""_ = await context.Blogs.FromSql($"""{NormalizeDelimitersInRawString("SELECT * FROM [Blogs] WHERE [Id] > {8} AND [Id] < {9}")}""").OrderBy(b => b.Id).ToListAsync();"""");
@@ -1619,6 +1628,67 @@ foreach (var range in new[]
     var end = range.Item2;
     var ids = await context.TimeSlots.Where(t => t.Time.IsBetween(start, end)).OrderBy(t => t.Id).Select(t => t.Id).ToArrayAsync();
     Assert.Equal(range.Item3, ids);
+}
+""");
+
+    [Fact]
+    public virtual Task Greatest_and_Least()
+        => Test(
+            """
+var id = 8L;
+var blog = await context.Blogs.SingleAsync(b => EF.Functions.Greatest(b.Id, id) == 9 && EF.Functions.Least(b.Id, 10) == 9);
+Assert.Equal(9, blog.Id);
+""");
+
+    [Fact]
+    public virtual Task Members_of_generic_and_internal_types()
+        => FullSourceTest(
+            """
+public class Generic<T>
+{
+    internal enum Kind { Zero, Eight = 8 }
+
+    public class Nested<T2>
+    {
+        internal static int Eight
+            => 8;
+
+        internal static string Format<T3>(T t, T2 t2, T3[] t3)
+            => $"{t} {t2} {t3[0]}";
+    }
+}
+
+internal static class Overloads
+{
+    internal static string Get<T>(T? value)
+        where T : struct
+        => "struct";
+
+    internal static string Get<T>(T value)
+        where T : class
+        => "class";
+}
+
+public static class TestContainer
+{
+    public static async Task Test(DbContextOptions dbContextOptions)
+    {
+        await using var context = new PrecompiledQueryContext(dbContextOptions);
+
+        var result = await context.Blogs
+            .Where(b => b.Id == (int)Generic<int>.Kind.Eight && b.Id == Generic<int>.Nested<string>.Eight)
+            .Select(b => new
+            {
+                Formatted = Generic<int>.Nested<string>.Format(b.Id, b.Name!, new[] { (long)b.Id }),
+                Struct = Overloads.Get((int?)b.Id),
+                Class = Overloads.Get(b.Name!)
+            })
+            .SingleAsync();
+
+        Assert.Equal("8 Blog1 8", result.Formatted);
+        Assert.Equal("struct", result.Struct);
+        Assert.Equal("class", result.Class);
+    }
 }
 """);
 
