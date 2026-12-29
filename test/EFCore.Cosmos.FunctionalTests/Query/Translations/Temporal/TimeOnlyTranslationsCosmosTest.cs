@@ -41,6 +41,15 @@ public class TimeOnlyTranslationsCosmosTest : TimeOnlyTranslationsTestBase<Basic
     public override Task Add_TimeSpan()
         => AssertTranslationFailed(base.Add_TimeSpan);
 
+    public override Task Add_TimeSpan_wraps_around_midnight()
+        => AssertTranslationFailed(base.Add_TimeSpan_wraps_around_midnight);
+
+    public override Task Add_negative_TimeSpan_wraps_around_midnight()
+        => AssertTranslationFailed(base.Add_negative_TimeSpan_wraps_around_midnight);
+
+    public override Task ToTimeSpan()
+        => AssertTranslationFailed(base.ToTimeSpan);
+
     public override Task IsBetween()
         => AssertTranslationFailed(base.IsBetween);
 

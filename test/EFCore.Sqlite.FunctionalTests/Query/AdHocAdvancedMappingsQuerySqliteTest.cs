@@ -1,6 +1,8 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 public class AdHocAdvancedMappingsQuerySqliteTest(NonSharedFixture fixture) : AdHocAdvancedMappingsQueryRelationalTestBase(fixture)
@@ -272,12 +274,19 @@ END;
 
         // ef_ticks() would read the stored ticks as days, so these must not be translated.
         var result = await context.Set<ContextTimeSpanTicks.Entity>()
-            .Select(e => new { e.Duration.Ticks, Duration = e.Duration.Duration(), Negated = e.Duration.Negate() })
+            .Select(e => new
+            {
+                e.Duration.Ticks,
+                Duration = e.Duration.Duration(),
+                Negated = e.Duration.Negate(),
+                Added = new TimeOnly(1, 0).Add(e.Duration)
+            })
             .SingleAsync();
 
         Assert.Equal(-3, result.Ticks);
         Assert.Equal(TimeSpan.FromTicks(3), result.Duration);
         Assert.Equal(TimeSpan.FromTicks(3), result.Negated);
+        Assert.Equal(new TimeOnly(1, 0).Add(TimeSpan.FromTicks(-3)), result.Added);
     }
 
     protected class ContextTimeSpanTicks(DbContextOptions options) : DbContext(options)
@@ -318,6 +327,8 @@ END;
                 e.Time.Millisecond,
                 e.Time.Microsecond,
                 Added = e.Time.AddHours(1),
+                AddedTimeSpan = e.Time.Add(TimeSpan.FromHours(1)),
+                TimeSpan = e.Time.ToTimeSpan(),
                 FromDateTime = TimeOnly.FromDateTime(e.DateTime),
                 ToDateTime = e.Date.ToDateTime(new TimeOnly(1, 2))
             })
@@ -326,6 +337,8 @@ END;
         Assert.Equal(123, result.Millisecond);
         Assert.Equal(456, result.Microsecond);
         Assert.Equal(new TimeOnly(11, 0, 0, 123, 456), result.Added);
+        Assert.Equal(new TimeOnly(11, 0, 0, 123, 456), result.AddedTimeSpan);
+        Assert.Equal(new TimeSpan(0, 10, 0, 0, 123, 456), result.TimeSpan);
         Assert.Equal(new TimeOnly(10, 0, 0, 123), result.FromDateTime);
         Assert.Equal(new DateTime(2020, 1, 2, 1, 2, 0), result.ToDateTime);
     }
@@ -371,13 +384,23 @@ END;
         // The built-in string converter writes the default text format, so these are translated.
         var result = await context.Set<ContextTemporalStrings.Entity>()
             .Where(e => e.Time.Hour == 10 && e.Time.Minute == 20 && e.Time.Second == 30 && e.Time.Microsecond == 456)
-            .Select(e => new { Added = e.Time.AddHours(1), e.CustomTime.Hour, CustomAdded = e.CustomTime.AddMinutes(1) })
+            .Where(e => e.Time.ToTimeSpan() == new TimeSpan(0, 10, 20, 30, 123, 456))
+            .Select(e => new
+            {
+                Added = e.Time.AddHours(1),
+                AddedTimeSpan = e.Time.Add(TimeSpan.FromHours(1)),
+                e.CustomTime.Hour,
+                CustomAdded = e.CustomTime.AddMinutes(1),
+                CustomTimeSpan = e.CustomTime.ToTimeSpan()
+            })
             .SingleAsync();
 
         // A custom string format can't be read by the SQL functions, so those are evaluated on the client.
         Assert.Equal(new TimeOnly(11, 20, 30, 123, 456), result.Added);
+        Assert.Equal(new TimeOnly(11, 20, 30, 123, 456), result.AddedTimeSpan);
         Assert.Equal(10, result.Hour);
         Assert.Equal(new TimeOnly(10, 21, 30), result.CustomAdded);
+        Assert.Equal(new TimeSpan(10, 20, 30), result.CustomTimeSpan);
     }
 
     protected class ContextTemporalStrings(DbContextOptions options) : DbContext(options)
@@ -451,5 +474,112 @@ END;
             public DateTime DateTime { get; set; }
             public DateOnly Date { get; set; }
         }
+    }
+
+    [Fact]
+    public virtual async Task TimeOnly_ToTimeSpan_with_default_TimeSpan_mapping_converted_to_ticks()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextDefaultTimeSpanTicks>(
+            seed: async c =>
+            {
+                c.Add(new ContextDefaultTimeSpanTicks.Entity { Id = 1, Time = new TimeOnly(10, 20, 30) });
+                await c.SaveChangesAsync();
+            },
+            shouldLogCategory: category => category == DbLoggerCategory.Database.Command.Name);
+
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        // The stored text is not in the ticks format of the default TimeSpan mapping, so this must not be translated.
+        var timeSpan = await context.Set<ContextDefaultTimeSpanTicks.Entity>()
+            .Select(e => e.Time.ToTimeSpan())
+            .SingleAsync();
+
+        Assert.Equal(new TimeSpan(10, 20, 30), timeSpan);
+        AssertSql(
+            """
+SELECT "e"."Time"
+FROM "Entity" AS "e"
+LIMIT 2
+""");
+
+        var parameter = new TimeSpan(10, 20, 30);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => context.Set<ContextDefaultTimeSpanTicks.Entity>().Where(e => e.Time.ToTimeSpan() == parameter).ToListAsync());
+        Assert.Contains(nameof(TimeOnly.ToTimeSpan), exception.Message);
+    }
+
+    protected class ContextDefaultTimeSpanTicks(DbContextOptions options) : DbContext(options)
+    {
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+            => configurationBuilder.DefaultTypeMapping<TimeSpan>().HasConversion<long>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Entity>();
+
+        public class Entity
+        {
+            public int Id { get; set; }
+            public TimeOnly Time { get; set; }
+        }
+    }
+
+    [Fact]
+    public virtual async Task TimeOnly_TimeSpan_methods_with_default_TimeSpan_mapping_converted_to_TimeSpan()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextDefaultTimeSpanScaled>(
+            seed: async c =>
+            {
+                c.Add(
+                    new ContextDefaultTimeSpanScaled.Entity
+                    {
+                        Id = 1,
+                        Time = new TimeOnly(10, 20, 30),
+                        Duration = TimeSpan.FromHours(1)
+                    });
+                await c.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+
+        // The converter keeps the CLR type but changes the stored value, which the SQL functions can't undo.
+        var parameter = TimeSpan.FromHours(1);
+        var result = await context.Set<ContextDefaultTimeSpanScaled.Entity>()
+            .Select(e => new
+            {
+                TimeSpan = e.Time.ToTimeSpan(),
+                Added = e.Time.Add(e.Duration),
+                AddedParameter = e.Time.Add(parameter),
+                FromTimeSpan = TimeOnly.FromTimeSpan(e.Duration)
+            })
+            .SingleAsync();
+
+        Assert.Equal(new TimeSpan(10, 20, 30), result.TimeSpan);
+        Assert.Equal(new TimeOnly(11, 20, 30), result.Added);
+        Assert.Equal(new TimeOnly(11, 20, 30), result.AddedParameter);
+        Assert.Equal(new TimeOnly(1, 0), result.FromTimeSpan);
+
+        var time = new TimeSpan(10, 20, 30);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => context.Set<ContextDefaultTimeSpanScaled.Entity>().Where(e => e.Time.ToTimeSpan() == time).ToListAsync());
+        Assert.Contains(nameof(TimeOnly.ToTimeSpan), exception.Message);
+    }
+
+    protected class ContextDefaultTimeSpanScaled(DbContextOptions options) : DbContext(options)
+    {
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+            => configurationBuilder.DefaultTypeMapping<TimeSpan>().HasConversion<DoublingConverter>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Entity>().Property(e => e.Duration).HasConversion<DoublingConverter>();
+
+        public class Entity
+        {
+            public int Id { get; set; }
+            public TimeOnly Time { get; set; }
+            public TimeSpan Duration { get; set; }
+        }
+
+        private class DoublingConverter() : ValueConverter<TimeSpan, TimeSpan>(v => v * 2, v => v / 2);
     }
 }

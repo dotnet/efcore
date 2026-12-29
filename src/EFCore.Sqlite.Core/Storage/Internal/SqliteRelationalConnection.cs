@@ -177,6 +177,11 @@ public class SqliteRelationalConnection : RelationalConnection, ISqliteRelationa
                 isDeterministic: true);
 
             sqliteConnection.CreateFunction(
+                name: "ef_time_from_timespan",
+                static (TimeSpan? timeSpan) => timeSpan.HasValue ? TimeOnly.FromTimeSpan(timeSpan.Value) : default(TimeOnly?),
+                isDeterministic: true);
+
+            sqliteConnection.CreateFunction(
                 name: "ef_datetime",
                 static (DateOnly? date, TimeOnly? time) => date.HasValue && time.HasValue
                     ? date.Value.ToDateTime(time.Value)
