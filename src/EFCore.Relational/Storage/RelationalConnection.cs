@@ -333,30 +333,40 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
     {
         Open();
 
-        EnsureNoTransactions();
+        DbTransaction? dbTransaction = null;
+        try
+        {
+            EnsureNoTransactions();
 
-        var transactionId = Guid.NewGuid();
-        var startTime = DateTimeOffset.UtcNow;
-        var stopwatch = SharedStopwatch.StartNew();
+            var transactionId = Guid.NewGuid();
+            var startTime = DateTimeOffset.UtcNow;
+            var stopwatch = SharedStopwatch.StartNew();
 
-        var interceptionResult = Dependencies.TransactionLogger.TransactionStarting(
-            this,
-            isolationLevel,
-            transactionId,
-            startTime);
+            var interceptionResult = Dependencies.TransactionLogger.TransactionStarting(
+                this,
+                isolationLevel,
+                transactionId,
+                startTime);
 
-        var dbTransaction = interceptionResult.HasResult
-            ? interceptionResult.Result
-            : ConnectionBeginTransaction(isolationLevel);
+            dbTransaction = interceptionResult.HasResult
+                ? interceptionResult.Result
+                : ConnectionBeginTransaction(isolationLevel);
 
-        dbTransaction = Dependencies.TransactionLogger.TransactionStarted(
-            this,
-            dbTransaction,
-            transactionId,
-            startTime,
-            stopwatch.Elapsed);
+            dbTransaction = Dependencies.TransactionLogger.TransactionStarted(
+                this,
+                dbTransaction,
+                transactionId,
+                startTime,
+                stopwatch.Elapsed);
 
-        return CreateRelationalTransaction(dbTransaction, transactionId, true);
+            return CreateRelationalTransaction(dbTransaction, transactionId, true);
+        }
+        catch
+        {
+            CloseAfterFailure(dbTransaction);
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -384,34 +394,44 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
     {
         await OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        EnsureNoTransactions();
+        DbTransaction? dbTransaction = null;
+        try
+        {
+            EnsureNoTransactions();
 
-        var transactionId = Guid.NewGuid();
-        var startTime = DateTimeOffset.UtcNow;
-        var stopwatch = SharedStopwatch.StartNew();
+            var transactionId = Guid.NewGuid();
+            var startTime = DateTimeOffset.UtcNow;
+            var stopwatch = SharedStopwatch.StartNew();
 
-        var interceptionResult = await Dependencies.TransactionLogger.TransactionStartingAsync(
-                this,
-                isolationLevel,
-                transactionId,
-                startTime,
-                cancellationToken)
-            .ConfigureAwait(false);
+            var interceptionResult = await Dependencies.TransactionLogger.TransactionStartingAsync(
+                    this,
+                    isolationLevel,
+                    transactionId,
+                    startTime,
+                    cancellationToken)
+                .ConfigureAwait(false);
 
-        var dbTransaction = interceptionResult.HasResult
-            ? interceptionResult.Result
-            : await ConnectionBeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
+            dbTransaction = interceptionResult.HasResult
+                ? interceptionResult.Result
+                : await ConnectionBeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
 
-        dbTransaction = await Dependencies.TransactionLogger.TransactionStartedAsync(
-                this,
-                dbTransaction,
-                transactionId,
-                startTime,
-                stopwatch.Elapsed,
-                cancellationToken)
-            .ConfigureAwait(false);
+            dbTransaction = await Dependencies.TransactionLogger.TransactionStartedAsync(
+                    this,
+                    dbTransaction,
+                    transactionId,
+                    startTime,
+                    stopwatch.Elapsed,
+                    cancellationToken)
+                .ConfigureAwait(false);
 
-        return CreateRelationalTransaction(dbTransaction, transactionId, true);
+            return CreateRelationalTransaction(dbTransaction, transactionId, true);
+        }
+        catch
+        {
+            await CloseAfterFailureAsync(dbTransaction).ConfigureAwait(false);
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -483,13 +503,24 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
         {
             Open();
 
-            transaction = Dependencies.TransactionLogger.TransactionUsed(
-                this,
-                transaction,
-                transactionId,
-                DateTimeOffset.UtcNow);
+            // Once the transaction is in use, the connection stays open until the transaction ends. Until then nothing
+            // else would release the open above, so it is released here if using the transaction fails.
+            try
+            {
+                transaction = Dependencies.TransactionLogger.TransactionUsed(
+                    this,
+                    transaction,
+                    transactionId,
+                    DateTimeOffset.UtcNow);
 
-            CurrentTransaction = CreateRelationalTransaction(transaction, transactionId, transactionOwned: false);
+                CurrentTransaction = CreateRelationalTransaction(transaction, transactionId, transactionOwned: false);
+            }
+            catch
+            {
+                CloseAfterFailure();
+
+                throw;
+            }
         }
 
         return CurrentTransaction;
@@ -524,15 +555,26 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
         {
             await OpenAsync(cancellationToken).ConfigureAwait(false);
 
-            transaction = await Dependencies.TransactionLogger.TransactionUsedAsync(
-                    this,
-                    transaction,
-                    transactionId,
-                    DateTimeOffset.UtcNow,
-                    cancellationToken)
-                .ConfigureAwait(false);
+            // Once the transaction is in use, the connection stays open until the transaction ends. Until then nothing
+            // else would release the open above, so it is released here if using the transaction fails.
+            try
+            {
+                transaction = await Dependencies.TransactionLogger.TransactionUsedAsync(
+                        this,
+                        transaction,
+                        transactionId,
+                        DateTimeOffset.UtcNow,
+                        cancellationToken)
+                    .ConfigureAwait(false);
 
-            CurrentTransaction = CreateRelationalTransaction(transaction, transactionId, transactionOwned: false);
+                CurrentTransaction = CreateRelationalTransaction(transaction, transactionId, transactionOwned: false);
+            }
+            catch
+            {
+                await CloseAfterFailureAsync().ConfigureAwait(false);
+
+                throw;
+            }
         }
 
         return CurrentTransaction;
@@ -628,7 +670,17 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
 
         _openedCount++;
 
-        HandleAmbientTransactions();
+        try
+        {
+            HandleAmbientTransactions();
+        }
+        catch
+        {
+            // The caller gets no open to close.
+            CloseAfterFailure();
+
+            throw;
+        }
 
         return wasOpened;
     }
@@ -666,7 +718,17 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
 
         _openedCount++;
 
-        HandleAmbientTransactions();
+        try
+        {
+            HandleAmbientTransactions();
+        }
+        catch
+        {
+            // The caller gets no open to close.
+            await CloseAfterFailureAsync().ConfigureAwait(false);
+
+            throw;
+        }
 
         return wasOpened;
     }
@@ -996,6 +1058,55 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
                 || (_openedCount > 0
                     && --_openedCount == 0))
             && _openedInternally;
+
+    // Releases the open taken by an operation that then failed, after disposing the transaction it started, if any,
+    // which nothing else would end. Like any other close, this only closes the DbConnection when nothing else holds it
+    // open. A failure while cleaning up must not replace the exception being propagated, which is the one the caller,
+    // and the execution strategy to decide whether to retry, need to see.
+    private void CloseAfterFailure(DbTransaction? transaction = null)
+    {
+        try
+        {
+            transaction?.Dispose();
+        }
+        catch
+        {
+            // The caller rethrows the original exception.
+        }
+
+        try
+        {
+            Close();
+        }
+        catch
+        {
+            // The caller rethrows the original exception.
+        }
+    }
+
+    private async Task CloseAfterFailureAsync(DbTransaction? transaction = null)
+    {
+        try
+        {
+            if (transaction != null)
+            {
+                await transaction.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // The caller rethrows the original exception.
+        }
+
+        try
+        {
+            await CloseAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            // The caller rethrows the original exception.
+        }
+    }
 
     void IResettableService.ResetState()
         => ResetState(disposeDbConnection: false);

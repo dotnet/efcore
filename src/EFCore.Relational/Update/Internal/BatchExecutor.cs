@@ -62,6 +62,7 @@ public class BatchExecutor : IBatchExecutor
         var rowsAffected = 0;
         var transaction = connection.CurrentTransaction;
         var beganTransaction = false;
+        var openedConnection = false;
         var createdSavepoint = false;
         try
         {
@@ -81,6 +82,7 @@ public class BatchExecutor : IBatchExecutor
             else
             {
                 connection.Open();
+                openedConnection = true;
 
                 if (transaction?.SupportsSavepoints == true
                     && CurrentContext.Context.Database.AutoSavepointsEnabled)
@@ -125,7 +127,7 @@ public class BatchExecutor : IBatchExecutor
             {
                 transaction!.Dispose();
             }
-            else
+            else if (openedConnection)
             {
                 if (createdSavepoint)
                 {
@@ -172,6 +174,7 @@ public class BatchExecutor : IBatchExecutor
         var rowsAffected = 0;
         var transaction = connection.CurrentTransaction;
         var beganTransaction = false;
+        var openedConnection = false;
         var createdSavepoint = false;
         try
         {
@@ -191,6 +194,7 @@ public class BatchExecutor : IBatchExecutor
             else
             {
                 await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                openedConnection = true;
 
                 if (transaction?.SupportsSavepoints == true
                     && CurrentContext.Context.Database.AutoSavepointsEnabled)
@@ -235,7 +239,7 @@ public class BatchExecutor : IBatchExecutor
             {
                 await transaction!.DisposeAsync().ConfigureAwait(false);
             }
-            else
+            else if (openedConnection)
             {
                 if (createdSavepoint)
                 {
