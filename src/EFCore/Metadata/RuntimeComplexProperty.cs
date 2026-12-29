@@ -83,6 +83,34 @@ public class RuntimeComplexProperty : RuntimePropertyBase, IRuntimeComplexProper
         => null;
 
     /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual void SetCollectionAccessor<TEntity, TCollection, TElement>(
+        Func<TEntity, TCollection>? getCollection,
+        Action<TEntity, TCollection>? setCollection,
+        Action<TEntity, TCollection>? setCollectionForMaterialization,
+        Func<TEntity, Action<TEntity, TCollection>, TCollection>? createAndSetCollection,
+        Func<TCollection>? createCollection)
+        where TEntity : class
+        where TCollection : class, IEnumerable<TElement>
+        where TElement : class
+    {
+        _collectionAccessor = new ClrCollectionAccessor<TEntity, TCollection, TElement>(
+            Name,
+            ((IComplexProperty)this).IsShadowProperty(),
+            getCollection,
+            setCollection,
+            setCollectionForMaterialization,
+            createAndSetCollection,
+            createCollection);
+        _collectionAccessorInitialized = true;
+    }
+
+    /// <summary>
     ///     Returns a string that represents the current object.
     /// </summary>
     /// <returns>A string that represents the current object.</returns>

@@ -138,7 +138,7 @@ public class ClrCollectionAccessorFactory
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual void Create(
-        INavigationBase navigation,
+        IPropertyBase structuralProperty,
         out Type entityType,
         out Type propertyType,
         out Type elementType,
@@ -148,10 +148,10 @@ public class ClrCollectionAccessorFactory
         out Expression? createAndSetCollection,
         out Expression? createCollection)
     {
-        var memberInfo = GetMostDerivedMemberInfo(navigation);
-        entityType = memberInfo?.DeclaringType ?? navigation.DeclaringType.ClrType;
-        propertyType = navigation.IsIndexerProperty() || navigation.IsShadowProperty()
-            ? navigation.ClrType
+        var memberInfo = GetMostDerivedMemberInfo(structuralProperty);
+        entityType = memberInfo?.DeclaringType ?? structuralProperty.DeclaringType.ClrType;
+        propertyType = structuralProperty.IsIndexerProperty() || structuralProperty.IsShadowProperty()
+            ? structuralProperty.ClrType
             : memberInfo!.GetMemberType();
 
         elementType = propertyType.TryGetElementType(typeof(IEnumerable<>))!;
@@ -160,7 +160,7 @@ public class ClrCollectionAccessorFactory
 
         try
         {
-            var parameters = new object?[] { navigation, null, null, null, null, null };
+            var parameters = new object?[] { structuralProperty, null, null, null, null, null };
             boundMethod.Invoke(this, parameters);
             getCollection = (Expression)parameters[1]!;
             setCollection = (Expression)parameters[2]!;
