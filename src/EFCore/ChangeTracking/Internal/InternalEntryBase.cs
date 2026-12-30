@@ -1627,6 +1627,12 @@ public abstract partial class InternalEntryBase : IInternalEntry
                     && _stateData.IsPropertyFlagged(property.GetIndex(), PropertyFlag.IsStoreGenerated)
                     && _storeGeneratedValues.TryGetValue(storeGeneratedIndex, out var value))
                 {
+                    if (property.DeclaringType is IComplexType complexType
+                        && HasNullComplexProperty(complexType))
+                    {
+                        continue;
+                    }
+
                     this[property] = value;
                 }
             }
@@ -1663,6 +1669,25 @@ public abstract partial class InternalEntryBase : IInternalEntry
                 SetEntityState(EntityState.Detached);
                 break;
         }
+    }
+
+    private bool HasNullComplexProperty(IComplexType complexType)
+    {
+        for (var current = complexType; current != StructuralType; current = (IComplexType)current.ComplexProperty.DeclaringType)
+        {
+            var complexProperty = current.ComplexProperty;
+            if (!complexProperty.IsCollection && ReadPropertyValue(complexProperty) == null)
+            {
+                return true;
+            }
+
+            if (complexProperty.DeclaringType == StructuralType)
+            {
+                break;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
