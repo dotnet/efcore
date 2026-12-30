@@ -16,6 +16,7 @@ public class LiftableConstantProcessor : ExpressionVisitor, ILiftableConstantPro
 {
     private bool _inline;
     private bool _precompiledQueriesSupported;
+    private readonly NestedLambdaDetector _nestedLambdaDetector = new();
     private readonly UnsupportedConstantChecker _unsupportedConstantChecker;
     private readonly MaterializerLiftableConstantContext _materializerLiftableConstantContext;
 
@@ -195,8 +196,9 @@ public class LiftableConstantProcessor : ExpressionVisitor, ILiftableConstantPro
             // Make sure there aren't any problematic un-lifted constants within the resolver expression.
             _unsupportedConstantChecker.Check(resolverExpression);
 
-            // TODO: deep dive into this - see issue #35210
-            var resolver = resolverExpression.Compile(preferInterpretation: false);
+            // The resolver runs once, so interpreting it is much cheaper than compiling it. A resolver which creates a delegate is
+            // still compiled, as that delegate can run for every row. See issue #35210.
+            var resolver = resolverExpression.Compile(preferInterpretation: !_nestedLambdaDetector.Contains(resolverExpression.Body));
             var value = resolver(_materializerLiftableConstantContext);
 
             return Expression.Constant(value, liftableConstant.Type);
@@ -267,6 +269,24 @@ public class LiftableConstantProcessor : ExpressionVisitor, ILiftableConstantPro
     //    return node;
     //}
 #endif
+
+    private sealed class NestedLambdaDetector : ExpressionVisitor
+    {
+        private bool _found;
+
+        public bool Contains(Expression expression)
+        {
+            _found = false;
+            Visit(expression);
+            return _found;
+        }
+
+        protected override Expression VisitLambda<T>(Expression<T> node)
+        {
+            _found = true;
+            return node;
+        }
+    }
 
     private sealed class UnsupportedConstantChecker(LiftableConstantProcessor liftableConstantProcessor) : ExpressionVisitor
     {
