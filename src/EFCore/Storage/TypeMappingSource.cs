@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Storage;
 
@@ -235,10 +236,11 @@ public abstract class TypeMappingSource : TypeMappingSourceBase
         {
             ElementTypeMapping = FindElementMapping(mappingInfo, elementType.CollectionProperty.DeclaringType.Model)
         };
+        var (customConverter, providerClrType) = elementType.GetConversion();
         var resolvedMapping = FindMappingWithConversion(
             mappingInfo,
-            providerClrType: elementType.GetProviderClrType(),
-            customConverter: elementType.GetValueConverter());
+            providerClrType: providerClrType,
+            customConverter: customConverter);
 
         ValidateMapping(resolvedMapping, null);
 

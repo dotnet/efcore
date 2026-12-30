@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Storage.Json;
+
 namespace Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 /// <summary>
@@ -28,6 +30,61 @@ public static class PropertyExtensions
     /// </summary>
     public static bool ForUpdate(this ValueGenerated valueGenerated)
         => (valueGenerated & ValueGenerated.OnUpdate) != 0;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Gets the conversion to use for the elements of a primitive collection: the one configured on the element type or, if there is
+    ///     none, the one configured by <see cref="ModelConfigurationBuilder.DefaultTypeMapping(Type)" /> for its CLR type.
+    ///     The default isn't used if the JSON reader/writer handles the CLR type itself, unless the conversion keeps the type, as the
+    ///     reader/writer can't handle the converted values.
+    /// </remarks>
+    public static (ValueConverter? Converter, Type? ProviderClrType) GetConversion(this IElementType elementType)
+    {
+        var converter = elementType.GetValueConverter();
+        var providerClrType = elementType.GetProviderClrType();
+        if (converter != null
+            || providerClrType != null)
+        {
+            return (converter, providerClrType);
+        }
+
+        var clrType = elementType.ClrType.UnwrapNullableType();
+        var defaultConfiguration = elementType.CollectionProperty.DeclaringType.Model.FindTypeMappingConfiguration(clrType);
+        converter = defaultConfiguration?.GetValueConverter();
+        providerClrType = defaultConfiguration?.GetProviderClrType()?.UnwrapNullableType();
+
+        return elementType.GetConfiguredJsonValueReaderWriter()?.ValueType.UnwrapNullableType().IsAssignableFrom(clrType) == true
+            && (converter?.ProviderClrType.UnwrapNullableType() ?? providerClrType) != clrType
+                ? (null, null)
+                : (converter, providerClrType);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Gets the JSON reader/writer configured on the element type or, if there is none, the one configured by
+    ///     <see cref="ModelConfigurationBuilder.DefaultTypeMapping(Type)" /> for its CLR type. Unlike
+    ///     <see cref="IReadOnlyElementType.GetJsonValueReaderWriter" />, this never resolves or uses the type mapping.
+    /// </remarks>
+    public static JsonValueReaderWriter? GetConfiguredJsonValueReaderWriter(this IElementType elementType)
+        => elementType switch
+            {
+                RuntimeElementType runtimeElementType => runtimeElementType.ConfiguredJsonValueReaderWriter,
+                _ when elementType[CoreAnnotationNames.JsonValueReaderWriterType] != null => elementType.GetJsonValueReaderWriter(),
+                _ => null
+            }
+            ?? JsonValueReaderWriter.CreateFromType(
+                elementType.CollectionProperty.DeclaringType.Model
+                    .FindTypeMappingConfiguration(elementType.ClrType.UnwrapNullableType())?.GetJsonValueReaderWriterType());
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

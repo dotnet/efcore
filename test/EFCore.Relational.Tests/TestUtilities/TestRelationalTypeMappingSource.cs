@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Data;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.TestUtilities;
 
@@ -129,7 +130,7 @@ public class TestRelationalTypeMappingSource(
         int? size = null,
         bool fixedLength = false) : StringTypeMapping(
         new RelationalTypeMappingParameters(
-            new CoreTypeMappingParameters(typeof(string)),
+            new CoreTypeMappingParameters(typeof(string), jsonValueReaderWriter: JsonStringReaderWriter.Instance),
             storeType,
             StoreTypePostfix.None,
             dbType,

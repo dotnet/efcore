@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Storage;
@@ -320,8 +321,9 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
         int? precision = null;
         int? scale = null;
         var storeTypeNameBase = ParseStoreTypeName(storeTypeName, ref unicode, ref size, ref precision, ref scale);
-        var providerClrType = elementType.GetProviderClrType();
-        var customConverter = elementType.GetValueConverter();
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        var (customConverter, providerClrType) = elementType.GetConversion();
+#pragma warning restore EF1001
 
         var resolvedMapping = FindMappingWithConversion(
             new RelationalTypeMappingInfo(elementType, storeTypeName, storeTypeNameBase, unicode, isFixedLength, size, precision, scale),

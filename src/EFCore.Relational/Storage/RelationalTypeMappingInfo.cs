@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Data;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Storage;
@@ -62,7 +63,9 @@ public readonly record struct RelationalTypeMappingInfo
         fallbackFixedLength ??= elementType.IsFixedLength();
         storeTypeName ??= (string?)elementType[RelationalAnnotationNames.StoreType];
 
-        var customConverter = elementType.GetValueConverter();
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        var customConverter = elementType.GetConversion().Converter;
+#pragma warning restore EF1001
         var mappingHints = customConverter?.MappingHints;
 
         IsFixedLength = fallbackFixedLength ?? (mappingHints as RelationalConverterMappingHints)?.IsFixedLength;
