@@ -21,13 +21,13 @@ internal abstract class SqliteValueReader
     public virtual bool IsDBNull(int ordinal)
         => GetSqliteType(ordinal) == SQLITE_NULL;
 
-    public virtual bool GetBoolean(int ordinal)
+    public bool GetBoolean(int ordinal)
         => GetInt64(ordinal) != 0;
 
-    public virtual byte GetByte(int ordinal)
+    public byte GetByte(int ordinal)
         => checked((byte)GetInt64(ordinal));
 
-    public virtual char GetChar(int ordinal)
+    public char GetChar(int ordinal)
     {
         var sqliteType = GetSqliteType(ordinal);
         if (sqliteType == SQLITE_TEXT)
@@ -42,7 +42,7 @@ internal abstract class SqliteValueReader
         return checked((char)GetInt64(ordinal));
     }
 
-    public virtual DateTime GetDateTime(int ordinal)
+    public DateTime GetDateTime(int ordinal)
     {
         var sqliteType = GetSqliteType(ordinal);
         switch (sqliteType)
@@ -67,7 +67,7 @@ internal abstract class SqliteValueReader
         }
     }
 
-    public virtual DateTimeOffset GetDateTimeOffset(int ordinal)
+    public DateTimeOffset GetDateTimeOffset(int ordinal)
     {
         var sqliteType = GetSqliteType(ordinal);
         switch (sqliteType)
@@ -94,7 +94,7 @@ internal abstract class SqliteValueReader
         }
     }
 
-    public virtual DateOnly GetDateOnly(int ordinal)
+    public DateOnly GetDateOnly(int ordinal)
     {
         var sqliteType = GetSqliteType(ordinal);
         return sqliteType switch
@@ -104,7 +104,7 @@ internal abstract class SqliteValueReader
         };
     }
 
-    public virtual TimeOnly GetTimeOnly(int ordinal)
+    public TimeOnly GetTimeOnly(int ordinal)
     {
         var sqliteType = GetSqliteType(ordinal);
         return sqliteType switch
@@ -116,20 +116,20 @@ internal abstract class SqliteValueReader
         };
     }
 
-    public virtual decimal GetDecimal(int ordinal)
+    public decimal GetDecimal(int ordinal)
         => decimal.Parse(GetString(ordinal), NumberStyles.Number | NumberStyles.AllowExponent, CultureInfo.InvariantCulture);
 
-    public virtual double GetDouble(int ordinal)
+    public double GetDouble(int ordinal)
         => IsDBNull(ordinal)
             ? throw new InvalidOperationException(GetOnNullErrorMsg(ordinal))
             : GetDoubleCore(ordinal);
 
     protected abstract double GetDoubleCore(int ordinal);
 
-    public virtual float GetFloat(int ordinal)
+    public float GetFloat(int ordinal)
         => (float)GetDouble(ordinal);
 
-    public virtual Guid GetGuid(int ordinal)
+    public Guid GetGuid(int ordinal)
     {
         var sqliteType = GetSqliteType(ordinal);
         switch (sqliteType)
@@ -145,7 +145,7 @@ internal abstract class SqliteValueReader
         }
     }
 
-    public virtual TimeSpan GetTimeSpan(int ordinal)
+    public TimeSpan GetTimeSpan(int ordinal)
     {
         var sqliteType = GetSqliteType(ordinal);
         return sqliteType switch
@@ -155,20 +155,20 @@ internal abstract class SqliteValueReader
         };
     }
 
-    public virtual short GetInt16(int ordinal)
+    public short GetInt16(int ordinal)
         => checked((short)GetInt64(ordinal));
 
-    public virtual int GetInt32(int ordinal)
+    public int GetInt32(int ordinal)
         => checked((int)GetInt64(ordinal));
 
-    public virtual long GetInt64(int ordinal)
+    public long GetInt64(int ordinal)
         => IsDBNull(ordinal)
             ? throw new InvalidOperationException(GetOnNullErrorMsg(ordinal))
             : GetInt64Core(ordinal);
 
     protected abstract long GetInt64Core(int ordinal);
 
-    public virtual string GetString(int ordinal)
+    public string GetString(int ordinal)
         => IsDBNull(ordinal)
             ? throw new InvalidOperationException(GetOnNullErrorMsg(ordinal))
             : GetStringCore(ordinal);
@@ -436,7 +436,7 @@ internal abstract class SqliteValueReader
         return count;
     }
 
-    protected virtual byte[]? GetBlob(int ordinal)
+    protected byte[]? GetBlob(int ordinal)
         => IsDBNull(ordinal)
             ? GetNull<byte[]>(ordinal)
             : GetBlobCore(ordinal) ?? [];
