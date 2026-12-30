@@ -55,7 +55,8 @@ public abstract class DbContextOptions : IDbContextOptions
     ///     Gets the extensions that store the configured options.
     /// </summary>
     public virtual IEnumerable<IDbContextOptionsExtension> Extensions
-        => _extensionsMap.Values.OrderBy(v => v.Ordinal).Select(v => v.Extension);
+        // The instance is immutable and this is read several times for every query, so sort only once.
+        => field ??= Array.AsReadOnly(_extensionsMap.Values.OrderBy(v => v.Ordinal).Select(v => v.Extension).ToArray());
 
     /// <summary>
     ///     Gets the extension of the specified type. Returns <see langword="null" /> if no extension of the specified type is configured.
