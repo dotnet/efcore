@@ -1323,5 +1323,198 @@ LEFT JOIN (
 """);
     }
 
+    public override async Task Collections_of_type_with_configured_conversion(bool async)
+    {
+        await base.Collections_of_type_with_configured_conversion(async);
+
+        AssertSql(
+            """
+@orderId='21'
+
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE @orderId IN (
+    SELECT "o"."value"
+    FROM json_each("c"."OrderIds") AS "o"
+)
+ORDER BY "c"."Id"
+""",
+            //
+            """
+@orderIds1='21'
+@orderIds2='25'
+@orderIds3='99'
+
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "o"."value"
+        FROM json_each("c"."OrderIds") AS "o"
+        INTERSECT
+        SELECT * FROM (
+            SELECT @orderIds1 AS "Value" UNION ALL VALUES (@orderIds2), (@orderIds3)
+        )
+    ) AS "i")
+ORDER BY "c"."Id"
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE "c"."Status" IN (
+    SELECT "s"."value"
+    FROM json_each("c"."Statuses") AS "s"
+)
+ORDER BY "c"."Id"
+""",
+            //
+            """
+@price='1.5' (Nullable = false) (Size = 3)
+
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE @price IN (
+    SELECT "p"."value"
+    FROM json_each("c"."Prices") AS "p"
+)
+ORDER BY "c"."Id"
+""",
+            //
+            """
+@price='1.5'
+@price0='1.5' (Nullable = false) (Size = 3)
+
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE "c"."Price" = @price AND "c"."ComplexJson" ->> 'Price' = @price0
+ORDER BY "c"."Id"
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE 22 IN (
+    SELECT "o"."value"
+    FROM json_each("c"."Owned_OrderIds") AS "o"
+)
+ORDER BY "c"."Id"
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE EXISTS (
+    SELECT 1
+    FROM "CustomerOwnedCollection" AS "c0"
+    WHERE "c"."Id" = "c0"."CustomerId" AND 23 IN (
+        SELECT "o"."value"
+        FROM json_each("c0"."OrderIds") AS "o"
+    ))
+ORDER BY "c"."Id"
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE 27 IN (
+    SELECT "o"."value"
+    FROM json_each("c"."OwnedJson" ->> 'OrderIds') AS "o"
+)
+ORDER BY "c"."Id"
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE 24 IN (
+    SELECT "c0"."value"
+    FROM json_each("c"."Complex_OrderIds") AS "c0"
+)
+ORDER BY "c"."Id"
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE 9 IN (
+    SELECT "o"."value"
+    FROM json_each("c"."ComplexJson" ->> 'OrderIds') AS "o"
+)
+ORDER BY "c"."Id"
+""",
+            //
+            """
+@orderIds1='21'
+@orderIds2='25'
+@orderIds3='99'
+
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE EXISTS (
+    SELECT 1
+    FROM json_each("c"."ComplexJson" ->> 'OrderIds') AS "o"
+    WHERE "o"."value" IN (@orderIds1, @orderIds2, @orderIds3))
+ORDER BY "c"."Id"
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE 'Active' IN (
+    SELECT "s"."value"
+    FROM json_each("c"."ComplexJson" ->> 'Statuses') AS "s"
+)
+ORDER BY "c"."Id"
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE '3.75' IN (
+    SELECT "p"."value"
+    FROM json_each("c"."ComplexJson" ->> 'Prices') AS "p"
+)
+ORDER BY "c"."Id"
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "c0"."value" ->> 'OrderIds' AS "OrderIds"
+        FROM json_each("c"."ComplexJsonCollection", '$') AS "c0"
+    ) AS "c1"
+    WHERE 26 IN (
+        SELECT "o"."value"
+        FROM json_each("c1"."OrderIds") AS "o"
+    ))
+ORDER BY "c"."Id"
+""",
+            //
+            """
+@p='[21,25,99]' (Size = 10)
+@p1='["Active"]' (Size = 10)
+@p0='[21,25,99]' (Size = 10)
+@p3='[31,null]' (Size = 9)
+
+UPDATE "Customer" AS "c"
+SET "OrderIds" = @p,
+    "Statuses" = @p1,
+    "ComplexJson" = json_set(json_set("c"."ComplexJson", '$.OrderIds', json(json(@p0))), '$.OptionalOrders', json(json(@p3)))
+WHERE "c"."Id" = 2
+""",
+            //
+            """
+SELECT "c"."OrderIds", "c"."Statuses", "c"."ComplexJson" ->> 'OrderIds' AS "JsonOrderIds", "c"."ComplexJson" ->> 'OptionalOrders' AS "OptionalOrderIds"
+FROM "Customer" AS "c"
+WHERE "c"."Id" = 2
+LIMIT 2
+""");
+    }
+
     #endregion
 }

@@ -100,6 +100,11 @@ public class ModelConfigurationBuilder
     ///         This can also be called on an interface to apply the configuration to all properties of implementing types.
     ///     </para>
     ///     <para>
+    ///         A value converter configured for a type that can't be mapped without it, such as a <c>Currency</c> value object,
+    ///         is also used for the elements of primitive collections of that type. For other types, such as enums, use
+    ///         <see cref="DefaultTypeMapping(Type)" /> to configure the conversion of the elements.
+    ///     </para>
+    ///     <para>
     ///         See <see href="https://aka.ms/efcore-docs-pre-convention">Pre-convention model building in EF Core</see> for more information and
     ///         examples.
     ///     </para>
@@ -119,6 +124,11 @@ public class ModelConfigurationBuilder
     /// <remarks>
     ///     <para>
     ///         This can also be called on an interface to apply the configuration to all properties of implementing types.
+    ///     </para>
+    ///     <para>
+    ///         A value converter configured for a type that can't be mapped without it, such as a <c>Currency</c> value object,
+    ///         is also used for the elements of primitive collections of that type. For other types, such as enums, use
+    ///         <see cref="DefaultTypeMapping(Type)" /> to configure the conversion of the elements.
     ///     </para>
     ///     <para>
     ///         See <see href="https://aka.ms/efcore-docs-pre-convention">Pre-convention model building in EF Core</see> for more information and
@@ -150,6 +160,11 @@ public class ModelConfigurationBuilder
     ///         properties of implementing and constructed types.
     ///     </para>
     ///     <para>
+    ///         A value converter configured for a type that can't be mapped without it, such as a <c>Currency</c> value object,
+    ///         is also used for the elements of primitive collections of that type. For other types, such as enums, use
+    ///         <see cref="DefaultTypeMapping(Type)" /> to configure the conversion of the elements.
+    ///     </para>
+    ///     <para>
     ///         See <see href="https://aka.ms/efcore-docs-pre-convention">Pre-convention model building in EF Core</see> for more information and
     ///         examples.
     ///     </para>
@@ -172,6 +187,11 @@ public class ModelConfigurationBuilder
     ///     <para>
     ///         This can also be called on an interface or an unbound generic type to apply the configuration to all
     ///         properties of implementing and constructed types.
+    ///     </para>
+    ///     <para>
+    ///         A value converter configured for a type that can't be mapped without it, such as a <c>Currency</c> value object, is also
+    ///         used for the elements of primitive collections of that type. For other types, such as enums, use
+    ///         <see cref="DefaultTypeMapping(Type)" /> to configure the conversion of the elements.
     ///     </para>
     ///     <para>
     ///         See <see href="https://aka.ms/efcore-docs-pre-convention">Pre-convention model building in EF Core</see> for more information and
@@ -211,6 +231,9 @@ public class ModelConfigurationBuilder
     ///         should be enough in most cases.
     ///     </para>
     ///     <para>
+    ///         The configured conversion is also used for the elements of primitive collections that have no conversion of their own.
+    ///     </para>
+    ///     <para>
     ///         See <see href="https://aka.ms/efcore-docs-pre-convention">Pre-convention model building in EF Core</see> for more information and
     ///         examples.
     ///     </para>
@@ -237,6 +260,9 @@ public class ModelConfigurationBuilder
     ///     <para>
     ///         Calling this is rarely needed. If there are properties of the given type calling <see cref="Properties{TProperty}()" />
     ///         should be enough in most cases.
+    ///     </para>
+    ///     <para>
+    ///         The configured conversion is also used for the elements of primitive collections that have no conversion of their own.
     ///     </para>
     ///     <para>
     ///         See <see href="https://aka.ms/efcore-docs-pre-convention">Pre-convention model building in EF Core</see> for more information and
@@ -273,6 +299,9 @@ public class ModelConfigurationBuilder
     ///         should be enough in most cases.
     ///     </para>
     ///     <para>
+    ///         The configured conversion is also used for the elements of primitive collections that have no conversion of their own.
+    ///     </para>
+    ///     <para>
     ///         See <see href="https://aka.ms/efcore-docs-pre-convention">Pre-convention model building in EF Core</see> for more information and
     ///         examples.
     ///     </para>
@@ -300,6 +329,9 @@ public class ModelConfigurationBuilder
     ///     <para>
     ///         Calling this is rarely needed. If there are properties of the given type calling <see cref="Properties(Type)" />
     ///         should be enough in most cases.
+    ///     </para>
+    ///     <para>
+    ///         The configured conversion is also used for the elements of primitive collections that have no conversion of their own.
     ///     </para>
     ///     <para>
     ///         See <see href="https://aka.ms/efcore-docs-pre-convention">Pre-convention model building in EF Core</see> for more information and

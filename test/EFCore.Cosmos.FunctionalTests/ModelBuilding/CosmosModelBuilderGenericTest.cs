@@ -37,6 +37,38 @@ public class CosmosModelBuilderGenericTest : ModelBuilderTest
                 CosmosStrings.ElementWithValueConverter("List<int>", "CollectionQuarks", "Charm", "int"),
                 Assert.Throws<InvalidOperationException>(base.Primitive_collections_can_have_value_converter_set).Message);
 
+        // Cosmos provider cannot map collections of elements with converters. See Issue #34026.
+        public override void Collections_of_type_with_configured_conversion_are_discovered(
+            bool configureDefault,
+            bool configureReaderWriter)
+            => Assert.Equal(
+                CosmosStrings.ElementWithValueConverter("OrderId[]", "OrderIdEntity", "Array", "OrderId"),
+                Assert.Throws<InvalidOperationException>(() =>
+                    base.Collections_of_type_with_configured_conversion_are_discovered(configureDefault, configureReaderWriter)).Message);
+
+        // Cosmos provider doesn't discover complex types on entity types.
+        public override void Complex_types_that_enumerate_type_with_configured_conversion_are_not_primitive_collections()
+            => Assert.Equal(
+                CoreStrings.NavigationNotAdded(nameof(OrderBatchEntity), nameof(OrderBatchEntity.Batch), nameof(OrderBatch)),
+                Assert.Throws<InvalidOperationException>(
+                    base.Complex_types_that_enumerate_type_with_configured_conversion_are_not_primitive_collections).Message);
+
+        // Cosmos provider cannot map collections of enums. See Issue #34026.
+        public override void Conversion_configured_for_properties_is_not_used_for_elements_of_mappable_type()
+            => Assert.Equal(
+                CosmosStrings.ElementWithValueConverter(
+                    "List<DayOfWeek>", "MappableCollectionsEntity", "Enums", "DayOfWeek"),
+                Assert.Throws<InvalidOperationException>(
+                    base.Conversion_configured_for_properties_is_not_used_for_elements_of_mappable_type).Message);
+
+        // Cosmos provider cannot map collections of enums. See Issue #34026.
+        public override void Default_conversion_is_used_for_elements_of_mappable_type()
+            => Assert.Equal(
+                CosmosStrings.ElementWithValueConverter(
+                    "List<DayOfWeek>", "MappableCollectionsEntity", "Enums", "DayOfWeek"),
+                Assert.Throws<InvalidOperationException>(
+                    base.Default_conversion_is_used_for_elements_of_mappable_type).Message);
+
         public override void Properties_can_set_row_version()
             => Assert.Equal(
                 CosmosStrings.NonETagConcurrencyToken(nameof(Quarks), "Charm"),

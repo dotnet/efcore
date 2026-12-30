@@ -47,15 +47,7 @@ public readonly record struct TypeMappingInfo
         int? fallbackPrecision = null,
         int? fallbackScale = null)
     {
-        ValueConverter? customConverter = null;
-        if (customConverter == null)
-        {
-            var converter = elementType.GetValueConverter();
-            if (converter != null)
-            {
-                customConverter = converter;
-            }
-        }
+        var customConverter = elementType.GetConversion().Converter;
 
         if (fallbackSize == null)
         {
@@ -105,14 +97,7 @@ public readonly record struct TypeMappingInfo
 
         // The public getter can resolve or reuse a type mapping. Read only configured readers here
         // to avoid recursive mapping resolution and stale defaults.
-        JsonValueReaderWriter = elementType switch
-        {
-            RuntimeElementType runtimeElementType => runtimeElementType.ConfiguredJsonValueReaderWriter,
-            _ when elementType[CoreAnnotationNames.JsonValueReaderWriterType] != null => elementType.GetJsonValueReaderWriter(),
-            _ => null
-        };
-        JsonValueReaderWriter ??= GetJsonValueReaderWriter(
-            elementType.CollectionProperty.DeclaringType.Model.FindTypeMappingConfiguration(elementType.ClrType.UnwrapNullableType()));
+        JsonValueReaderWriter = elementType.GetConfiguredJsonValueReaderWriter();
     }
 
     /// <summary>

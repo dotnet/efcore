@@ -292,6 +292,60 @@ public partial class RelationalModelValidatorTest
         Assert.Equal(new List<int?> { 42, null }, Assert.IsAssignableFrom<IEnumerable<int?>>(readerWriter.FromJsonString("[\"42\",null]")));
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public void Model_type_reader_writer_on_JSON_collection_element_overrides_default_conversion(bool defaultReaderWriter)
+    {
+        var builder = CreateConventionModelBuilder(c =>
+        {
+            var dayDefaults = c.DefaultTypeMapping<DayOfWeek>().HasConversion<string>();
+            var dateDefaults = c.DefaultTypeMapping<DateTime>().HasConversion<long>();
+            var nameDefaults = c.DefaultTypeMapping<string>().HasConversion<byte[]>();
+            if (defaultReaderWriter)
+            {
+                dayDefaults.HasJsonValueReaderWriter<JsonWarningEnumReaderWriter<DayOfWeek>>();
+                dateDefaults.HasJsonValueReaderWriter<JsonDateTimeReaderWriter>();
+                nameDefaults.HasJsonValueReaderWriter<JsonComparableReaderWriter>();
+            }
+        });
+        var entityBuilder = builder.Entity<JsonCollectionReaderWriterOwner>();
+        var dayBuilder = entityBuilder.PrimitiveCollection<List<DayOfWeek>>("Days").ElementType();
+        var dateBuilder = entityBuilder.PrimitiveCollection<List<DateTime?>>("Dates").ElementType();
+        var nameBuilder = entityBuilder.PrimitiveCollection<List<string>>("Names").ElementType();
+        if (!defaultReaderWriter)
+        {
+            dayBuilder.HasJsonValueReaderWriter<JsonWarningEnumReaderWriter<DayOfWeek>>();
+            dateBuilder.HasJsonValueReaderWriter<JsonDateTimeReaderWriter>();
+            nameBuilder.HasJsonValueReaderWriter<JsonComparableReaderWriter>();
+        }
+
+        var entityType = Validate(builder).FindEntityType(typeof(JsonCollectionReaderWriterOwner))!;
+        var dayMapping = entityType.FindProperty("Days")!.GetElementType()!.GetTypeMapping();
+        Assert.Equal(typeof(int), dayMapping.Converter!.ProviderClrType);
+        Assert.Equal("1", dayMapping.JsonValueReaderWriter!.ToJsonString(DayOfWeek.Monday, context: null));
+
+        var dateMapping = entityType.FindProperty("Dates")!.GetElementType()!.GetTypeMapping();
+        Assert.Null(dateMapping.Converter);
+        Assert.Equal(
+            "\"2020-01-02T00:00:00.0000000\"", dateMapping.JsonValueReaderWriter!.ToJsonString(new DateTime(2020, 1, 2), context: null));
+
+        var nameMapping = entityType.FindProperty("Names")!.GetElementType()!.GetTypeMapping();
+        Assert.Null(nameMapping.Converter);
+        Assert.Equal("\"#a\"", nameMapping.JsonValueReaderWriter!.ToJsonString("a", context: null));
+    }
+
+    // Handles a base type of the elements, like a reader/writer for Geometry used for a list of Point.
+    public sealed class JsonComparableReaderWriter : JsonValueReaderWriter<IComparable>
+    {
+        public override IComparable FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => manager.CurrentReader.GetString()![1..];
+
+        public override void ToJsonTyped(Utf8JsonWriter writer, IComparable value, DbContext? context = null)
+            => writer.WriteStringValue("#" + value);
+
+        public override Expression ConstructorExpression
+            => Expression.New(typeof(JsonComparableReaderWriter));
+    }
+
     [Theory]
     [InlineData(ConfigurationSource.Convention)]
     [InlineData(ConfigurationSource.DataAnnotation)]

@@ -1384,6 +1384,77 @@ var books = await context.Entities.ToListAsync();
     }
 
     [Fact]
+    public virtual async Task Collections_of_type_with_configured_conversion()
+    {
+        var contextFactory = await InitializeNonSharedTest<PrecompiledContext31413>(
+            seed: context =>
+            {
+                context.Add(
+                    new AdHocMiscellaneousQueryRelationalTestBase.Context31413.Customer
+                    {
+                        Id = 1,
+                        OrderIds = [new(1), new(2)],
+                        Price = new(1.5m),
+                        Prices = [new(1.5m)],
+                        Statuses = [AdHocMiscellaneousQueryRelationalTestBase.Context31413.Status.Active],
+                        ComplexJson = new()
+                        {
+                            OrderIds = [new(1), new(2)],
+                            Price = new(1.5m),
+                            Prices = [new(1.5m)],
+                            Statuses = [AdHocMiscellaneousQueryRelationalTestBase.Context31413.Status.Active]
+                        }
+                    });
+                return context.SaveChangesAsync();
+            });
+        ClearLog();
+
+        // OrderId has the same type in the column and in JSON, Price has different ones, and Status uses a built-in converter.
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.PrecompiledContext31413(dbContextOptions);
+var orderIds = new List<AdHocMiscellaneousQueryRelationalTestBase.Context31413.OrderId> { new(2), new(3) };
+var price = new AdHocMiscellaneousQueryRelationalTestBase.Context31413.Price(1.5m);
+var status = AdHocMiscellaneousQueryRelationalTestBase.Context31413.Status.Active;
+
+// The values are projected since entities with primitive collections can't be materialized, see #40023
+var columns = await context.Set<AdHocMiscellaneousQueryRelationalTestBase.Context31413.Customer>()
+    .Where(c => c.OrderIds.Intersect(orderIds).Any() && c.Prices.Contains(price) && c.Statuses.Contains(status))
+    .Select(c => new { c.OrderIds, c.Price, c.Statuses })
+    .SingleAsync();
+Assert.Equal([new(1), new(2)], columns.OrderIds);
+Assert.Equal(price, columns.Price);
+Assert.Equal([status], columns.Statuses);
+
+var json = await context.Set<AdHocMiscellaneousQueryRelationalTestBase.Context31413.Customer>()
+    .Where(c => c.ComplexJson.OrderIds.Intersect(orderIds).Any()
+        && c.Price == price
+        && c.ComplexJson.Price == price
+        && c.ComplexJson.Prices.Contains(price)
+        && c.ComplexJson.Statuses.Contains(status))
+    .Select(c => new { c.ComplexJson.OrderIds, c.ComplexJson.Price, c.ComplexJson.Prices, c.ComplexJson.Statuses })
+    .SingleAsync();
+Assert.Equal([new(1), new(2)], json.OrderIds);
+Assert.Equal(price, json.Price);
+Assert.Equal([price], json.Prices);
+Assert.Equal([status], json.Statuses);
+""",
+            typeof(PrecompiledContext31413),
+            contextFactory.GetOptions());
+    }
+
+    public class PrecompiledContext31413(DbContextOptions options) : AdHocMiscellaneousQueryRelationalTestBase.Context31413(options)
+    {
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            base.ConfigureConventions(configurationBuilder);
+
+            // Precompiled queries only support type mappings that can be found by CLR type, see #33541
+            configurationBuilder.DefaultTypeMapping<OrderId>().HasConversion<OrderIdConverter>();
+        }
+    }
+
+    [Fact]
     public virtual async Task Invalid_identifier_shadow_property_name()
     {
         var contextFactory = await InitializeNonSharedTest<InvalidShadowNameContext>(

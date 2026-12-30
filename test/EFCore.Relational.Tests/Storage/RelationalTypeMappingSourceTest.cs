@@ -412,7 +412,162 @@ public class RelationalTypeMappingSourceTest : RelationalTypeMappingSourceTestBa
         Assert.False(stringMapping.IsFixedLength);
     }
 
+    [Fact]
+    public void DefaultTypeMapping_conversion_is_used_for_primitive_collection_elements()
+    {
+        var builder = CreateModelBuilder(c =>
+        {
+            c.DefaultTypeMapping<WrappedDecimal>().HasConversion<WrappedDecimalConverter>();
+            c.DefaultTypeMapping<WrappedString>().HasConversion<WrappedStringConverter>();
+            c.DefaultTypeMapping<DayOfWeek>().HasConversion<string>();
+        });
+        builder.Entity("Owner").Property<int>("Id");
+        builder.Entity("Owner").PrimitiveCollection<List<WrappedDecimal>>("Decimals");
+        builder.Entity("Owner").PrimitiveCollection<List<WrappedDecimal?>>("NullableDecimals");
+        builder.Entity("Owner").PrimitiveCollection<WrappedString[]>("Strings");
+        builder.Entity("Owner").PrimitiveCollection<List<DayOfWeek>>("Days");
+        builder.Entity("Owner").Property<List<DayOfWeek>>("DaysProperty");
+        var model = builder.FinalizeModel();
+
+        var decimalMapping = GetElementMapping("Decimals");
+        Assert.IsType<WrappedDecimalConverter>(decimalMapping.Converter);
+        Assert.Equal(28, decimalMapping.Precision);
+        Assert.Equal(0, decimalMapping.Scale);
+        Assert.IsType<WrappedDecimalConverter>(GetElementMapping("NullableDecimals").Converter);
+
+        var stringMapping = GetElementMapping("Strings");
+        Assert.IsType<WrappedStringConverter>(stringMapping.Converter);
+        Assert.Equal(40, stringMapping.Size);
+        Assert.False(stringMapping.IsUnicode);
+        Assert.True(stringMapping.IsFixedLength);
+
+        Assert.Equal(typeof(string), GetElementMapping("Days").Converter!.ProviderClrType);
+        foreach (var name in new[] { "Days", "DaysProperty" })
+        {
+            Assert.Equal(
+                """["Monday"]""",
+                model.FindEntityType("Owner")!.FindProperty(name)!.GetTypeMapping().JsonValueReaderWriter!
+                    .ToJsonString(new List<DayOfWeek> { DayOfWeek.Monday }, context: null));
+        }
+
+        return;
+
+        RelationalTypeMapping GetElementMapping(string propertyName)
+            => (RelationalTypeMapping)model.FindEntityType("Owner")!.FindProperty(propertyName)!.GetElementType()!.GetTypeMapping();
+    }
+
+    [Fact]
+    public void Element_conversion_overrides_DefaultTypeMapping_conversion()
+    {
+        var builder = CreateModelBuilder(c =>
+        {
+            c.DefaultTypeMapping<WrappedString>().HasConversion<WrappedStringConverter>();
+            c.DefaultTypeMapping<DayOfWeek>().HasConversion(typeof(EnumToStringConverter<DayOfWeek>));
+        });
+        builder.Entity("Owner").Property<int>("Id");
+        builder.Entity("Owner").PrimitiveCollection<List<WrappedString>>("Strings")
+            .ElementType().HasConversion<UnhintedWrappedStringConverter>();
+        builder.Entity("Owner").PrimitiveCollection<List<DayOfWeek>>("Days").ElementType().HasConversion<long>();
+        var entityType = builder.FinalizeModel().FindEntityType("Owner")!;
+
+        var stringMapping = entityType.FindProperty("Strings")!.GetElementType()!.GetTypeMapping();
+        Assert.IsType<UnhintedWrappedStringConverter>(stringMapping.Converter);
+        Assert.Null(((RelationalTypeMapping)stringMapping).Size);
+
+        Assert.Equal(
+            typeof(long), entityType.FindProperty("Days")!.GetElementType()!.GetTypeMapping().Converter!.ProviderClrType);
+    }
+
     private readonly record struct WrappedDecimal(decimal Value);
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void JSON_reader_writer_default_applies_to_converted_elements(bool defaultConversion, bool asProperty)
+        => AssertConvertedElements(
+            """["42"]""", asProperty, c =>
+            {
+                var defaults = c.DefaultTypeMapping<WrappedInt>().HasJsonValueReaderWriter<JsonInt32AsStringReaderWriter>();
+                if (defaultConversion)
+                {
+                    defaults.HasConversion<WrappedIntConverter>();
+                }
+            });
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Defaults_for_provider_type_do_not_apply_to_converted_elements(bool asProperty)
+        => AssertConvertedElements("[42]", asProperty, c => c.DefaultTypeMapping<int>().HasConversion<string>());
+
+    private void AssertConvertedElements(string expected, bool asProperty, Action<ModelConfigurationBuilder> configureDefaults)
+    {
+        var builder = CreateModelBuilder(c =>
+        {
+            c.Properties<WrappedInt>().HaveConversion<WrappedIntConverter>();
+            configureDefaults(c);
+        });
+        builder.Entity<WrappedIntOwner>(b =>
+        {
+            if (asProperty)
+            {
+                b.Property(e => e.Values);
+            }
+        });
+
+        var property = builder.FinalizeModel().FindEntityType(typeof(WrappedIntOwner))!.FindProperty(nameof(WrappedIntOwner.Values))!;
+
+        Assert.Equal(!asProperty, property.IsPrimitiveCollection);
+        Assert.Equal(expected, property.GetTypeMapping().Converter!.ConvertToProvider(new List<WrappedInt> { new(42) }, null));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Element_conversion_is_not_used_for_collection_type_with_converter_from_selector(bool defaultConversion)
+    {
+        var builder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c =>
+            {
+                if (defaultConversion)
+                {
+                    c.DefaultTypeMapping<WrappedInt>().HasConversion<WrappedIntConverter>();
+                }
+                else
+                {
+                    c.Properties<WrappedInt>().HaveConversion<WrappedIntConverter>();
+                }
+            },
+            addServices: s => s.AddSingleton<IValueConverterSelector, WrappedIntsConverterSelector>());
+        builder.Entity("Owner").Property<int>("Id");
+        builder.Entity("Owner").Property<WrappedInts>("Values");
+
+        var mapping = builder.FinalizeModel().FindEntityType("Owner")!.FindProperty("Values")!.GetTypeMapping();
+
+        Assert.Equal("1;2", mapping.Converter!.ConvertToProvider(new WrappedInts { new(1), new(2) }, null));
+    }
+
+    private class WrappedInts : List<WrappedInt>;
+
+    private class WrappedIntsConverter() : ValueConverter<WrappedInts, string>(
+        v => string.Join(";", v.Select(i => i.Value)),
+        v => new WrappedInts());
+
+    private class WrappedIntsConverterSelector(ValueConverterSelectorDependencies dependencies) : ValueConverterSelector(dependencies)
+    {
+        public override IEnumerable<ValueConverterInfo> Select(Type modelClrType, Type? providerClrType = null)
+            => modelClrType == typeof(WrappedInts)
+                ? [new(modelClrType, typeof(string), _ => new WrappedIntsConverter())]
+                : base.Select(modelClrType, providerClrType);
+    }
+
+    private readonly record struct WrappedInt(int Value);
+
+    private class WrappedIntConverter() : ValueConverter<WrappedInt, int>(v => v.Value, v => new WrappedInt(v));
+
+    private class WrappedIntOwner
+    {
+        public int Id { get; set; }
+        public List<WrappedInt> Values { get; set; } = [];
+    }
 
     private readonly record struct WrappedString(string Value);
 
@@ -427,6 +582,9 @@ public class RelationalTypeMappingSourceTest : RelationalTypeMappingSourceTestBa
             v => v.Value,
             v => new WrappedString(v),
             new RelationalConverterMappingHints(size: 40, unicode: false, fixedLength: true, dbType: System.Data.DbType.AnsiStringFixedLength));
+
+    private class UnhintedWrappedStringConverter()
+        : ValueConverter<WrappedString, string>(v => v.Value, v => new WrappedString(v));
 
     public static RelationalTypeMapping GetMapping(
         IRelationalTypeMappingSource typeMappingSource,

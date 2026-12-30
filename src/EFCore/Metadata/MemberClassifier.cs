@@ -136,7 +136,7 @@ public class MemberClassifier : IMemberClassifier
         explicitlyConfigured = configurationType != null;
         var isCandidate = configurationType == TypeConfigurationType.Property
             || (configurationType == null
-                && (typeMapping = Dependencies.TypeMappingSource.FindMapping(memberInfo, (IModel)model, useAttributes)) != null);
+                && (typeMapping = FindTypeMapping()) != null);
 
         if (isCandidate
             && typeMapping?.ElementTypeMapping != null)
@@ -145,6 +145,39 @@ public class MemberClassifier : IMemberClassifier
         }
 
         return isCandidate;
+
+        CoreTypeMapping? FindTypeMapping() =>
+            Dependencies.TypeMappingSource.FindMapping(memberInfo, (IModel)model, useAttributes)
+            ?? FindConfiguredCollectionMapping(memberInfo.GetMemberType(), model);
+    }
+
+    // Finds the mapping for a collection whose elements can only be mapped using the conversion configured for their type.
+    private CoreTypeMapping? FindConfiguredCollectionMapping(Type type, IConventionModel conventionModel)
+    {
+        // Like a single value, a collection is only discovered if the type is configured as a property.
+        // A type with other members can also be a sequence of such values, so types that could be complex types aren't considered.
+        if (type.TryGetElementType(typeof(IEnumerable<>)) is not { } elementType
+            || GetConfigurationType(elementType, conventionModel) != TypeConfigurationType.Property
+            || (type.TryGetElementType(typeof(IList<>)) == null
+                && !type.IsAssignableFrom(typeof(List<>).MakeGenericType(elementType)))
+            || IsCandidateComplexType(type, conventionModel, out _))
+        {
+            return null;
+        }
+
+        var model = (Model)conventionModel;
+
+        var mapping = Dependencies.TypeMappingSource.FindMapping(type, model);
+        if (mapping?.ElementTypeMapping == null)
+        {
+            // ElementConversionConvention configures this converter on the element type when the property is added.
+            var elementMapping = model.Configuration?.FindElementMapping(type, Dependencies.TypeMappingSource, model);
+            mapping = elementMapping != null
+                ? Dependencies.TypeMappingSource.FindMapping(type, model, elementMapping)
+                : null;
+        }
+
+        return mapping?.ElementTypeMapping != null ? mapping : null;
     }
 
     /// <inheritdoc />

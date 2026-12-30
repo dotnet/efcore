@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Dynamic;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Metadata.Internal;
 
@@ -270,6 +271,85 @@ public class ModelConfiguration
     /// </summary>
     public virtual PropertyConfiguration? FindProperty(Type type)
         => _properties.GetValueOrDefault(type);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Gets the property configuration with the value converter to use for the elements of the given primitive collection type.
+    ///     Returns <see langword="null" /> if the collection can be mapped without it, so that the way it's stored doesn't change.
+    /// </remarks>
+    public virtual PropertyConfiguration? FindElementConfiguration(
+        Type collectionType,
+        Type elementType,
+        ITypeMappingSource typeMappingSource,
+        IModel model)
+    {
+        var configuration = FindProperty(elementType);
+        if (configuration?.GetValueConverterType() == null)
+        {
+            configuration = FindProperty(elementType.UnwrapNullableType());
+        }
+
+        if (configuration?.GetValueConverterType() == null)
+        {
+            return null;
+        }
+
+        var elementMapping = typeMappingSource.FindMapping(elementType, model);
+        var inferredElementMapping = typeMappingSource.FindMapping(collectionType, model)?.ElementTypeMapping;
+
+        return (elementMapping?.JsonValueReaderWriter == null || HasReaderWriterForOtherType(elementMapping))
+            && (inferredElementMapping == null || HasReaderWriterForOtherType(inferredElementMapping))
+                ? configuration
+                : null;
+
+        // A default JSON reader/writer for the provider type of the converter can't be used without the converter.
+        bool HasReaderWriterForOtherType(CoreTypeMapping mapping)
+            => mapping.JsonValueReaderWriter?.ValueType.UnwrapNullableType().IsAssignableFrom(elementType.UnwrapNullableType()) == false;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Gets the mapping for the elements of the given primitive collection type that uses the value converter found by
+    ///     <see cref="FindElementConfiguration" /> and the JSON reader/writer configured by
+    ///     <see cref="ModelConfigurationBuilder.DefaultTypeMapping(Type)" />, or <see langword="null" /> if there is no such converter.
+    /// </remarks>
+    public virtual CoreTypeMapping? FindElementMapping(
+        Type collectionType,
+        ITypeMappingSource typeMappingSource,
+        IModel model)
+    {
+        if (collectionType.TryGetElementType(typeof(IEnumerable<>)) is not { } elementType
+            || FindElementConfiguration(collectionType, elementType, typeMappingSource, model)?.GetValueConverter() is not { } converter)
+        {
+            return null;
+        }
+
+        // The collection type can also be mapped as a single value, for example by a custom IValueConverterSelector.
+        if (typeMappingSource.FindMapping(collectionType) is { ElementTypeMapping: null })
+        {
+            return null;
+        }
+
+        // The defaults configured for the provider type aren't used, as for the elements of a discovered collection.
+        var mapping = typeMappingSource.FindMapping(converter.ProviderClrType);
+        var readerWriter = JsonValueReaderWriter.CreateFromType(
+            model.FindTypeMappingConfiguration(elementType.UnwrapNullableType())?.GetJsonValueReaderWriterType());
+
+        // The reader/writer can be for either the model type or the provider type of the converter.
+        return readerWriter?.ValueType.UnwrapNullableType().IsAssignableFrom(converter.ProviderClrType.UnwrapNullableType()) == true
+            ? mapping?.WithJsonValueReaderWriter(readerWriter).WithComposedConverter(converter)
+            : mapping?.WithComposedConverter(converter, jsonValueReaderWriter: readerWriter);
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

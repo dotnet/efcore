@@ -50,6 +50,67 @@ LIMIT 2
 """);
     }
 
+    public override async Task Collections_of_type_with_configured_conversion()
+    {
+        await base.Collections_of_type_with_configured_conversion();
+
+        AssertSql(
+            """
+@orderIds1='2'
+@orderIds2='3'
+@price='1.5' (Nullable = false) (Size = 3)
+@status='Active' (Nullable = false) (Size = 6)
+
+SELECT "c"."OrderIds", "c"."Price", "c"."Statuses"
+FROM "Customer" AS "c"
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "o"."value"
+        FROM json_each("c"."OrderIds") AS "o"
+        INTERSECT
+        SELECT * FROM (
+            SELECT @orderIds1 AS "Value" UNION ALL VALUES (@orderIds2)
+        )
+    ) AS "i") AND @price IN (
+    SELECT "p"."value"
+    FROM json_each("c"."Prices") AS "p"
+) AND @status IN (
+    SELECT "s"."value"
+    FROM json_each("c"."Statuses") AS "s"
+)
+LIMIT 2
+""",
+            //
+            """
+@orderIds1='2'
+@orderIds2='3'
+@price='1.5'
+@price0='1.5' (Nullable = false) (Size = 3)
+@status='Active' (Nullable = false) (Size = 6)
+
+SELECT "c"."ComplexJson" ->> 'OrderIds' AS "OrderIds", "c"."ComplexJson" ->> 'Price' AS "Price", "c"."ComplexJson" ->> 'Prices' AS "Prices", "c"."ComplexJson" ->> 'Statuses' AS "Statuses"
+FROM "Customer" AS "c"
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "o"."value"
+        FROM json_each("c"."ComplexJson" ->> 'OrderIds') AS "o"
+        INTERSECT
+        SELECT * FROM (
+            SELECT @orderIds1 AS "Value" UNION ALL VALUES (@orderIds2)
+        )
+    ) AS "i") AND "c"."Price" = @price AND "c"."ComplexJson" ->> 'Price' = @price0 AND @price0 IN (
+    SELECT "p"."value"
+    FROM json_each("c"."ComplexJson" ->> 'Prices') AS "p"
+) AND @status IN (
+    SELECT "s"."value"
+    FROM json_each("c"."ComplexJson" ->> 'Statuses') AS "s"
+)
+LIMIT 2
+""");
+    }
+
     public override async Task Captured_JSON_setters_use_model_reader(bool async)
     {
         await base.Captured_JSON_setters_use_model_reader(async);

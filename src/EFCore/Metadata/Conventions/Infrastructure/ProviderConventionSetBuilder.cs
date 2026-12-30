@@ -80,6 +80,7 @@ public class ProviderConventionSetBuilder : IProviderConventionSetBuilder
         conventionSet.Add(new BaseTypeDiscoveryConvention(Dependencies));
         conventionSet.Add(new ManyToManyJoinEntityTypeConvention(Dependencies));
         conventionSet.Add(new PropertyDiscoveryConvention(Dependencies));
+        conventionSet.Add(new ElementConversionConvention(Dependencies));
         conventionSet.Add(new KeyDiscoveryConvention(Dependencies));
         conventionSet.Add(new ServicePropertyDiscoveryConvention(Dependencies));
         conventionSet.Add(new RelationshipDiscoveryConvention(Dependencies));
