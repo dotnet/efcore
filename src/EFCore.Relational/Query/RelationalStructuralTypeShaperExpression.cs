@@ -125,7 +125,7 @@ public class RelationalStructuralTypeShaperExpression : StructuralTypeShaperExpr
             var allNonPrincipalSharedNonPkProperties = entityType.GetNonPrincipalSharedNonPkProperties(table);
             // We don't need condition for nullable property if there exist at least one required property which is non shared.
             if (allNonPrincipalSharedNonPkProperties.Count != 0
-                && allNonPrincipalSharedNonPkProperties.All(p => p.IsNullable()))
+                && !allNonPrincipalSharedNonPkProperties.Any(requiredNonPkProperties.Contains))
             {
                 var atLeastOneNonNullValueInNullablePropertyCondition = allNonPrincipalSharedNonPkProperties
                     .Select(p => NotEqual(

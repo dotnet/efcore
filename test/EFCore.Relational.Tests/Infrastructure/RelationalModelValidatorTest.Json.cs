@@ -1404,17 +1404,32 @@ public partial class RelationalModelValidatorTest
         Assert.Equal("Outer_Document2", table.FindColumn(GetDocumentProperty(entityType))!.Name);
     }
 
-    [Fact]
-    public void Explicit_nested_json_column_name_can_be_the_default_column_name_of_a_renamed_scalar()
+    // With renamedFor, the scalar's column name configured for the table or view overrides the JSON column's name configured for it
+    [Theory, InlineData(null), InlineData(StoreObjectType.Table), InlineData(StoreObjectType.View)]
+    public void Explicit_nested_json_column_name_can_be_the_default_column_name_of_a_renamed_scalar(StoreObjectType? renamedFor)
     {
         var modelBuilder = CreateConventionModelBuilder();
         modelBuilder.Entity<ValidatorNestedJsonEntity>(b =>
         {
+            if (renamedFor == StoreObjectType.View)
+            {
+                b.ToView("Rows");
+            }
+            else
+            {
+                b.ToTable("Rows");
+            }
+
             b.Ignore(e => e.Reserved);
             b.ComplexProperty(
                 e => e.Outer, outer =>
                 {
-                    outer.Property(e => e.Marker).HasColumnName("Note");
+                    var marker = outer.Property(e => e.Marker).HasColumnName(renamedFor == null ? "Note" : "Outer_Marker");
+                    if (renamedFor is { } storeObjectType)
+                    {
+                        marker.Metadata.SetColumnName("Note", StoreObjectIdentifier.Create(b.Metadata, storeObjectType)!.Value);
+                    }
+
                     outer.ComplexProperty(e => e.Document).ToJson("Outer_Marker");
                 });
         });
@@ -1424,7 +1439,8 @@ public partial class RelationalModelValidatorTest
         var marker = entityType.FindComplexProperty(nameof(ValidatorNestedJsonEntity.Outer))!.ComplexType
             .FindProperty(nameof(ValidatorNestedJsonOuter.Marker))!;
         var document = GetDocumentProperty(entityType);
-        var table = model.GetRelationalModel().Tables.Single();
+        var relationalModel = model.GetRelationalModel();
+        ITableBase table = renamedFor == StoreObjectType.View ? relationalModel.Views.Single() : relationalModel.Tables.Single();
         Assert.Equal("Note", table.FindColumn(marker)!.Name);
         Assert.Equal("Outer_Marker", table.FindColumn(document)!.Name);
     }
@@ -1512,8 +1528,8 @@ public partial class RelationalModelValidatorTest
         Assert.Equal([baseTable], documentProperty.GetMappedStoreObjects(StoreObjectType.Table));
     }
 
-    [Fact]
-    public void Throws_for_optional_complex_property_with_only_optional_properties_in_nested_json_complex_property()
+    [Theory, InlineData(true), InlineData(false)]
+    public void Throws_for_optional_complex_property_not_identified_by_nested_complex_property(bool toJson)
     {
         var modelBuilder = CreateConventionModelBuilder();
         modelBuilder.Entity<ValidatorNestedJsonEntity>(b =>
@@ -1528,13 +1544,21 @@ public partial class RelationalModelValidatorTest
                     ob.ComplexProperty(
                         o => o.Document, db =>
                         {
-                            db.ToJson();
-                            db.Property(d => d.Value).IsRequired(false);
+                            if (toJson)
+                            {
+                                db.ToJson();
+                                db.Property(d => d.Value).IsRequired(false);
+                            }
+                            else
+                            {
+                                db.Property(d => d.Value).IsRequired().Metadata.IsAutoLoaded = false;
+                            }
                         });
                 });
         });
 
-        // A JSON document with only null values can't be told apart from a missing Outer by the values of its properties
+        // A JSON document with only null values can't be told apart from a missing Outer by the values of its properties, and queries
+        // don't read a property that isn't loaded
         VerifyError(
             RelationalStrings.ComplexPropertyOptionalTableSharing(
                 nameof(ValidatorNestedJsonEntity), nameof(ValidatorNestedJsonEntity.Outer)),

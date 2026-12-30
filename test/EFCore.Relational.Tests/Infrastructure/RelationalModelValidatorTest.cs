@@ -1082,6 +1082,48 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
     }
 
     [Fact]
+    public virtual void Does_not_warn_for_optional_dependent_identified_by_property_in_complex_property_with_shared_required_property()
+    {
+        // Marker is shared with the principal, so the required Phone of the required Contact identifies the dependent
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<SharedMarkerPrincipal>(b =>
+        {
+            b.ToTable("Table");
+            b.Property(e => e.Marker).HasColumnName(nameof(SharedMarkerPrincipal.Marker));
+            b.HasOne(e => e.Dependent).WithOne().HasForeignKey<SharedMarkerDependent>(e => e.Id);
+        });
+        modelBuilder.Entity<SharedMarkerDependent>(b =>
+        {
+            b.ToTable("Table");
+            b.Property(e => e.Marker).HasColumnName(nameof(SharedMarkerPrincipal.Marker));
+            b.ComplexProperty(e => e.Contact);
+        });
+
+        var definition =
+            RelationalResources.LogOptionalDependentWithoutIdentifyingProperty(new TestLogger<TestRelationalLoggingDefinitions>());
+        VerifyLogDoesNotContain(definition.GenerateMessage(nameof(SharedMarkerDependent)), modelBuilder);
+    }
+
+    private sealed class SharedMarkerPrincipal
+    {
+        public int Id { get; set; }
+        public string Marker { get; set; } = null!;
+        public SharedMarkerDependent? Dependent { get; set; }
+    }
+
+    private sealed class SharedMarkerDependent
+    {
+        public int Id { get; set; }
+        public string Marker { get; set; } = null!;
+        public SharedMarkerContact Contact { get; set; } = null!;
+    }
+
+    private sealed class SharedMarkerContact
+    {
+        public string Phone { get; set; } = null!;
+    }
+
+    [Fact]
     public virtual void Warns_on_no_required_columns_with_shared_table()
     {
         var modelBuilder = CreateConventionModelBuilder();
