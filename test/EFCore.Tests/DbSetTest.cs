@@ -686,6 +686,7 @@ public class DbSetTest
         {
             Assert.Equal(NotifyCollectionChangedAction.Add, e.Action);
             added.Add((Category)e.NewItems![0]!);
+            Assert.Equal(Enumerate(local).Count, local.Count);
         };
         local.PropertyChanged += (_, _) => countChanged++;
 
@@ -701,7 +702,7 @@ public class DbSetTest
         Assert.Equal(EntityState.Added, context.Entry(blocks).State);
 
         Assert.Equal(3, local.Count);
-        Assert.Equal(3, local.AsEnumerable().Count());
+        Assert.Equal(3, Enumerate(local).Count);
         Assert.Equal([toys, puzzles, blocks], added.OrderBy(c => c.Id));
         Assert.Equal(3, countChanged);
     }
@@ -728,6 +729,7 @@ public class DbSetTest
         {
             Assert.Equal(NotifyCollectionChangedAction.Remove, e.Action);
             removed.Add((Category)e.OldItems![0]!);
+            Assert.Equal(Enumerate(local).Count, local.Count);
         };
 
         Assert.True(local.Remove(toys));
@@ -736,9 +738,21 @@ public class DbSetTest
         Assert.Equal(EntityState.Deleted, context.Entry(blocks).State);
 
         Assert.Equal(0, local.Count);
-        Assert.Empty(local.AsEnumerable());
+        Assert.Empty(Enumerate(local));
         Assert.Equal([toys, puzzles, blocks], removed.OrderBy(c => c.Id));
         Assert.Empty(observable);
+    }
+
+    // LINQ operators and collection constructors use ICollection<T>.Count rather than enumerating
+    private static List<Category> Enumerate(LocalView<Category> local)
+    {
+        var entities = new List<Category>();
+        foreach (var entity in local)
+        {
+            entities.Add(entity);
+        }
+
+        return entities;
     }
 
     [Fact]

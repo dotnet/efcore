@@ -224,9 +224,20 @@ public class LocalView<[DynamicallyAccessedMembers(IEntityType.DynamicallyAccess
 
                 OnCountPropertyChanging();
 
-                _context.Add(item);
-
+                // The item is counted before it is tracked, so that the count is already correct when the other entities
+                // are reported.
                 _countChanges++;
+
+                try
+                {
+                    _context.Add(item);
+                }
+                catch
+                {
+                    // Some of the entities might have been tracked, so the count is calculated again when needed.
+                    _count = null;
+                    throw;
+                }
 
                 OnCollectionChanged(NotifyCollectionChangedAction.Add, item);
 
@@ -331,9 +342,20 @@ public class LocalView<[DynamicallyAccessedMembers(IEntityType.DynamicallyAccess
 
                 OnCountPropertyChanging();
 
-                _context.Remove(item);
-
+                // The item is discounted before it is deleted, so that the count is already correct when the other entities
+                // are reported.
                 _countChanges--;
+
+                try
+                {
+                    _context.Remove(item);
+                }
+                catch
+                {
+                    // Some of the entities might have been deleted, so the count is calculated again when needed.
+                    _count = null;
+                    throw;
+                }
 
                 OnCollectionChanged(NotifyCollectionChangedAction.Remove, item);
 
