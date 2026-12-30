@@ -196,10 +196,19 @@ public class ArrayPropertyValues : PropertyValues
         {
             // The properties are flattened, so the ones declared on a complex type are read from the corresponding
             // nested object rather than from a property with the same name on the root object.
+            // They are also grouped by declaring type, so the nested object is only resolved when the declaring type changes.
+            var properties = Properties;
+            ITypeBase? declaringType = null;
+            object? container = null;
             for (var i = 0; i < _values.Length; i++)
             {
-                var property = Properties[i];
-                var container = GetDeclaringObject(obj, property.DeclaringType);
+                var property = properties[i];
+                if (property.DeclaringType != declaringType)
+                {
+                    declaringType = property.DeclaringType;
+                    container = GetDeclaringObject(obj, declaringType);
+                }
+
                 var getter = container?.GetType().GetAnyProperty(property.Name)?.FindGetterProperty();
                 if (getter != null)
                 {
@@ -209,7 +218,12 @@ public class ArrayPropertyValues : PropertyValues
 
             foreach (var complexProperty in ComplexCollectionProperties)
             {
-                var container = GetDeclaringObject(obj, complexProperty.DeclaringType);
+                if (complexProperty.DeclaringType != declaringType)
+                {
+                    declaringType = complexProperty.DeclaringType;
+                    container = GetDeclaringObject(obj, declaringType);
+                }
+
                 var getter = container?.GetType().GetAnyProperty(complexProperty.Name)?.FindGetterProperty();
                 if (getter != null)
                 {
