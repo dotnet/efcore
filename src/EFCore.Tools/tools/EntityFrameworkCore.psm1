@@ -544,6 +544,9 @@ Register-TabExpansion Optimize-DbContext @{
 .PARAMETER FullyQualifyTypes
     Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name. Precompiled queries are not affected.
 
+.PARAMETER AllowPartial
+    Write generated files for queries that precompiled successfully even if some queries fail to precompile.
+
 .PARAMETER Project
     The project to use.
 
@@ -566,6 +569,7 @@ function Optimize-DbContext
         [switch] $PrecompileQueries,
         [switch] $NativeAot,
         [switch] $FullyQualifyTypes,
+        [switch] $AllowPartial,
         [string] $Project,
         [string] $StartupProject,
         [string] $Args)
@@ -603,6 +607,11 @@ function Optimize-DbContext
     if ($FullyQualifyTypes)
     {
         $params += '--fully-qualify-types'
+    }
+
+    if ($AllowPartial)
+    {
+        $params += '--allow-partial'
     }
 
     EF $dteProject $dteStartupProject $params $Args

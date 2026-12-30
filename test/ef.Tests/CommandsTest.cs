@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.DotNet.Cli.CommandLine;
@@ -82,5 +82,16 @@ public class CommandsTest
         }
 
         return string.Join(" ", names);
+    }
+
+    [Fact]
+    public void DbContextOptimize_allow_partial_requires_precompile_queries()
+    {
+        var app = new CommandLineApplication { Name = "ef" };
+        new RootCommand().Configure(app);
+
+        var ex = Assert.Throws<CommandException>(
+            () => app.Execute("dbcontext", "optimize", "--assembly", typeof(CommandsTest).Assembly.Location, "--allow-partial"));
+        Assert.Contains("--precompile-queries", ex.Message);
     }
 }

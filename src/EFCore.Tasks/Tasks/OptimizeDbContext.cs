@@ -38,6 +38,11 @@ public class OptimizeDbContext : OperationTaskBase
     public bool PrecompileQueries { get; set; }
 
     /// <summary>
+    ///     Write generated files for queries that precompiled successfully even if some queries fail to precompile.
+    /// </summary>
+    public bool AllowPartial { get; set; }
+
+    /// <summary>
     ///     Generated files that should be include in the build.
     /// </summary>
     [Output]
@@ -80,6 +85,11 @@ public class OptimizeDbContext : OperationTaskBase
             if (PrecompileQueries)
             {
                 AdditionalArguments.Add("--precompile-queries");
+
+                if (AllowPartial)
+                {
+                    AdditionalArguments.Add("--allow-partial");
+                }
 
                 CopyBuildHost();
             }

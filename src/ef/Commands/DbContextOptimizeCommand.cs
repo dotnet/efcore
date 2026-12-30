@@ -25,6 +25,12 @@ internal partial class DbContextOptimizeCommand
             throw new CommandException(Resources.NoScaffoldFullyQualifyTypesConflict);
         }
 
+        if (_allowPartial!.HasValue()
+            && !_precompileQueries!.HasValue())
+        {
+            throw new CommandException(Resources.MissingConditionalOption(_precompileQueries.LongName, _allowPartial.LongName));
+        }
+
         if (_precompileQueries!.HasValue())
         {
             Reporter.WriteWarning(Resources.PrecompileQueriesWarning);
@@ -50,7 +56,7 @@ internal partial class DbContextOptimizeCommand
             throw new CommandException(Resources.VersionRequired("9.0.0"));
         }
 
-        if (_fullyQualifyTypes!.HasValue()
+        if ((_fullyQualifyTypes!.HasValue() || _allowPartial!.HasValue())
             && new SemanticVersionComparer().Compare(executor.EFCoreVersion, "12.0.0") < 0)
         {
             throw new CommandException(Resources.VersionRequired("12.0.0"));
@@ -65,7 +71,8 @@ internal partial class DbContextOptimizeCommand
             _precompileQueries!.HasValue(),
             _nativeAot!.HasValue(),
             _langVersion!.Value(),
-            _fullyQualifyTypes.HasValue());
+            _fullyQualifyTypes.HasValue(),
+            _allowPartial!.HasValue());
 
         if (result != null)
         {

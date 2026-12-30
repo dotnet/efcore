@@ -20,6 +20,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             = new ResourceManager("Microsoft.EntityFrameworkCore.Tools.Properties.Resources", typeof(Resources).Assembly);
 
         /// <summary>
+        ///     Write generated files for queries that precompiled successfully even if some queries fail to precompile.
+        /// </summary>
+        public static string AllowPartialDescription
+            => GetString("AllowPartialDescription");
+
+        /// <summary>
         ///     Don't forget to copy appsettings.json alongside your bundle if you need it to apply migrations.
         /// </summary>
         public static string AppSettingsTip
