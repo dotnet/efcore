@@ -3416,7 +3416,37 @@ ORDER BY [l].[Name], [l].[Id]
     {
         await base.Queryable_in_subquery_works_when_final_projection_is_List(async);
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT [l].[Id], [l6].[Name], [l6].[Id], [l5].[c]
+FROM [Level1] AS [l]
+LEFT JOIN (
+    SELECT [l4].[c], [l4].[Id], [l4].[OneToOne_Required_PK_Date], [l4].[Level1_Required_Id], [l4].[OneToMany_Required_Inverse2Id], [l4].[OneToMany_Optional_Inverse2Id]
+    FROM (
+        SELECT 1 AS [c], [l1].[Id], [l1].[OneToOne_Required_PK_Date], [l1].[Level1_Required_Id], [l1].[OneToMany_Required_Inverse2Id], [l1].[OneToMany_Optional_Inverse2Id], ROW_NUMBER() OVER(PARTITION BY [l1].[OneToMany_Optional_Inverse2Id] ORDER BY CASE
+            WHEN [l1].[OneToOne_Required_PK_Date] IS NOT NULL AND [l1].[Level1_Required_Id] IS NOT NULL AND [l1].[OneToMany_Required_Inverse2Id] IS NOT NULL THEN [l1].[Id]
+        END) AS [row]
+        FROM [Level1] AS [l1]
+        WHERE [l1].[OneToOne_Required_PK_Date] IS NOT NULL AND [l1].[Level1_Required_Id] IS NOT NULL AND [l1].[OneToMany_Required_Inverse2Id] IS NOT NULL AND ([l1].[Level2_Name] <> N'Foo' OR [l1].[Level2_Name] IS NULL)
+    ) AS [l4]
+    WHERE [l4].[row] <= 1
+) AS [l5] ON [l].[Id] = [l5].[OneToMany_Optional_Inverse2Id]
+OUTER APPLY (
+    SELECT [l2].[Name], [l2].[Id]
+    FROM [Level1] AS [l2]
+    WHERE EXISTS (
+        SELECT 1
+        FROM [Level1] AS [l3]
+        WHERE [l3].[OneToOne_Required_PK_Date] IS NOT NULL AND [l3].[Level1_Required_Id] IS NOT NULL AND [l3].[OneToMany_Required_Inverse2Id] IS NOT NULL AND [l2].[Id] = [l3].[OneToMany_Optional_Inverse2Id] AND [l3].[Id] = CASE
+            WHEN [l5].[OneToOne_Required_PK_Date] IS NOT NULL AND [l5].[Level1_Required_Id] IS NOT NULL AND [l5].[OneToMany_Required_Inverse2Id] IS NOT NULL THEN [l5].[Id]
+        END)
+) AS [l6]
+WHERE EXISTS (
+    SELECT 1
+    FROM [Level1] AS [l0]
+    WHERE [l0].[OneToOne_Required_PK_Date] IS NOT NULL AND [l0].[Level1_Required_Id] IS NOT NULL AND [l0].[OneToMany_Required_Inverse2Id] IS NOT NULL AND [l].[Id] = [l0].[OneToMany_Optional_Inverse2Id] AND ([l0].[Level2_Name] <> N'Foo' OR [l0].[Level2_Name] IS NULL))
+ORDER BY [l].[Id]
+""");
     }
 
     public override async Task Include_after_Select(bool async)

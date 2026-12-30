@@ -135,6 +135,41 @@ WHERE [CustomerID] LIKE 'A%'"));
                 }
             });
 
+    [Theory, MemberData(nameof(IsAsyncData))] // #40149
+    public virtual Task Update_with_select_collection_used_multiple_times(bool async)
+        => TestHelpers.ExecuteWithStrategyInTransactionAsync(
+            Fixture.CreateContext,
+            (facade, transaction) => Fixture.UseTransaction(facade, transaction),
+            async context =>
+            {
+                var customers = context.Set<Customer>().Where(c => c.CustomerID == "FRANK");
+                var queryable = customers.Select(c => new
+                {
+                    c.ContactName,
+                    c.City,
+                    c.Region,
+                    c.Country,
+                    c.Orders,
+                    Queryable = context.Set<Order>().Where(o => o.CustomerID == c.CustomerID)
+                });
+
+                await Update(queryable, s => s
+                    .SetProperty(c => c.ContactName, c => c.Orders.Where(o => o.OrderID > 10800).Count().ToString())
+                    .SetProperty(c => c.City, c => c.Orders.Count().ToString())
+                    .SetProperty(c => c.Region, c => c.Queryable.Where(o => o.OrderID > 10800).Count().ToString())
+                    .SetProperty(c => c.Country, c => c.Queryable.Count().ToString()));
+
+                // The filter in one setter must not affect the next one
+                var customer = await customers.AsNoTracking().SingleAsync();
+                Assert.Equal("3", customer.ContactName);
+                Assert.Equal("15", customer.City);
+                Assert.Equal("3", customer.Region);
+                Assert.Equal("15", customer.Country);
+
+                async Task<int> Update<T>(IQueryable<T> source, Action<UpdateSettersBuilder<T>> setters)
+                    => async ? await source.ExecuteUpdateAsync(setters) : source.ExecuteUpdate(setters);
+            });
+
     protected static async Task AssertTranslationFailed(string details, Func<Task> query)
     {
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(query);

@@ -704,6 +704,24 @@ INNER JOIN (
 """);
     }
 
+    public override void QF_Correlated_Let_Composed_Over()
+    {
+        base.QF_Correlated_Let_Composed_Over();
+
+        AssertSql(
+            """
+SELECT [c].[Id], (
+    SELECT COUNT(*)
+    FROM [dbo].[GetOrdersWithMultipleProducts]([c].[Id]) AS [g0]
+    WHERE DATEPART(day, [g0].[OrderDate]) = 21) AS [Count]
+FROM [Customers] AS [c]
+WHERE EXISTS (
+    SELECT 1
+    FROM [dbo].[GetOrdersWithMultipleProducts]([c].[Id]) AS [g])
+ORDER BY [c].[Id]
+""");
+    }
+
     public override void QF_Correlated_Select_In_Anonymous()
     {
         base.QF_Correlated_Select_In_Anonymous();

@@ -1604,6 +1604,40 @@ SET "ContactName" = @p
 """);
     }
 
+    public override async Task Update_with_select_collection_used_multiple_times(bool async)
+    {
+        await base.Update_with_select_collection_used_multiple_times(async);
+
+        AssertSql(
+            """
+UPDATE "Customers" AS "c"
+SET "ContactName" = COALESCE(CAST((
+    SELECT COUNT(*)
+    FROM "Orders" AS "o"
+    WHERE "c"."CustomerID" = "o"."CustomerID" AND "o"."OrderID" > 10800) AS TEXT), ''),
+    "City" = COALESCE(CAST((
+        SELECT COUNT(*)
+        FROM "Orders" AS "o0"
+        WHERE "c"."CustomerID" = "o0"."CustomerID") AS TEXT), ''),
+    "Region" = COALESCE(CAST((
+        SELECT COUNT(*)
+        FROM "Orders" AS "o1"
+        WHERE "o1"."CustomerID" = "c"."CustomerID" AND "o1"."OrderID" > 10800) AS TEXT), ''),
+    "Country" = COALESCE(CAST((
+        SELECT COUNT(*)
+        FROM "Orders" AS "o2"
+        WHERE "o2"."CustomerID" = "c"."CustomerID") AS TEXT), '')
+WHERE "c"."CustomerID" = 'FRANK'
+""",
+            //
+            """
+SELECT "c"."CustomerID", "c"."Address", "c"."City", "c"."CompanyName", "c"."ContactName", "c"."ContactTitle", "c"."Country", "c"."Fax", "c"."Phone", "c"."PostalCode", "c"."Region"
+FROM "Customers" AS "c"
+WHERE "c"."CustomerID" = 'FRANK'
+LIMIT 2
+""");
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 

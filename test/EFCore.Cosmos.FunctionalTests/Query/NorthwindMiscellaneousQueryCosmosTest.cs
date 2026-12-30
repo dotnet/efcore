@@ -3460,7 +3460,7 @@ ORDER BY c["City"], c["id"]
         // Cosmos client evaluation. Issue #17246.
         Assert.Equal(
             CoreStrings.ExpressionParameterizationExceptionSensitive(
-                "value(Microsoft.EntityFrameworkCore.Query.NorthwindMiscellaneousQueryTestBase`1+<>c__DisplayClass179_0[Microsoft.EntityFrameworkCore.Query.NorthwindQueryCosmosFixture`1[Microsoft.EntityFrameworkCore.TestUtilities.NoopModelCustomizer]]).ss.Set().Any()"),
+                "value(Microsoft.EntityFrameworkCore.Query.NorthwindMiscellaneousQueryTestBase`1+<>c__DisplayClass202_0[Microsoft.EntityFrameworkCore.Query.NorthwindQueryCosmosFixture`1[Microsoft.EntityFrameworkCore.TestUtilities.NoopModelCustomizer]]).ss.Set().Any()"),
             (await Assert.ThrowsAsync<InvalidOperationException>(() => base.SelectMany_primitive_select_subquery(async))).Message);
 
         AssertSql();
@@ -4692,6 +4692,133 @@ OFFSET @p LIMIT @p
     public override async Task Select_correlated_subquery_filtered_returning_queryable_throws(bool async)
     {
         await base.Select_correlated_subquery_filtered_returning_queryable_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task Let_queryable_used_in_multiple_clauses(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.Let_queryable_used_in_multiple_clauses(async));
+
+        AssertSql();
+    }
+
+    public override async Task Let_queryable_projected_into_new_collection(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.Let_queryable_projected_into_new_collection(async));
+
+        AssertSql();
+    }
+
+    public override async Task Join_queryable_into_IEnumerable_member(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.Join_queryable_into_IEnumerable_member(async));
+
+        AssertSql();
+    }
+
+    public override async Task Join_queryable_into_conditional_DTO_and_collections(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.Join_queryable_into_conditional_DTO_and_collections(async));
+
+        AssertSql();
+    }
+
+    public override async Task Join_projecting_client_side_ordered_collection(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.Join_projecting_client_side_ordered_collection(async));
+
+        AssertSql();
+    }
+
+    public override async Task Nested_let_queryable_into_DTO(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.Nested_let_queryable_into_DTO(async));
+
+        AssertSql();
+    }
+
+    public override async Task Select_queryable_in_DTO_composed_over(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.Select_queryable_in_DTO_composed_over(async));
+
+        AssertSql();
+    }
+
+    public override async Task Join_projecting_local_collection_AsQueryable_into_IEnumerable_member(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.Join_projecting_local_collection_AsQueryable_into_IEnumerable_member(async));
+
+        AssertSql();
+    }
+
+    public override async Task Projecting_constant_queryable_throws(bool async)
+    {
+        await base.Projecting_constant_queryable_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task Query_root_converted_to_IEnumerable(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.Query_root_converted_to_IEnumerable(async));
+
+        AssertSql();
+    }
+
+    public override async Task Queryable_left_in_projection_throws(bool async)
+    {
+        await base.Queryable_left_in_projection_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task Let_conditional_ordered_collection_into_IEnumerable_member(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.Let_conditional_ordered_collection_into_IEnumerable_member(async));
+
+        AssertSql();
+    }
+
+    public override async Task DbSet_in_intermediate_projection(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.DbSet_in_intermediate_projection(async));
+
+        AssertSql();
+    }
+
+    public override async Task Queryable_passed_to_client_method_throws(bool async)
+    {
+        await base.Queryable_passed_to_client_method_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task Queryable_passed_to_client_method_in_projection_throws(bool async)
+    {
+        await base.Queryable_passed_to_client_method_in_projection_throws(async);
+
+        AssertSql();
+    }
+
+    protected override Task AssertUnableToTranslateMethod(Func<Task> query, string methodName)
+        // The subquery over another root entity type can't be translated, so the exception doesn't name the method.
+        => AssertTranslationFailed(query);
+
+    public override async Task Composing_over_queryable_of_single_result_throws(bool async)
+    {
+        await base.Composing_over_queryable_of_single_result_throws(async);
 
         AssertSql();
     }

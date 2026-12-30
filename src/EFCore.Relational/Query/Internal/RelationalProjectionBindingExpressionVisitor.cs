@@ -721,6 +721,9 @@ public class RelationalProjectionBindingExpressionVisitor : ExpressionVisitor
         {
             var argument = node.Arguments[i];
             arguments[i] = MatchTypes(Visit(argument), argument.Type);
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            QueryableProjectionExpression.CheckClientMethodArgument(node, i, arguments[i]);
+#pragma warning restore EF1001 // Internal EF Core API usage.
         }
 
         Expression updatedMethodCallExpression = node.Update(

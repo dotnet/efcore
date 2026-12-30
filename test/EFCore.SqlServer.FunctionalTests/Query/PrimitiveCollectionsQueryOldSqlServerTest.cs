@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
+using Xunit.Sdk;
 
 namespace Microsoft.EntityFrameworkCore.Query;
 
@@ -1675,6 +1676,13 @@ WHERE (
 
     public override Task Column_collection_Contains_over_subquery()
         => AssertCompatibilityLevelTooLow(() => base.Column_collection_Skip_Take());
+
+    public override Task Let_ordered_column_collection_composed_over()
+        => AssertCompatibilityLevelTooLow(() => base.Let_ordered_column_collection_composed_over());
+
+    // The compatibility level is too low, so the exception has a different message.
+    public override Task Column_collection_passed_to_client_method_throws()
+        => Assert.ThrowsAsync<EqualException>(base.Column_collection_passed_to_client_method_throws);
 
     public override Task Column_collection_OrderByDescending_ElementAt()
         => AssertTranslationFailed(base.Column_collection_OrderByDescending_ElementAt);

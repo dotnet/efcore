@@ -4250,7 +4250,17 @@ FROM (
     {
         await base.Complex_query_with_let_collection_SelectMany(async);
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT [l1].[Id], [l1].[Date], [l1].[Name], [l1].[OneToMany_Optional_Self_Inverse1Id], [l1].[OneToMany_Required_Self_Inverse1Id], [l1].[OneToOne_Optional_Self1Id], [l].[Id], [l].[Date], [l].[Name], [l].[OneToMany_Optional_Self_Inverse1Id], [l].[OneToMany_Required_Self_Inverse1Id], [l].[OneToOne_Optional_Self1Id]
+FROM [LevelOne] AS [l]
+LEFT JOIN (
+    SELECT [l0].[Id], [l0].[Date], [l0].[Name], [l0].[OneToMany_Optional_Self_Inverse1Id], [l0].[OneToMany_Required_Self_Inverse1Id], [l0].[OneToOne_Optional_Self1Id], [l0].[Id] AS [Id0]
+    FROM [LevelOne] AS [l0]
+    WHERE [l0].[Id] > 5
+) AS [l1] ON [l].[Id] = [l1].[Id0]
+WHERE [l].[Name] LIKE N'L1 0%'
+""");
     }
 
     public override async Task SelectMany_without_collection_selector_returning_queryable(bool async)
@@ -4273,21 +4283,40 @@ CROSS JOIN (
     {
         await base.Select_projecting_queryable_followed_by_SelectMany(async);
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT [l1].[Id], [l1].[Date], [l1].[Level1_Optional_Id], [l1].[Level1_Required_Id], [l1].[Name], [l1].[OneToMany_Optional_Inverse2Id], [l1].[OneToMany_Optional_Self_Inverse2Id], [l1].[OneToMany_Required_Inverse2Id], [l1].[OneToMany_Required_Self_Inverse2Id], [l1].[OneToOne_Optional_PK_Inverse2Id], [l1].[OneToOne_Optional_Self2Id]
+FROM [LevelOne] AS [l]
+CROSS JOIN (
+    SELECT [l0].[Id], [l0].[Date], [l0].[Level1_Optional_Id], [l0].[Level1_Required_Id], [l0].[Name], [l0].[OneToMany_Optional_Inverse2Id], [l0].[OneToMany_Optional_Self_Inverse2Id], [l0].[OneToMany_Required_Inverse2Id], [l0].[OneToMany_Required_Self_Inverse2Id], [l0].[OneToOne_Optional_PK_Inverse2Id], [l0].[OneToOne_Optional_Self2Id]
+    FROM [LevelTwo] AS [l0]
+    WHERE [l0].[Id] < 10
+) AS [l1]
+""");
     }
 
     public override async Task Select_projecting_queryable_followed_by_Join(bool async)
     {
         await base.Select_projecting_queryable_followed_by_Join(async);
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT [l0].[Id], [l0].[Level2_Optional_Id], [l0].[Level2_Required_Id], [l0].[Name], [l0].[OneToMany_Optional_Inverse3Id], [l0].[OneToMany_Optional_Self_Inverse3Id], [l0].[OneToMany_Required_Inverse3Id], [l0].[OneToMany_Required_Self_Inverse3Id], [l0].[OneToOne_Optional_PK_Inverse3Id], [l0].[OneToOne_Optional_Self3Id]
+FROM [LevelOne] AS [l]
+INNER JOIN [LevelThree] AS [l0] ON 7 = [l0].[Id]
+""");
     }
 
     public override async Task Select_projecting_queryable_in_anonymous_projection_followed_by_Join(bool async)
     {
         await base.Select_projecting_queryable_in_anonymous_projection_followed_by_Join(async);
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT [l0].[Id], [l0].[Level2_Optional_Id], [l0].[Level2_Required_Id], [l0].[Name], [l0].[OneToMany_Optional_Inverse3Id], [l0].[OneToMany_Optional_Self_Inverse3Id], [l0].[OneToMany_Required_Inverse3Id], [l0].[OneToMany_Required_Self_Inverse3Id], [l0].[OneToOne_Optional_PK_Inverse3Id], [l0].[OneToOne_Optional_Self3Id]
+FROM [LevelOne] AS [l]
+INNER JOIN [LevelThree] AS [l0] ON 7 = [l0].[Id]
+""");
     }
 
     public override async Task Complex_query_with_optional_navigations_and_client_side_evaluation(bool async)
@@ -4299,9 +4328,7 @@ CROSS JOIN (
 
     public override async Task Join_with_result_selector_returning_queryable_throws_validation_error(bool async)
     {
-        // Expression cannot be used for return type. Issue #23302.
-        await Assert.ThrowsAsync<ArgumentException>(()
-            => base.Join_with_result_selector_returning_queryable_throws_validation_error(async));
+        await base.Join_with_result_selector_returning_queryable_throws_validation_error(async);
 
         AssertSql();
     }

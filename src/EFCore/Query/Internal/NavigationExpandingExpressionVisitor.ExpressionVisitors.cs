@@ -1028,13 +1028,45 @@ public partial class NavigationExpandingExpressionVisitor
     /// <summary>
     ///     Removes custom expressions from tree and converts it to LINQ again.
     /// </summary>
-    private sealed class ReducingExpressionVisitor : ExpressionVisitor
+    private sealed class ReducingExpressionVisitor(bool forPrinting = false) : ExpressionVisitor
     {
         [return: NotNullIfNotNull(nameof(node))]
         public override Expression? Visit(Expression? node)
         {
             switch (node)
             {
+                case QueryableProjectionExpression { Operand: var clientValue } when IsClientValue(clientValue):
+                    return Visit(clientValue);
+
+                case QueryableProjectionExpression queryableProjectionExpression when !forPrinting:
+                    throw queryableProjectionExpression.CreateInvalidMaterializationException();
+
+                case MethodCallExpression { Arguments: [NavigationExpansionExpression singleResult] } materialization
+                    when IsCollectionMaterialization(materialization.Method)
+                    && FindSingleResultQueryable(singleResult) is { } queryableProjection:
+                    // Select(x => queryable).First().ToList() -> Select(x => queryable.ToList()).First().ToList()
+                    singleResult.ApplySelector(
+                        Expression.Call(
+                            EnumerableMethods.ToList.MakeGenericMethod(queryableProjection.Type.GetSequenceType()),
+                            RemoveQueryableProjections(queryableProjection)));
+
+                    return base.Visit(materialization);
+
+                // The queryable is converted to something else, e.g. with a cast to IEnumerable<T>
+                case UnaryExpression { NodeType: ExpressionType.Convert, Operand: QueryableProjectionExpression operand } convert
+                    when convert.Type.TryGetElementType(typeof(IQueryable<>)) == null:
+                    return convert.Update(VisitEnumerable(operand));
+
+                // A query is never null. Compare the query itself, so that NullCheckRemovingExpressionVisitor removes the comparison.
+                case BinaryExpression { NodeType: ExpressionType.Equal or ExpressionType.NotEqual } comparison
+                    when (comparison.Right.IsNullConstantExpression() ? comparison.Left
+                        : comparison.Left.IsNullConstantExpression() ? comparison.Right
+                        : null) is { } compared
+                    && RemoveQueryableProjections(compared) is var query
+                    && query != compared:
+                    query = Visit(query);
+                    return Expression.MakeBinary(comparison.NodeType, query, Expression.Constant(null, query.Type));
+
                 case NavigationTreeExpression navigationTreeExpression:
                     return navigationTreeExpression.GetExpression();
 
@@ -1106,6 +1138,77 @@ public partial class NavigationExpandingExpressionVisitor
                     return base.Visit(node);
             }
         }
+
+        // The queryable can be passed as an IEnumerable<T>, e.g. to ToHashSet()
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+            => node.Update(Visit(node.Object), VisitArguments(node.Arguments, node.Method));
+
+        private Expression VisitEnumerable(QueryableProjectionExpression queryableProjection)
+        {
+            var operand = RemoveQueryableProjections(queryableProjection);
+            if (operand.UnwrapTypeConversion(out _) is MethodCallExpression methodCall
+                && IsClientMethod(methodCall)
+                && !IsClientValue(methodCall))
+            {
+                throw queryableProjection.CreateInvalidMaterializationException();
+            }
+
+            // The operand can be a conditional from an earlier projection, with a queryable in its branches
+            var query = VisitAssigned(operand, typeof(IEnumerable<>).MakeGenericType(queryableProjection.Type.GetSequenceType()));
+
+            // Only a method call is translated as a subquery, so a DbSet on its own needs a ToList()
+            return query is QueryRootExpression
+                ? Expression.Call(EnumerableMethods.ToList.MakeGenericMethod(query.Type.GetSequenceType()), query)
+                : query;
+        }
+
+        protected override MemberAssignment VisitMemberAssignment(MemberAssignment node)
+            => node.Update(VisitAssigned(node.Expression, node.Member.GetMemberType()));
+
+        protected override Expression VisitNew(NewExpression node)
+            => node.Arguments.Count == 0 ? node : node.Update(VisitArguments(node.Arguments, node.Constructor!));
+
+        protected override ElementInit VisitElementInit(ElementInit node)
+            => node.Update(VisitArguments(node.Arguments, node.AddMethod));
+
+        protected override Expression VisitNewArray(NewArrayExpression node)
+            => node.NodeType == ExpressionType.NewArrayInit
+                ? node.Update(node.Expressions.Select(e => VisitAssigned(e, node.Type.GetElementType()!)))
+                : base.VisitNewArray(node);
+
+        private IEnumerable<Expression> VisitArguments(IReadOnlyList<Expression> arguments, MethodBase method)
+            => method.GetParameters().Select((p, i) => VisitAssigned(arguments[i], p.ParameterType));
+
+        private Expression VisitAssigned(Expression expression, Type targetType)
+        {
+            var visited = Visit(QueryableProjectionExpression.ConvertForAssignment(expression, targetType));
+
+            // Assign a query without the conversion if possible: translators don't look through it, e.g. for string.Join().
+            // A local collection with AsQueryable() needs the conversion, since it can't be read as an EnumerableQuery<T>.
+            return visited is UnaryExpression { NodeType: ExpressionType.Convert, Operand: MethodCallExpression query }
+                && expression.UnwrapTypeConversion(out _) is QueryableProjectionExpression
+                && targetType.IsAssignableFrom(query.Type)
+                    ? query
+                    : visited;
+        }
+
+        // A captured variable or the result of a client method is already materialized, unlike a query, also when it's projected again.
+        // It can't be materialized if it was inlined as a constant, e.g. for AsQueryable() over a local collection.
+        private static bool IsClientValue(Expression expression)
+            => RemoveQueryableProjections(expression).UnwrapTypeConversion(out _) switch
+            {
+                QueryParameterExpression or ConstantExpression { Value: null } or MemberExpression => true,
+                // A query is materialized as a List<T>, which can't be passed to the method as an IQueryable<T>
+                MethodCallExpression methodCall
+                    => IsClientMethod(methodCall)
+                    && methodCall.Method.GetParameters().Zip(methodCall.Arguments).All(
+                        x => x.First.ParameterType.TryGetElementType(typeof(IQueryable<>)) == null || IsClientValue(x.Second)),
+                ConditionalExpression conditional => IsClientValue(conditional.IfTrue) && IsClientValue(conditional.IfFalse),
+                _ => false
+            };
+
+        private static bool IsClientMethod(MethodCallExpression methodCall)
+            => methodCall.Method.DeclaringType != typeof(Queryable) && methodCall.Method.DeclaringType != typeof(Enumerable);
     }
 
     private sealed class NavigationTreeMemberPruningVisitor : ExpressionVisitor

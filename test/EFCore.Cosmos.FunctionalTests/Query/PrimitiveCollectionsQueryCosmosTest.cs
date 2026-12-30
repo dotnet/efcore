@@ -1820,6 +1820,28 @@ WHERE EXISTS (
 """);
     }
 
+    public override async Task Let_ordered_column_collection_composed_over()
+    {
+        await base.Let_ordered_column_collection_composed_over();
+
+        AssertSql(
+            """
+SELECT c["Id"], ARRAY_LENGTH(c["Ints"]) AS Count
+FROM root c
+WHERE EXISTS (
+    SELECT 1
+    FROM i IN c["Ints"]
+    WHERE (i > 1))
+""");
+    }
+
+    public override async Task Column_collection_passed_to_client_method_throws()
+    {
+        await base.Column_collection_passed_to_client_method_throws();
+
+        AssertSql();
+    }
+
     public override async Task Column_collection_OrderByDescending_ElementAt()
     {
         // 'ORDER BY' is not supported in subqueries.

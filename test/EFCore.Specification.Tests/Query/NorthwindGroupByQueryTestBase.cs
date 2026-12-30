@@ -2684,6 +2684,119 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
             assertOrder: true);
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_Select_grouping_and_ordered_elements_in_DTO_composed_over(bool async)
+    {
+        await AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.CustomerID)
+                .Select(g => new OrderGroupDto
+                {
+                    Key = g.Key,
+                    Ordered = g.OrderBy(o => o.OrderID),
+                    Enumerable = g.OrderByDescending(o => o.OrderID),
+                    Unused = g.AsQueryable().Where(o => o.OrderID > 11000)
+                })
+                .Where(x => x.Enumerable.Count() > 15)
+                .Select(x => new { x.Key, FirstId = x.Ordered.First().OrderID, LastId = x.Enumerable.First().OrderID }),
+            elementSorter: e => e.Key);
+
+        await AssertQueryScalar(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.CustomerID)
+                .Select(g => new OrderGroupDto { Grouping = g, Count = g.Count() })
+                .Where(x => x.Count > 15)
+                .OrderBy(x => x.Grouping.Key)
+                .Select(x => x.Count),
+            assertOrder: true);
+    }
+
+    private class OrderGroupDto
+    {
+        public string? Key { get; set; }
+        public int Count { get; set; }
+        public IGrouping<string?, Order> Grouping { get; set; } = null!;
+        public IOrderedEnumerable<Order> Ordered { get; set; } = null!;
+        public IEnumerable<Order> Enumerable { get; set; } = null!;
+        public IQueryable<Order> Unused { get; set; } = null!;
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_result_selector_ordered_elements_composed_over(bool async)
+    {
+        await AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.CustomerID, (key, g) => new { Key = key, Ordered = g.OrderBy(o => o.OrderID) })
+                .Where(x => x.Ordered.Count() > 15)
+                .Select(x => new { x.Key, FirstId = x.Ordered.First().OrderID }),
+            elementSorter: e => e.Key);
+
+        await AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.CustomerID, o => o.OrderID, (key, g) => new { Key = key, Ordered = g.OrderBy(id => id) })
+                .Where(x => x.Ordered.Count() > 15)
+                .Select(x => new { x.Key, FirstId = x.Ordered.First() }),
+            elementSorter: e => e.Key);
+
+        await AssertQueryScalar(
+            async,
+            ss => ss.Set<Customer>()
+                .Select(c => c.Orders
+                    .GroupBy(o => o.EmployeeID, (key, g) => new { Key = key, Ordered = g.OrderBy(o => o.OrderID) })
+                    .Count(x => x.Ordered.Count() > 1)));
+
+        await AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .Where(o => o.CustomerID!.StartsWith("A"))
+                .GroupBy(
+                    o => o.CustomerID,
+                    (key, g) => new OrderGroupDto { Key = key, Enumerable = g.OrderByDescending(o => o.OrderID) }),
+            elementSorter: e => e.Key,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Key, a.Key);
+                AssertCollection(e.Enumerable, a.Enumerable, ordered: true);
+            });
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_let_ordered_elements(bool async)
+        => AssertQuery(
+            async,
+            ss => from o in ss.Set<Order>()
+                  group o by o.CustomerID into g
+                  let ordered = g.OrderByDescending(o => o.EmployeeID)
+                  where ordered.Count() > 15
+                  select new
+                  {
+                      g.Key,
+                      FirstId = ordered.ThenBy(o => o.OrderID).First().OrderID,
+                      Dto = new OrderGroupDto { Enumerable = ordered }
+                  },
+            elementSorter: e => e.Key,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Key, a.Key);
+                Assert.Equal(e.FirstId, a.FirstId);
+                AssertCollection(e.Dto.Enumerable, a.Dto.Enumerable);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_let_ordered_elements_with_string_Join(bool async)
+        => AssertQuery(
+            async,
+            ss => from o in ss.Set<Order>()
+                  group o by o.CustomerID into g
+                  let ids = g.Select(o => o.OrderID.ToString()).OrderByDescending(id => id)
+                  where string.Join(",", ids).Length > 100
+                  select new { g.Key, Ids = string.Join(",", ids) },
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task GroupBy_let_orderby_Skip_Take(bool async)
         // Issue #17673.
         => AssertQuery(
@@ -2697,6 +2810,66 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
                 .Take(5)
                 .Select(x => new { x.g.Key, Count = x.count }),
             assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_Select_ordered_elements_composed_over_after_Take(bool async)
+    {
+        // The count has to be projected by the subquery with the Take, whether that comes after the projection or before it
+        await AssertQueryScalar(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(
+                    o => o.CustomerID,
+                    (key, g) => new OrderGroupDto { Key = key, Count = g.Count(), Enumerable = g.OrderBy(o => o.OrderID) })
+                .OrderBy(x => x.Key)
+                .Take(10)
+                .Skip(1)
+                .Select(x => x.Count),
+            assertOrder: true);
+
+        await AssertQueryScalar(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.CustomerID)
+                .OrderBy(g => g.Key)
+                .Take(10)
+                .Select(g => new OrderGroupDto { Key = g.Key, Count = g.Count(), Enumerable = g.OrderBy(o => o.OrderID) })
+                .OrderByDescending(x => x.Count)
+                .ThenBy(x => x.Key)
+                .Select(x => x.Count),
+            assertOrder: true);
+
+        await AssertInvalidMaterializationType(
+            () => AssertCount(
+                async,
+                ss => ss.Set<Order>()
+                    .GroupBy(o => o.CustomerID)
+                    .Select(g => new { Count = g.Count(), Ordered = g.OrderBy(o => o.OrderID) })
+                    .Take(10),
+                x => x.Count > 5),
+            typeof(IOrderedEnumerable<Order>).ShortDisplayName());
+
+        await AssertTranslationFailedWithDetails(
+            () => AssertQueryScalar(
+                async,
+                ss => ss.Set<Order>()
+                    .GroupBy(o => o.CustomerID)
+                    .OrderBy(g => g.Key)
+                    .Take(10)
+                    .Select(g => new OrderGroupDto { Grouping = g, Count = g.Count() })
+                    .OrderByDescending(x => x.Count)
+                    .Select(x => x.Count)),
+            CoreStrings.QuerySelectContainsGrouping);
+
+        await AssertTranslationFailedWithDetails(
+            () => AssertQueryScalar(
+                async,
+                ss => from g in ss.Set<Order>().GroupBy(o => o.CustomerID).OrderBy(g => g.Key).Take(10)
+                      let ordered = g.OrderBy(o => o.OrderID)
+                      orderby ordered.Count() descending
+                      select ordered.Count()),
+            CoreStrings.QuerySelectContainsGrouping);
+    }
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task GroupBy_let_Count_and_LongCount(bool async)

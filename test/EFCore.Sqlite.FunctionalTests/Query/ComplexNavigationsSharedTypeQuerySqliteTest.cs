@@ -21,12 +21,6 @@ public class ComplexNavigationsSharedTypeQuerySqliteTest(ComplexNavigationsShare
             (await Assert.ThrowsAsync<InvalidOperationException>(()
                 => base.Nested_SelectMany_correlated_with_join_table_correctly_translated_to_apply(async))).Message);
 
-    public override async Task Join_with_result_selector_returning_queryable_throws_validation_error(bool async)
-        => Assert.Equal(
-            SqliteStrings.ApplyNotSupported,
-            (await Assert.ThrowsAsync<InvalidOperationException>(()
-                => base.Join_with_result_selector_returning_queryable_throws_validation_error(async))).Message);
-
     public override async Task Let_let_contains_from_outer_let(bool async)
         => Assert.Equal(
             SqliteStrings.ApplyNotSupported,

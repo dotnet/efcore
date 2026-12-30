@@ -7102,6 +7102,282 @@ WHERE (
         AssertSql();
     }
 
+    public override async Task Let_queryable_used_in_multiple_clauses(bool async)
+    {
+        await base.Let_queryable_used_in_multiple_clauses(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], (
+    SELECT COUNT(*)
+    FROM [Orders] AS [o1]
+    WHERE [o1].[CustomerID] = [c].[CustomerID]), [o4].[OrderID], (
+    SELECT TOP(1) [o3].[OrderID]
+    FROM [Orders] AS [o3]
+    WHERE [c].[CustomerID] = [o3].[CustomerID]
+    ORDER BY [o3].[EmployeeID] DESC, [o3].[OrderID])
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT [o2].[OrderID], [o2].[CustomerID]
+    FROM [Orders] AS [o2]
+    WHERE [o2].[OrderID] > 11000
+) AS [o4] ON [c].[CustomerID] = [o4].[CustomerID]
+WHERE EXISTS (
+    SELECT 1
+    FROM [Orders] AS [o]
+    WHERE [o].[CustomerID] = [c].[CustomerID] AND [o].[OrderID] > 11070)
+ORDER BY (
+    SELECT COUNT(*)
+    FROM [Orders] AS [o0]
+    WHERE [o0].[CustomerID] = [c].[CustomerID]), [c].[CustomerID]
+""");
+    }
+
+    public override async Task Let_queryable_projected_into_new_collection(bool async)
+    {
+        await base.Let_queryable_projected_into_new_collection(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [o].[OrderID], [o0].[OrderID], [o1].[OrderID]
+FROM [Customers] AS [c]
+LEFT JOIN [Orders] AS [o] ON [c].[CustomerID] = [o].[CustomerID]
+LEFT JOIN [Orders] AS [o0] ON [c].[CustomerID] = [o0].[CustomerID]
+LEFT JOIN [Orders] AS [o1] ON [c].[CustomerID] = [o1].[CustomerID]
+WHERE [c].[CustomerID] LIKE N'F%'
+ORDER BY [c].[CustomerID], [o].[OrderID], [o0].[OrderID]
+""");
+    }
+
+    public override async Task Join_queryable_into_IEnumerable_member(bool async)
+    {
+        await base.Join_queryable_into_IEnumerable_member(async);
+
+        AssertSql(
+            """
+SELECT [o].[OrderID], [c].[CustomerID], [o0].[OrderID], [o0].[ProductID], [o0].[Discount], [o0].[Quantity], [o0].[UnitPrice]
+FROM [Customers] AS [c]
+INNER JOIN [Orders] AS [o] ON [c].[CustomerID] = [o].[CustomerID]
+LEFT JOIN [Order Details] AS [o0] ON [o].[OrderID] = [o0].[OrderID]
+WHERE [c].[CustomerID] LIKE N'F%'
+ORDER BY [c].[CustomerID], [o].[OrderID], [o0].[OrderID], [o0].[ProductID]
+""");
+    }
+
+    public override async Task Join_queryable_into_conditional_DTO_and_collections(bool async)
+    {
+        await base.Join_queryable_into_conditional_DTO_and_collections(async);
+
+        AssertSql(
+            """
+SELECT [o].[OrderID], CASE
+    WHEN [o].[OrderID] > 10700 THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, [c].[CustomerID], [o0].[OrderID], [o0].[ProductID], [o0].[Discount], [o0].[Quantity], [o0].[UnitPrice], [o1].[OrderID], [o1].[ProductID], [o1].[Discount], [o1].[Quantity], [o1].[UnitPrice], [o2].[OrderID], [o2].[ProductID], [o2].[Discount], [o2].[Quantity], [o2].[UnitPrice], [o3].[OrderID], [o3].[ProductID], [o3].[Discount], [o3].[Quantity], [o3].[UnitPrice], [o4].[OrderID], [o4].[ProductID], [o4].[Discount], [o4].[Quantity], [o4].[UnitPrice]
+FROM [Customers] AS [c]
+INNER JOIN [Orders] AS [o] ON [c].[CustomerID] = [o].[CustomerID]
+LEFT JOIN [Order Details] AS [o0] ON [o].[OrderID] = [o0].[OrderID]
+LEFT JOIN [Order Details] AS [o1] ON [o].[OrderID] = [o1].[OrderID]
+LEFT JOIN [Order Details] AS [o2] ON [o].[OrderID] = [o2].[OrderID]
+LEFT JOIN [Order Details] AS [o3] ON [o].[OrderID] = [o3].[OrderID]
+LEFT JOIN [Order Details] AS [o4] ON [o].[OrderID] = [o4].[OrderID]
+WHERE [c].[CustomerID] = N'FRANR'
+ORDER BY [c].[CustomerID], [o].[OrderID], [o0].[OrderID], [o0].[ProductID], [o1].[OrderID], [o1].[ProductID], [o2].[OrderID], [o2].[ProductID], [o3].[OrderID], [o3].[ProductID], [o4].[OrderID], [o4].[ProductID]
+""");
+    }
+
+    public override async Task Join_projecting_client_side_ordered_collection(bool async)
+    {
+        await base.Join_projecting_client_side_ordered_collection(async);
+
+        AssertSql(
+            """
+SELECT [o].[OrderID], [c].[CustomerID], [o0].[ProductID], [o0].[OrderID]
+FROM [Customers] AS [c]
+INNER JOIN [Orders] AS [o] ON [c].[CustomerID] = [o].[CustomerID]
+LEFT JOIN [Order Details] AS [o0] ON [o].[OrderID] = [o0].[OrderID]
+WHERE [c].[CustomerID] = N'FRANR'
+ORDER BY [c].[CustomerID], [o].[OrderID], [o0].[ProductID]
+""");
+    }
+
+    public override async Task Nested_let_queryable_into_DTO(bool async)
+    {
+        await base.Nested_let_queryable_into_DTO(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [s].[OrderID], [s].[OrderID0], [s].[ProductID], [s].[Discount], [s].[Quantity], [s].[UnitPrice], [s].[OrderID1], [s].[ProductID0], [s].[Discount0], [s].[Quantity0], [s].[UnitPrice0], [s].[c], [s].[OrderID2], [s].[ProductID1], [s].[Discount1], [s].[Quantity1], [s].[UnitPrice1]
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT [o].[OrderID], [o1].[OrderID] AS [OrderID0], [o1].[ProductID], [o1].[Discount], [o1].[Quantity], [o1].[UnitPrice], [o2].[OrderID] AS [OrderID1], [o2].[ProductID] AS [ProductID0], [o2].[Discount] AS [Discount0], [o2].[Quantity] AS [Quantity0], [o2].[UnitPrice] AS [UnitPrice0], CASE
+        WHEN [o].[OrderID] > 10500 THEN CAST(1 AS bit)
+        ELSE CAST(0 AS bit)
+    END AS [c], [o3].[OrderID] AS [OrderID2], [o3].[ProductID] AS [ProductID1], [o3].[Discount] AS [Discount1], [o3].[Quantity] AS [Quantity1], [o3].[UnitPrice] AS [UnitPrice1], [o].[CustomerID]
+    FROM [Orders] AS [o]
+    LEFT JOIN [Order Details] AS [o1] ON [o].[OrderID] = [o1].[OrderID]
+    LEFT JOIN [Order Details] AS [o2] ON [o].[OrderID] = [o2].[OrderID]
+    LEFT JOIN [Order Details] AS [o3] ON [o].[OrderID] = [o3].[OrderID]
+    WHERE (
+        SELECT COUNT(*)
+        FROM [Order Details] AS [o0]
+        WHERE [o0].[OrderID] = [o].[OrderID]) > 1
+) AS [s] ON [c].[CustomerID] = [s].[CustomerID]
+WHERE [c].[CustomerID] LIKE N'F%'
+ORDER BY [c].[CustomerID], [s].[OrderID], [s].[OrderID0], [s].[ProductID], [s].[ProductID0] DESC, [s].[OrderID1], [s].[OrderID2], [s].[ProductID1]
+""");
+    }
+
+    public override async Task Select_queryable_in_DTO_composed_over(bool async)
+    {
+        await base.Select_queryable_in_DTO_composed_over(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT COUNT(*)
+    FROM [Orders] AS [o0]
+    WHERE [o0].[CustomerID] = [c].[CustomerID])
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] LIKE N'F%' AND EXISTS (
+    SELECT 1
+    FROM [Orders] AS [o]
+    WHERE [o].[CustomerID] = [c].[CustomerID])
+""");
+    }
+
+    public override async Task Join_projecting_local_collection_AsQueryable_into_IEnumerable_member(bool async)
+    {
+        await base.Join_projecting_local_collection_AsQueryable_into_IEnumerable_member(async);
+
+        if (SqlServerTestEnvironment.IsJsonTypeSupported)
+        {
+            AssertSql(
+                """
+SELECT [o].[OrderID], CAST(CAST('[2,1]' AS json) AS json) AS [Values]
+FROM [Customers] AS [c]
+INNER JOIN [Orders] AS [o] ON [c].[CustomerID] = [o].[CustomerID]
+WHERE [c].[CustomerID] = N'FRANR'
+""");
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT [o].[OrderID], CAST(N'[2,1]' AS nvarchar(max)) AS [Values]
+FROM [Customers] AS [c]
+INNER JOIN [Orders] AS [o] ON [c].[CustomerID] = [o].[CustomerID]
+WHERE [c].[CustomerID] = N'FRANR'
+""");
+        }
+    }
+
+    public override async Task Projecting_constant_queryable_throws(bool async)
+    {
+        await base.Projecting_constant_queryable_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task Query_root_converted_to_IEnumerable(bool async)
+    {
+        await base.Query_root_converted_to_IEnumerable(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [e].[EmployeeID], [e].[City], [e].[Country], [e].[FirstName], [e].[ReportsTo], [e].[Title], [e0].[EmployeeID], [e0].[City], [e0].[Country], [e0].[FirstName], [e0].[ReportsTo], [e0].[Title]
+FROM [Customers] AS [c]
+OUTER APPLY [Employees] AS [e]
+OUTER APPLY [Employees] AS [e0]
+WHERE [c].[CustomerID] = N'ALFKI'
+ORDER BY [c].[CustomerID], [e].[EmployeeID]
+""");
+    }
+
+    public override async Task Queryable_left_in_projection_throws(bool async)
+    {
+        await base.Queryable_left_in_projection_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task Let_conditional_ordered_collection_into_IEnumerable_member(bool async)
+    {
+        await base.Let_conditional_ordered_collection_into_IEnumerable_member(async);
+
+        AssertSql(
+            """
+SELECT [o].[OrderID], CASE
+    WHEN [o].[OrderID] > 10250 THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, [o0].[OrderID], [o0].[ProductID], [o0].[Discount], [o0].[Quantity], [o0].[UnitPrice], [o1].[OrderID], [o1].[ProductID], [o1].[Discount], [o1].[Quantity], [o1].[UnitPrice], [o2].[OrderID], [o2].[ProductID], [o2].[Discount], [o2].[Quantity], [o2].[UnitPrice], [o3].[OrderID], [o3].[ProductID], [o3].[Discount], [o3].[Quantity], [o3].[UnitPrice]
+FROM [Orders] AS [o]
+LEFT JOIN [Order Details] AS [o0] ON [o].[OrderID] = [o0].[OrderID]
+LEFT JOIN [Order Details] AS [o1] ON [o].[OrderID] = [o1].[OrderID]
+LEFT JOIN [Order Details] AS [o2] ON [o].[OrderID] = [o2].[OrderID]
+LEFT JOIN [Order Details] AS [o3] ON [o].[OrderID] = [o3].[OrderID]
+WHERE [o].[OrderID] < 10255
+ORDER BY [o].[OrderID], [o0].[ProductID], [o0].[OrderID], [o1].[ProductID] DESC, [o1].[OrderID], [o2].[ProductID], [o2].[OrderID], [o3].[ProductID] DESC
+""");
+    }
+
+    public override async Task DbSet_in_intermediate_projection(bool async)
+    {
+        await base.DbSet_in_intermediate_projection(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT COUNT(*)
+    FROM [Order Details] AS [o1]
+    WHERE [o1].[OrderID] = [o].[OrderID])
+FROM [Orders] AS [o]
+WHERE [o].[OrderID] < 10250 AND EXISTS (
+    SELECT 1
+    FROM [Order Details] AS [o0]
+    WHERE [o0].[OrderID] = [o].[OrderID])
+ORDER BY [o].[OrderID]
+""",
+            //
+            """
+SELECT (
+    SELECT COUNT(*)
+    FROM [Orders] AS [o])
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] = N'ALFKI'
+""",
+            //
+            """
+SELECT (
+    SELECT COUNT(*)
+    FROM [Orders] AS [o]
+    WHERE [o].[CustomerID] = [c].[CustomerID])
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] = N'ALFKI'
+""");
+    }
+
+    public override async Task Queryable_passed_to_client_method_throws(bool async)
+    {
+        await base.Queryable_passed_to_client_method_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task Queryable_passed_to_client_method_in_projection_throws(bool async)
+    {
+        await base.Queryable_passed_to_client_method_in_projection_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task Composing_over_queryable_of_single_result_throws(bool async)
+    {
+        await base.Composing_over_queryable_of_single_result_throws(async);
+
+        AssertSql();
+    }
+
     public override async Task Select_correlated_subquery_ordered_returning_queryable_throws(bool async)
     {
         await base.Select_correlated_subquery_ordered_returning_queryable_throws(async);

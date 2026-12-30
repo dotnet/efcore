@@ -4460,6 +4460,127 @@ ORDER BY (
 """);
     }
 
+    public override async Task GroupBy_Select_grouping_and_ordered_elements_in_DTO_composed_over(bool async)
+    {
+        await base.GroupBy_Select_grouping_and_ordered_elements_in_DTO_composed_over(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], (
+    SELECT TOP(1) [o0].[OrderID]
+    FROM [Orders] AS [o0]
+    WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
+    ORDER BY [o0].[OrderID]) AS [FirstId], (
+    SELECT TOP(1) [o1].[OrderID]
+    FROM [Orders] AS [o1]
+    WHERE [o].[CustomerID] = [o1].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o1].[CustomerID] IS NULL)
+    ORDER BY [o1].[OrderID] DESC) AS [LastId]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+HAVING COUNT(*) > 15
+""",
+            //
+            """
+SELECT COUNT(*)
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+HAVING COUNT(*) > 15
+ORDER BY [o].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_result_selector_ordered_elements_composed_over(bool async)
+    {
+        await base.GroupBy_result_selector_ordered_elements_composed_over(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], (
+    SELECT TOP(1) [o0].[OrderID]
+    FROM [Orders] AS [o0]
+    WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
+    ORDER BY [o0].[OrderID]) AS [FirstId]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+HAVING COUNT(*) > 15
+""",
+            //
+            """
+SELECT [o].[CustomerID] AS [Key], (
+    SELECT TOP(1) [o0].[OrderID]
+    FROM [Orders] AS [o0]
+    WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
+    ORDER BY [o0].[OrderID]) AS [FirstId]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+HAVING COUNT(*) > 15
+""",
+            //
+            """
+SELECT (
+    SELECT COUNT(*)
+    FROM (
+        SELECT 1 AS empty
+        FROM [Orders] AS [o]
+        WHERE [c].[CustomerID] = [o].[CustomerID]
+        GROUP BY [o].[EmployeeID]
+        HAVING COUNT(*) > 1
+    ) AS [o0])
+FROM [Customers] AS [c]
+""",
+            //
+            """
+SELECT [o1].[CustomerID], [o2].[OrderID], [o2].[CustomerID], [o2].[EmployeeID], [o2].[OrderDate]
+FROM (
+    SELECT [o].[CustomerID]
+    FROM [Orders] AS [o]
+    WHERE [o].[CustomerID] LIKE N'A%'
+    GROUP BY [o].[CustomerID]
+) AS [o1]
+LEFT JOIN (
+    SELECT [o0].[OrderID], [o0].[CustomerID], [o0].[EmployeeID], [o0].[OrderDate]
+    FROM [Orders] AS [o0]
+    WHERE [o0].[CustomerID] LIKE N'A%'
+) AS [o2] ON [o1].[CustomerID] = [o2].[CustomerID] OR ([o1].[CustomerID] IS NULL AND [o2].[CustomerID] IS NULL)
+ORDER BY [o1].[CustomerID], [o2].[OrderID] DESC
+""");
+    }
+
+    public override async Task GroupBy_let_ordered_elements(bool async)
+    {
+        await base.GroupBy_let_ordered_elements(async);
+
+        AssertSql(
+            """
+SELECT [o2].[CustomerID], [o2].[c], [o1].[OrderID], [o1].[CustomerID], [o1].[EmployeeID], [o1].[OrderDate]
+FROM (
+    SELECT [o].[CustomerID], (
+        SELECT TOP(1) [o0].[OrderID]
+        FROM [Orders] AS [o0]
+        WHERE [o].[CustomerID] = [o0].[CustomerID] OR ([o].[CustomerID] IS NULL AND [o0].[CustomerID] IS NULL)
+        ORDER BY [o0].[EmployeeID] DESC, [o0].[OrderID]) AS [c]
+    FROM [Orders] AS [o]
+    GROUP BY [o].[CustomerID]
+    HAVING COUNT(*) > 15
+) AS [o2]
+LEFT JOIN [Orders] AS [o1] ON [o2].[CustomerID] = [o1].[CustomerID] OR ([o2].[CustomerID] IS NULL AND [o1].[CustomerID] IS NULL)
+ORDER BY [o2].[CustomerID], [o1].[EmployeeID] DESC
+""");
+    }
+
+    public override async Task GroupBy_let_ordered_elements_with_string_Join(bool async)
+    {
+        await base.GroupBy_let_ordered_elements_with_string_Join(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], ISNULL(STRING_AGG(CONVERT(varchar(11), [o].[OrderID]), ',') WITHIN GROUP (ORDER BY CONVERT(varchar(11), [o].[OrderID]) DESC), '') AS [Ids]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+HAVING CAST(LEN(COALESCE(STRING_AGG(CONVERT(varchar(11), [o].[OrderID]), ','), '')) AS int) > 100
+""");
+    }
+
     public override async Task GroupBy_let_orderby_Skip_Take(bool async)
     {
         await base.GroupBy_let_orderby_Skip_Take(async);
@@ -4474,6 +4595,40 @@ FROM [Orders] AS [o]
 GROUP BY [o].[CustomerID]
 ORDER BY COUNT(*) DESC, [o].[CustomerID]
 OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+""");
+    }
+
+    public override async Task GroupBy_Select_ordered_elements_composed_over_after_Take(bool async)
+    {
+        await base.GroupBy_Select_ordered_elements_composed_over_after_Take(async);
+
+        AssertSql(
+            """
+@p='10'
+@p1='1'
+
+SELECT [o0].[c]
+FROM (
+    SELECT TOP(@p) [o].[CustomerID], COUNT(*) AS [c]
+    FROM [Orders] AS [o]
+    GROUP BY [o].[CustomerID]
+    ORDER BY [o].[CustomerID]
+) AS [o0]
+ORDER BY [o0].[CustomerID]
+OFFSET @p1 ROWS
+""",
+            //
+            """
+@p='10'
+
+SELECT [o0].[c]
+FROM (
+    SELECT TOP(@p) [o].[CustomerID], COUNT(*) AS [c]
+    FROM [Orders] AS [o]
+    GROUP BY [o].[CustomerID]
+    ORDER BY [o].[CustomerID]
+) AS [o0]
+ORDER BY [o0].[c] DESC, [o0].[CustomerID]
 """);
     }
 

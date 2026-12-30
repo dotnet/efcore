@@ -354,22 +354,22 @@ public abstract class ComplexNavigationsCollectionsQueryTestBase<TFixture>(TFixt
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Queryable_in_subquery_works_when_final_projection_is_List(bool async)
-        => AssertInvalidMaterializationType(
-            () =>
-                AssertQuery(
-                    async,
-                    ss => from l1 in ss.Set<Level1>()
-                          orderby l1.Id
-                          let inner = (from l2 in l1.OneToMany_Optional1
-                                       where l2.Name != "Foo"
-                                       let innerL1s = from innerL1 in ss.Set<Level1>()
-                                                      where innerL1.OneToMany_Optional1.Any(innerL2 => innerL2.Id == l2.Id)
-                                                      select innerL1.Name
-                                       select innerL1s).FirstOrDefault()
-                          select inner.ToList(),
-                    assertOrder: true,
-                    elementAsserter: (e, a) => AssertCollection(e, a)),
-            typeof(IQueryable<string>).ShortDisplayName());
+        => AssertQuery(
+            async,
+            ss => from l1 in ss.Set<Level1>()
+                  // FirstOrDefault returns null, which ToList doesn't accept, when there are no matching elements
+                  where l1.OneToMany_Optional1.Any(l2 => l2.Name != "Foo")
+                  orderby l1.Id
+                  let inner = (from l2 in l1.OneToMany_Optional1
+                               where l2.Name != "Foo"
+                               orderby l2.Id
+                               let innerL1s = from innerL1 in ss.Set<Level1>()
+                                              where innerL1.OneToMany_Optional1.Any(innerL2 => innerL2.Id == l2.Id)
+                                              select innerL1.Name
+                               select innerL1s).FirstOrDefault()
+                  select inner.ToList(),
+            assertOrder: true,
+            elementAsserter: (e, a) => AssertCollection(e, a));
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Complex_query_with_let_collection_projection_FirstOrDefault_with_ToList_on_inner_and_outer(bool async)

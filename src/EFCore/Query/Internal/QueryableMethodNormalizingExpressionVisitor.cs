@@ -167,6 +167,13 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
                     index));
         }
 
+        if (TryNormalizeGroupByResultSelector(node) is { } groupBySelect)
+        {
+            return VisitMethodCall(groupBySelect);
+        }
+
+        node = MarkQueryableProjections(node);
+
         Expression? visitedExpression = null;
         if (method.DeclaringType == typeof(Enumerable))
         {
@@ -242,13 +249,6 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
 
         if (visitedExpression == null)
         {
-            if (method.IsGenericMethod
-                && method.GetGenericMethodDefinition() == QueryableMethods.Select)
-            {
-                var selector = node.Arguments[1].UnwrapLambdaFromQuote();
-                VerifyReturnType(selector.Body, selector.Parameters[0]);
-            }
-
             visitedExpression = base.VisitMethodCall(node);
         }
 
@@ -279,43 +279,80 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
         }
     }
 
-    private static void VerifyReturnType(Expression expression, ParameterExpression lambdaParameter)
+    // An IQueryable<T> or IOrderedEnumerable<T> can't be materialized, but it can be projected by a selector if it's composed over later,
+    // e.g. by the clauses which follow a 'let'. That's only known once navigation expansion has applied the projection,
+    // so mark it here; navigation expansion throws if it's still in the projection by then.
+    private static MethodCallExpression MarkQueryableProjections(MethodCallExpression node)
     {
-        switch (expression)
+        // FullJoin has a comparer after its result selector
+        var selectorIndex = node.Arguments.Count - (node.Method.Name == nameof(Queryable.FullJoin) ? 2 : 1);
+
+        if ((node.Method.DeclaringType != typeof(Queryable) && node.Method.DeclaringType != typeof(Enumerable))
+            || node.Method.Name is not (nameof(Queryable.Select)
+                or nameof(Queryable.SelectMany)
+                or nameof(Queryable.Join)
+                or nameof(Queryable.GroupJoin)
+                or nameof(Queryable.LeftJoin)
+                or nameof(Queryable.RightJoin)
+                or nameof(Queryable.FullJoin))
+            || !node.Arguments[selectorIndex].TryGetLambdaExpression(out var selector)
+            // The result of a collection selector is flattened rather than projected
+            || (node.Method.Name == nameof(Queryable.SelectMany) && node.Arguments.Count == 2))
         {
-            case NewExpression newExpression:
-                foreach (var argument in newExpression.Arguments)
-                {
-                    VerifyReturnType(argument, lambdaParameter);
-                }
-
-                break;
-
-            case MemberInitExpression memberInitExpression:
-                VerifyReturnType(memberInitExpression.NewExpression, lambdaParameter);
-                foreach (var memberBinding in memberInitExpression.Bindings)
-                {
-                    if (memberBinding is MemberAssignment memberAssignment)
-                    {
-                        VerifyReturnType(memberAssignment.Expression, lambdaParameter);
-                    }
-                }
-
-                break;
-
-            default:
-                if (expression.Type.TryGetElementType(typeof(IOrderedEnumerable<>)) != null
-                    || expression.Type.TryGetElementType(typeof(IQueryable<>)) != null)
-                {
-                    throw new InvalidOperationException(
-                        CoreStrings.QueryInvalidMaterializationType(
-                            new ExpressionPrinter().PrintExpression(Expression.Lambda(expression, lambdaParameter)),
-                            expression.Type.ShortDisplayName()));
-                }
-
-                break;
+            return node;
         }
+
+        var body = Mark(selector.Body, selector.ReturnType);
+        if (body == selector.Body)
+        {
+            return node;
+        }
+
+        Expression newSelector = Expression.Lambda(selector.Type, body, selector.Parameters);
+        if (node.Arguments[selectorIndex].NodeType == ExpressionType.Quote)
+        {
+            newSelector = Expression.Quote(newSelector);
+        }
+
+        return node.Update(node.Object, node.Arguments.Select((a, i) => i == selectorIndex ? newSelector : a));
+
+        Expression Mark(Expression expression, Type targetType)
+            => expression switch
+            {
+                NewExpression newExpression
+                    => newExpression.Update(
+                        newExpression.Arguments.Select(
+                            (a, i) => Mark(a, newExpression.Constructor!.GetParameters()[i].ParameterType))),
+
+                MemberInitExpression memberInitExpression
+                    => memberInitExpression.Update(
+                        (NewExpression)Mark(memberInitExpression.NewExpression, memberInitExpression.Type),
+                        memberInitExpression.Bindings.Select(b => b is MemberAssignment memberAssignment
+                            ? memberAssignment.Update(Mark(memberAssignment.Expression, memberAssignment.Member.GetMemberType()))
+                            : b)),
+
+                ConstantExpression { Value: null } => expression,
+
+                // Mark the branches separately: they keep their type that way, and either can be null
+                ConditionalExpression conditionalExpression when GetQueryableElementType(expression.Type) != null
+                    => QueryableProjectionExpression.ConvertForAssignment(
+                        Expression.Condition(
+                            conditionalExpression.Test,
+                            Mark(conditionalExpression.IfTrue, expression.Type),
+                            Mark(conditionalExpression.IfFalse, expression.Type),
+                            expression.Type),
+                        targetType),
+
+                _ when GetQueryableElementType(expression.Type) != null
+                    => QueryableProjectionExpression.ConvertForAssignment(
+                        new QueryableProjectionExpression(expression, selector.Parameters), targetType),
+
+                _ => expression
+            };
     }
+
+    private static Type? GetQueryableElementType(Type type)
+        => type.TryGetElementType(typeof(IOrderedEnumerable<>)) ?? type.TryGetElementType(typeof(IQueryable<>));
 
     private Expression? ExtractQueryMetadata(MethodCallExpression methodCallExpression)
     {
@@ -509,9 +546,13 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
                             innerArgument = unaryExpression.Operand;
                         }
 
-                        arguments[i] = Expression.Call(
-                            QueryableMethods.AsQueryable.MakeGenericMethod(genericType),
-                            innerArgument);
+                        // ThenBy requires an IOrderedQueryable<T>, e.g. over an IOrderedEnumerable<T> from a 'let'
+                        arguments[i] = queryableParameterType.IsGenericType
+                            && queryableParameterType.GetGenericTypeDefinition() == typeof(IOrderedQueryable<>)
+                                ? Expression.Convert(innerArgument, queryableParameterType)
+                                : Expression.Call(
+                                    QueryableMethods.AsQueryable.MakeGenericMethod(genericType),
+                                    innerArgument);
                     }
 
                     continue;
@@ -997,20 +1038,8 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
 
         // Find the source of the operators which follow the transparent identifier.
         var source = methodCallExpression.Arguments[0];
-        while (source is MethodCallExpression { Method.IsGenericMethod: true } sourceCall)
+        while (source is MethodCallExpression sourceCall && IsInlinedOperator(sourceCall.Method))
         {
-            var sourceMethod = sourceCall.Method.GetGenericMethodDefinition();
-            if (sourceMethod != QueryableMethods.Where
-                && sourceMethod != QueryableMethods.OrderBy
-                && sourceMethod != QueryableMethods.OrderByDescending
-                && sourceMethod != QueryableMethods.ThenBy
-                && sourceMethod != QueryableMethods.ThenByDescending
-                && sourceMethod != QueryableMethods.Skip
-                && sourceMethod != QueryableMethods.Take)
-            {
-                break;
-            }
-
             source = sourceCall.Arguments[0];
         }
 
@@ -1019,15 +1048,69 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
             || transparentIdentifierSelect.Arguments[1].UnwrapLambdaFromQuote() is not
             {
                 Parameters: [{ Type.IsGenericType: true } groupingParameter],
-                Body: NewExpression { Members: not null } transparentIdentifier
-            }
+                Body: NewExpression { Members: not null }
+                    or MemberInitExpression { NewExpression.Arguments.Count: 0 }
+                    or QueryableProjectionExpression
+            } transparentIdentifierSelector
             || groupingParameter.Type.GetGenericTypeDefinition() != typeof(IGrouping<,>)
-            || !ContainsGrouping(transparentIdentifier, groupingParameter))
+            || !ProjectionContains(transparentIdentifierSelector.Body, e => e == groupingParameter || IsQueryable(e))
+            // An anonymous type with the grouping and without a queryable is inlined over a row limit as well. Issue #39801.
+            || (ComposesOverRowLimit(methodCallExpression)
+                && (!IsGroupingInAnonymousType(transparentIdentifierSelector.Body)
+                    || ProjectionContains(transparentIdentifierSelector.Body, IsQueryable))))
         {
             return methodCallExpression;
         }
 
         return Inline(methodCallExpression);
+
+        bool IsGroupingInAnonymousType(Expression expression)
+            => expression == groupingParameter
+                || (expression is NewExpression { Members: not null } newExpression
+                    && newExpression.Arguments.Any(IsGroupingInAnonymousType));
+
+        static bool IsInlinedOperator(MethodInfo method)
+            => method.IsGenericMethod
+                && method.GetGenericMethodDefinition() is var genericMethod
+                && (genericMethod == QueryableMethods.Where
+                    || genericMethod == QueryableMethods.OrderBy
+                    || genericMethod == QueryableMethods.OrderByDescending
+                    || genericMethod == QueryableMethods.ThenBy
+                    || genericMethod == QueryableMethods.ThenByDescending
+                    || genericMethod == QueryableMethods.Skip
+                    || genericMethod == QueryableMethods.Take);
+
+        // Whether an operator is applied to the groups which are left by Skip or Take, before or after the transparent identifier.
+        // Those are in a subquery then, and an aggregate which is inlined into the operator would be applied to its rows. Issue #39801.
+        static bool ComposesOverRowLimit(MethodCallExpression operatorCall)
+        {
+            // Nothing is inlined into Count(), and a Select is applied before the subquery is needed
+            var nextMethod = operatorCall.Arguments.Count == 1
+                ? QueryableMethods.Select
+                : operatorCall.Method.GetGenericMethodDefinition();
+            var current = operatorCall.Arguments[0];
+            while (current is MethodCallExpression { Method: { IsGenericMethod: true } method } call
+                   && method.GetGenericMethodDefinition() is var currentMethod
+                   && (currentMethod == QueryableMethods.Select || IsInlinedOperator(method)))
+            {
+                current = call.Arguments[0];
+                if (currentMethod == QueryableMethods.Select)
+                {
+                    continue;
+                }
+
+                if (nextMethod != QueryableMethods.Select
+                    && (currentMethod == QueryableMethods.Take
+                        || (currentMethod == QueryableMethods.Skip && nextMethod != QueryableMethods.Take)))
+                {
+                    return true;
+                }
+
+                nextMethod = currentMethod;
+            }
+
+            return false;
+        }
 
         // Applies the operator (and the operators before it, up to the transparent identifier)
         // to the groupings instead of the transparent identifiers.
@@ -1051,7 +1134,8 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
                     arguments[i] = Expression.Quote(
                         Expression.Lambda(
                             Expression.GetFuncType(groupingParameter.Type, lambda.ReturnType),
-                            ReplacingExpressionVisitor.Replace(lambda.Parameters[0], transparentIdentifier, lambda.Body),
+                            ReplacingExpressionVisitor.Replace(
+                                lambda.Parameters[0], transparentIdentifierSelector.Body, lambda.Body),
                             groupingParameter));
                 }
             }
@@ -1059,24 +1143,70 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
             var method = operatorCall.Method.GetGenericMethodDefinition().MakeGenericMethod(genericArguments);
             return Expression.Call(method, arguments);
         }
+    }
 
-        // Whether the transparent identifier contains the grouping itself, possibly within a nested transparent identifier
-        // (as generated by multiple 'let' clauses).
-        static bool ContainsGrouping(NewExpression newExpression, ParameterExpression groupingParameter)
+    // Whether a projection contains an expression, possibly within a nested transparent identifier
+    // (as generated by multiple 'let' clauses).
+    private static bool ProjectionContains(Expression projection, Func<Expression, bool> predicate)
+        => projection switch
         {
-            for (var i = 0; i < newExpression.Arguments.Count; i++)
-            {
-                var argument = newExpression.Arguments[i];
-                if (argument == groupingParameter
-                    || (argument is NewExpression { Members: not null } nested
-                        && ContainsGrouping(nested, groupingParameter)))
-                {
-                    return true;
-                }
-            }
+            NewExpression { Members: not null } newExpression
+                => newExpression.Arguments.Any(a => ProjectionContains(a, predicate)),
 
-            return false;
+            MemberInitExpression { NewExpression.Arguments.Count: 0 } memberInitExpression
+                => memberInitExpression.Bindings.Any(
+                    b => b is MemberAssignment memberAssignment && ProjectionContains(memberAssignment.Expression, predicate)),
+
+            _ => predicate(projection)
+        };
+
+    // The queryable is converted if it's assigned to e.g. an IEnumerable<T> member
+    private static bool IsQueryable(Expression expression)
+        => GetQueryableElementType(expression.UnwrapTypeConversion(out _).Type) != null;
+
+    // Projects a queryable from a Select instead, where it can be composed over:
+    // GroupBy(k, (key, g) => new { key, Ordered = g.OrderBy(...) }) -> GroupBy(k).Select(g => new { g.Key, Ordered = g.OrderBy(...) })
+    private static MethodCallExpression? TryNormalizeGroupByResultSelector(MethodCallExpression methodCallExpression)
+    {
+        if (!methodCallExpression.Method.IsGenericMethod)
+        {
+            return null;
         }
+
+        var genericMethod = methodCallExpression.Method.GetGenericMethodDefinition();
+        var (groupByMethod, selectMethod) =
+            genericMethod == QueryableMethods.GroupByWithKeyResultSelector
+                ? (QueryableMethods.GroupByWithKeySelector, QueryableMethods.Select)
+                : genericMethod == QueryableMethods.GroupByWithKeyElementResultSelector
+                    ? (QueryableMethods.GroupByWithKeyElementSelector, QueryableMethods.Select)
+                    : genericMethod == EnumerableMethods.GroupByWithKeyResultSelector
+                        ? (EnumerableMethods.GroupByWithKeySelector, EnumerableMethods.Select)
+                        : genericMethod == EnumerableMethods.GroupByWithKeyElementResultSelector
+                            ? (EnumerableMethods.GroupByWithKeyElementSelector, EnumerableMethods.Select)
+                            : default;
+
+        if (groupByMethod == null
+            || !methodCallExpression.Arguments[^1].TryGetLambdaExpression(out var resultSelector)
+            || !ProjectionContains(resultSelector.Body, IsQueryable))
+        {
+            return null;
+        }
+
+        var groupBy = Expression.Call(
+            groupByMethod.MakeGenericMethod(methodCallExpression.Method.GetGenericArguments()[..^1]),
+            methodCallExpression.Arguments.SkipLast(1));
+
+        var grouping = Expression.Parameter(groupBy.Type.GetSequenceType(), resultSelector.Parameters[1].Name);
+        var selectorBody = new ReplacingExpressionVisitor(
+                resultSelector.Parameters,
+                [Expression.Property(grouping, nameof(IGrouping<,>.Key)), grouping])
+            .Visit(resultSelector.Body);
+
+        return Expression.Call(
+            selectMethod.MakeGenericMethod(grouping.Type, resultSelector.ReturnType),
+            groupBy,
+            Expression.Lambda(
+                Expression.GetFuncType(grouping.Type, resultSelector.ReturnType), selectorBody, grouping));
     }
 
     private static MethodCallExpression TryNormalizeJoinWithoutResultSelector(MethodCallExpression methodCallExpression)

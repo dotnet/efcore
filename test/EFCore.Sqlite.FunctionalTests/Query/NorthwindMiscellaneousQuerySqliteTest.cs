@@ -345,6 +345,11 @@ FROM (
             (await Assert.ThrowsAsync<InvalidOperationException>(()
                 => base.SelectMany_correlated_with_Select_value_type_and_DefaultIfEmpty_in_selector(async))).Message);
 
+    public override async Task Query_root_converted_to_IEnumerable(bool async)
+        => Assert.Equal(
+            SqliteStrings.ApplyNotSupported,
+            (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Query_root_converted_to_IEnumerable(async))).Message);
+
     public override async Task Concat_string_int(bool isAsync)
     {
         await base.Concat_string_int(isAsync);

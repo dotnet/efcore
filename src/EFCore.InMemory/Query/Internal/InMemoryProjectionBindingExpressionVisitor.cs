@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 
 namespace Microsoft.EntityFrameworkCore.InMemory.Query.Internal;
 
@@ -408,6 +409,9 @@ public class InMemoryProjectionBindingExpressionVisitor : ExpressionVisitor
         {
             var argument = node.Arguments[i];
             arguments[i] = MatchTypes(Visit(argument), argument.Type);
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            QueryableProjectionExpression.CheckClientMethodArgument(node, i, arguments[i]);
+#pragma warning restore EF1001 // Internal EF Core API usage.
         }
 
         Expression updatedMethodCallExpression = node.Update(
