@@ -91,8 +91,7 @@ public class WarningsConfiguration
     {
         var clone = Clone();
 
-        var builder = ImmutableSortedDictionary.CreateBuilder<int, (WarningBehavior? Behavior, LogLevel? Level)>();
-        builder.AddRange(clone._explicitBehaviors);
+        var builder = clone._explicitBehaviors.ToBuilder();
         foreach (var eventId in eventIds)
         {
             if (_explicitBehaviors.TryGetValue(eventId.Id, out var pair))
@@ -123,8 +122,7 @@ public class WarningsConfiguration
     {
         var clone = Clone();
 
-        var builder = ImmutableSortedDictionary.CreateBuilder<int, (WarningBehavior? Behavior, LogLevel? Level)>();
-        builder.AddRange(clone._explicitBehaviors);
+        var builder = clone._explicitBehaviors.ToBuilder();
 
         foreach (var (id, level) in eventsAndLevels)
         {
