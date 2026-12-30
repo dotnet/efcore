@@ -24,6 +24,62 @@ WHERE [i].[NativeTimestamp] IN (
 """);
     }
 
+    public override async Task Collections_of_type_with_configured_conversion()
+    {
+        await base.Collections_of_type_with_configured_conversion();
+
+        AssertSql(
+            """
+@orderIds1='2'
+@orderIds2='3'
+@price='1.5' (Precision = 18) (Scale = 2)
+@status='Active' (Nullable = false) (Size = 4000)
+
+SELECT TOP(2) [c].[OrderIds], [c].[Price], [c].[Statuses]
+FROM [Customer] AS [c]
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT [o].[value]
+        FROM OPENJSON([c].[OrderIds]) WITH ([value] int '$') AS [o]
+        INTERSECT
+        SELECT [o0].[Value] AS [value]
+        FROM (VALUES (@orderIds1), (@orderIds2)) AS [o0]([Value])
+    ) AS [i]) AND @price IN (
+    SELECT [p].[value]
+    FROM OPENJSON([c].[Prices]) WITH ([value] decimal(18,2) '$') AS [p]
+) AND @status IN (
+    SELECT [s].[value]
+    FROM OPENJSON([c].[Statuses]) WITH ([value] nvarchar(max) '$') AS [s]
+)
+""",
+            //
+            """
+@orderIds1='2'
+@orderIds2='3'
+@price='1.5' (Precision = 18) (Scale = 2)
+@status='Active' (Nullable = false) (Size = 4000)
+
+SELECT TOP(2) JSON_QUERY([c].[ComplexJson], '$.OrderIds') AS [OrderIds], CAST(JSON_VALUE([c].[ComplexJson], '$.Price') AS decimal(18,2)) AS [Price], JSON_QUERY([c].[ComplexJson], '$.Prices') AS [Prices], JSON_QUERY([c].[ComplexJson], '$.Statuses') AS [Statuses]
+FROM [Customer] AS [c]
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT [o].[value]
+        FROM OPENJSON(JSON_QUERY([c].[ComplexJson], '$.OrderIds')) WITH ([value] int '$') AS [o]
+        INTERSECT
+        SELECT [o0].[Value] AS [value]
+        FROM (VALUES (@orderIds1), (@orderIds2)) AS [o0]([Value])
+    ) AS [i]) AND [c].[Price] = @price AND CAST(JSON_VALUE([c].[ComplexJson], '$.Price') AS decimal(18,2)) = @price AND @price IN (
+    SELECT [p].[value]
+    FROM OPENJSON(JSON_QUERY([c].[ComplexJson], '$.Prices')) WITH ([value] decimal(18,2) '$') AS [p]
+) AND @status IN (
+    SELECT [s].[value]
+    FROM OPENJSON(JSON_QUERY([c].[ComplexJson], '$.Statuses')) WITH ([value] nvarchar(max) '$') AS [s]
+)
+""");
+    }
+
     public override async Task Captured_JSON_setters_use_model_reader(bool async)
     {
         await base.Captured_JSON_setters_use_model_reader(async);

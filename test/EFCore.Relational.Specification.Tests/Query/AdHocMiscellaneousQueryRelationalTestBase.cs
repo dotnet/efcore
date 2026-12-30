@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Globalization;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 using NameSpace1;
 
 namespace Microsoft.EntityFrameworkCore.Query
@@ -3709,6 +3711,231 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
 
         #endregion
 
+        #region 31413
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task Collections_of_type_with_configured_conversion(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context31413>(
+                seed: context =>
+                {
+                    context.AddRange(
+                        new Context31413.Customer
+                        {
+                            Id = 1,
+                            OrderIds = [new(1), new(2)],
+                            Status = Context31413.Status.Active,
+                            Statuses = [Context31413.Status.Pending, Context31413.Status.Active],
+                            Price = new(1.5m),
+                            Prices = [new(1.5m), new(2.25m)],
+                            Owned = new() { OrderIds = [new(3)] },
+                            OwnedCollection = [new() { Id = 1, OrderIds = [new(4)] }, new() { Id = 2, OrderIds = [new(5)] }],
+                            OwnedJson = new() { OrderIds = [new(13)] },
+                            Complex = new() { OrderIds = [new(6)], OptionalOrderIds = [new(7), null] },
+                            ComplexJson = new()
+                            {
+                                OrderIds = [new(8), new(9)],
+                                OptionalOrderIds = [new(10), null],
+                                Statuses = [Context31413.Status.Active],
+                                Price = new(1.5m),
+                                Prices = [new(3.75m)]
+                            },
+                            ComplexJsonCollection = [new() { OrderIds = [new(11)] }, new() { OrderIds = [new(12)] }]
+                        },
+                        new Context31413.Customer
+                        {
+                            Id = 2,
+                            OrderIds = [new(2)],
+                            Status = Context31413.Status.Active,
+                            Statuses = [Context31413.Status.Pending],
+                            ComplexJson = new() { OrderIds = [new(9)] }
+                        });
+                    return context.SaveChangesAsync();
+                });
+
+            await using (var context = contextFactory.CreateDbContext())
+            {
+                var customer = await context.Set<Context31413.Customer>().SingleAsync(c => c.Id == 1);
+                Assert.Equal([new(1), new(2)], customer.OrderIds);
+                Assert.Equal([Context31413.Status.Pending, Context31413.Status.Active], customer.Statuses);
+                Assert.Equal(new(1.5m), customer.Price);
+                Assert.Equal([new(1.5m), new(2.25m)], customer.Prices);
+                Assert.Equal([new(3)], customer.Owned.OrderIds);
+                Assert.Equal([new(4), new(5)], customer.OwnedCollection.OrderBy(o => o.Id).SelectMany(o => o.OrderIds));
+                Assert.Equal([new(13)], customer.OwnedJson.OrderIds);
+                Assert.Equal([new(6)], customer.Complex.OrderIds);
+                Assert.Equal([new(7), null], customer.Complex.OptionalOrderIds);
+                Assert.Equal([new(8), new(9)], customer.ComplexJson.OrderIds);
+                Assert.Equal([new(10), null], customer.ComplexJson.OptionalOrderIds);
+                Assert.Equal([Context31413.Status.Active], customer.ComplexJson.Statuses);
+                Assert.Equal([new(3.75m)], customer.ComplexJson.Prices);
+                Assert.Equal([new(11), new(12)], customer.ComplexJsonCollection.SelectMany(c => c.OrderIds));
+
+                customer.OrderIds.Add(new(21));
+                customer.Owned.OrderIds.Add(new(22));
+                customer.OwnedCollection.Single(o => o.Id == 2).OrderIds.Add(new(23));
+                customer.OwnedJson.OrderIds.Add(new(27));
+                customer.Complex.OrderIds.Add(new(24));
+                customer.ComplexJson.OrderIds.Add(new(25));
+                customer.ComplexJsonCollection[1].OrderIds.Add(new(26));
+                await context.SaveChangesAsync();
+            }
+
+            await using (var context = contextFactory.CreateDbContext())
+            {
+                ClearLog();
+                var customers = context.Set<Context31413.Customer>();
+                var orderId = new Context31413.OrderId(21);
+                var orderIds = new List<Context31413.OrderId> { new(21), new(25), new(99) };
+                var price = new Context31413.Price(1.5m);
+                await AssertIds(customers.Where(c => c.OrderIds.Contains(orderId)), 1);
+                await AssertIds(customers.Where(c => c.OrderIds.Intersect(orderIds).Any()), 1);
+                await AssertIds(customers.Where(c => c.Statuses.Contains(c.Status)), 1);
+                await AssertIds(customers.Where(c => c.Prices.Contains(price)), 1);
+                // The same parameter compared to a column and to a value in a JSON document, which have different types
+                await AssertIds(customers.Where(c => c.Price == price && c.ComplexJson.Price == price), 1);
+                await AssertIds(customers.Where(c => c.Owned.OrderIds.Contains(new(22))), 1);
+                await AssertIds(
+                    customers.Where(c => c.OwnedCollection.Any(o => o.OrderIds.Contains(new(23)))), 1);
+                await AssertIds(customers.Where(c => c.OwnedJson.OrderIds.Contains(new(27))), 1);
+                await AssertIds(customers.Where(c => c.Complex.OrderIds.Contains(new(24))), 1);
+                await AssertIds(customers.Where(c => c.ComplexJson.OrderIds.Contains(new(9))), 1, 2);
+                await AssertIds(customers.Where(c => c.ComplexJson.OrderIds.Any(i => orderIds.Contains(i))), 1);
+                await AssertIds(customers.Where(c => c.ComplexJson.Statuses.Contains(Context31413.Status.Active)), 1);
+                await AssertIds(customers.Where(c => c.ComplexJson.Prices.Contains(new(3.75m))), 1);
+                await AssertIds(
+                    customers.Where(c => c.ComplexJsonCollection.Any(j => j.OrderIds.Contains(new(26)))), 1);
+
+                var customer = customers.Where(c => c.Id == 2);
+                var statuses = new List<Context31413.Status> { Context31413.Status.Active };
+                Action<UpdateSettersBuilder<Context31413.Customer>> setters = s => s
+                    .SetProperty(c => c.OrderIds, orderIds)
+                    .SetProperty(c => c.Statuses, statuses)
+                    .SetProperty(c => c.ComplexJson.OrderIds, orderIds)
+                    .SetProperty(c => c.ComplexJson.OptionalOrderIds, new List<Context31413.OrderId?> { new(31), null });
+                Assert.Equal(1, async ? await customer.ExecuteUpdateAsync(setters) : customer.ExecuteUpdate(setters));
+
+                var updated = await customer
+                    .Select(c => new { c.OrderIds, c.Statuses, JsonOrderIds = c.ComplexJson.OrderIds, c.ComplexJson.OptionalOrderIds })
+                    .SingleAsync();
+                Assert.Equal(orderIds, updated.OrderIds);
+                Assert.Equal(statuses, updated.Statuses);
+                Assert.Equal(orderIds, updated.JsonOrderIds);
+                Assert.Equal([new(31), null], updated.OptionalOrderIds);
+            }
+
+            return;
+
+            async Task AssertIds(IQueryable<Context31413.Customer> query, params int[] expected)
+            {
+                var ids = query.OrderBy(c => c.Id).Select(c => c.Id);
+                Assert.Equal(expected, async ? await ids.ToListAsync() : ids.ToList());
+            }
+        }
+
+        public class Context31413(DbContextOptions options) : DbContext(options)
+        {
+            protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+            {
+                configurationBuilder.Properties<OrderId>().HaveConversion<OrderIdConverter>();
+
+                configurationBuilder.Properties<Price>().HaveConversion<PriceConverter>();
+                configurationBuilder.DefaultTypeMapping<Price>()
+                    .HasConversion<PriceConverter>()
+                    .HasJsonValueReaderWriter<JsonDecimalAsStringReaderWriter>();
+
+                configurationBuilder.Properties<Status>().HaveConversion<string>();
+                configurationBuilder.DefaultTypeMapping<Status>().HasConversion<string>();
+            }
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Customer>(b =>
+                {
+                    b.Property(c => c.Id).ValueGeneratedNever();
+                    b.OwnsOne(c => c.Owned);
+                    b.OwnsMany(
+                        c => c.OwnedCollection, o =>
+                        {
+                            o.ToTable("CustomerOwnedCollection");
+                            o.Property(i => i.Id).ValueGeneratedNever();
+                        });
+                    b.OwnsOne(c => c.OwnedJson, o => o.ToJson());
+                    b.ComplexProperty(c => c.Complex,
+                        c => c.Property(i => i.OptionalOrderIds).HasColumnName("OptionalOrders"));
+                    b.ComplexProperty(c => c.ComplexJson,
+                        c =>
+                        {
+                            c.ToJson();
+                            c.Property(i => i.OptionalOrderIds).HasJsonPropertyName("OptionalOrders");
+                        });
+                    b.ComplexCollection(c => c.ComplexJsonCollection, c => c.ToJson());
+                });
+
+            public readonly record struct OrderId(int Value);
+
+            public class OrderIdConverter() : ValueConverter<OrderId, int>(v => v.Value, v => new OrderId(v));
+
+            public readonly record struct Price(decimal Amount);
+
+            public class PriceConverter() : ValueConverter<Price, decimal>(v => v.Amount, v => new Price(v));
+
+            public sealed class JsonDecimalAsStringReaderWriter : JsonValueReaderWriter<decimal>
+            {
+                public override decimal FromJsonTyped(
+                    ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+                    => decimal.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
+
+                public override void ToJsonTyped(Utf8JsonWriter writer, decimal value, DbContext? context = null)
+                    => writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
+
+                public override Expression ConstructorExpression
+                    => Expression.New(typeof(JsonDecimalAsStringReaderWriter));
+            }
+
+            public enum Status
+            {
+                Pending,
+                Active
+            }
+
+            public class Customer
+            {
+                public int Id { get; set; }
+                public List<OrderId> OrderIds { get; set; } = [];
+                public Status Status { get; set; }
+                public List<Status> Statuses { get; set; } = [];
+                public Price Price { get; set; }
+                public Price[] Prices { get; set; } = [];
+                public OwnedType Owned { get; set; } = new();
+                public List<OwnedItem> OwnedCollection { get; set; } = [];
+                public OwnedType OwnedJson { get; set; } = new();
+                public ComplexType Complex { get; set; } = new();
+                public ComplexType ComplexJson { get; set; } = new();
+                public List<ComplexType> ComplexJsonCollection { get; set; } = [];
+            }
+
+            public class OwnedType
+            {
+                public List<OrderId> OrderIds { get; set; } = [];
+            }
+
+            public class OwnedItem
+            {
+                public int Id { get; set; }
+                public List<OrderId> OrderIds { get; set; } = [];
+            }
+
+            public class ComplexType
+            {
+                public List<OrderId> OrderIds { get; set; } = [];
+                public List<OrderId?> OptionalOrderIds { get; set; } = [];
+                public List<Status> Statuses { get; set; } = [];
+                public Price Price { get; set; }
+                public List<Price> Prices { get; set; } = [];
+            }
+        }
+
+        #endregion
     }
 }
 
