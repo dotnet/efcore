@@ -1353,21 +1353,7 @@ public sealed partial class SelectExpression : TableExpressionBase
 
                         case JsonProjectionInfo jsonProjectionInfo:
                         {
-                            var newKeyAccessInfo = new List<(IProperty?, int?, int?)>();
-                            foreach (var (keyProperty, constantKeyValue, keyProjectionIndex) in jsonProjectionInfo.KeyAccessInfo)
-                            {
-                                newKeyAccessInfo.Add(
-                                    (keyProperty, constantKeyValue,
-                                        keyProjectionIndex != null ? projectionIndexMap[keyProjectionIndex.Value] : null));
-                            }
-
-                            // The outer projection still references the same underlying JSON column; only the
-                            // index into the outer projection changes, so preserve JsonColumn for the shaper.
-                            remappedConstant = Constant(
-                                new JsonProjectionInfo(
-                                    projectionIndexMap[jsonProjectionInfo.JsonColumnIndex],
-                                    newKeyAccessInfo,
-                                    jsonProjectionInfo.JsonColumn));
+                            remappedConstant = Constant(RemapJsonProjectionInfo(jsonProjectionInfo));
                             break;
                         }
 
@@ -1383,21 +1369,8 @@ public sealed partial class SelectExpression : TableExpressionBase
                             var newChildrenProjectionInfo = new List<(JsonProjectionInfo, INavigation)>();
                             foreach (var childProjectionInfo in queryableJsonProjectionInfo.ChildrenProjectionInfo)
                             {
-                                var newKeyAccessInfo = new List<(IProperty?, int?, int?)>();
-                                foreach (var (keyProperty, constantKeyValue, keyProjectionIndex) in childProjectionInfo.JsonProjectionInfo
-                                             .KeyAccessInfo)
-                                {
-                                    newKeyAccessInfo.Add(
-                                        (keyProperty, constantKeyValue,
-                                            keyProjectionIndex != null ? projectionIndexMap[keyProjectionIndex.Value] : null));
-                                }
-
                                 newChildrenProjectionInfo.Add(
-                                    (new JsonProjectionInfo(
-                                            projectionIndexMap[childProjectionInfo.JsonProjectionInfo.JsonColumnIndex],
-                                            newKeyAccessInfo,
-                                            childProjectionInfo.JsonProjectionInfo.JsonColumn),
-                                        childProjectionInfo.Navigation));
+                                    (RemapJsonProjectionInfo(childProjectionInfo.JsonProjectionInfo), childProjectionInfo.Navigation));
                             }
 
                             remappedConstant = Constant(
@@ -1422,6 +1395,20 @@ public sealed partial class SelectExpression : TableExpressionBase
                 innerShaperExpression = entityShaperNullableMarkingExpressionVisitor!.Visit(innerShaperExpression);
 
                 return innerShaperExpression;
+
+                // The JSON column and the key columns are at other indexes in the outer projection
+                JsonProjectionInfo RemapJsonProjectionInfo(JsonProjectionInfo jsonProjectionInfo)
+                {
+                    var newKeyAccessInfo = new List<(IProperty? KeyProperty, int? ConstantKeyValue, int? KeyProjectionIndex)>();
+                    foreach (var (keyProperty, constantKeyValue, keyProjectionIndex) in jsonProjectionInfo.KeyAccessInfo)
+                    {
+                        newKeyAccessInfo.Add(
+                            (keyProperty, constantKeyValue,
+                                keyProjectionIndex != null ? projectionIndexMap[keyProjectionIndex.Value] : null));
+                    }
+
+                    return new JsonProjectionInfo(projectionIndexMap[jsonProjectionInfo.JsonColumnIndex], newKeyAccessInfo);
+                }
             }
         }
 
@@ -1588,7 +1575,7 @@ public sealed partial class SelectExpression : TableExpressionBase
                     throw new UnreachableException("Unexpected structural type when building JSON projection.");
             }
 
-            return Constant(new JsonProjectionInfo(jsonColumnIndex, keyAccessInfo, jsonQueryExpression.JsonColumn.Column));
+            return Constant(new JsonProjectionInfo(jsonColumnIndex, keyAccessInfo));
         }
 
         static IReadOnlyList<IProperty> GetMappedKeyProperties(IKey key)
