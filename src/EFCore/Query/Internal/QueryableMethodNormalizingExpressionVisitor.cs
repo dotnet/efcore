@@ -364,14 +364,16 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
 
                 // For named query filters
                 case nameof(EntityFrameworkQueryableExtensions.IgnoreQueryFilters)
-                    when methodCallExpression.Arguments is
-                    [
-                        var source,
-                        ConstantExpression { Value: IReadOnlyCollection<string> filterKeys }
-                    ]:
+                    when methodCallExpression.Arguments is [var source, var filterKeysExpression]:
                 {
+                    if (filterKeysExpression is not ConstantExpression { Value: var filterKeysValue })
+                    {
+                        throw new InvalidOperationException(
+                            CoreStrings.ArgumentNotConstant("filterKeys", nameof(EntityFrameworkQueryableExtensions.IgnoreQueryFilters)));
+                    }
+
                     var visitedExpression = Visit(source);
-                    if (filterKeys?.Count > 0)
+                    if (filterKeysValue is IReadOnlyCollection<string> { Count: > 0 } filterKeys)
                     {
                         _queryCompilationContext.IgnoredQueryFilters ??= [];
                         _queryCompilationContext.IgnoredQueryFilters.UnionWith(filterKeys);

@@ -37,6 +37,22 @@ public abstract class AdHocQueryFiltersQueryTestBase(NonSharedFixture fixture)
     }
 
     [Fact]
+    public virtual async Task Named_query_filters_ignore_with_nonconstant_filter_keys_throws()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context8576_NamedFilters>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var query = EF.CompileQuery(
+            (Context8576_NamedFilters context, string filterName)
+                => context.Entities.IgnoreQueryFilters(new[] { filterName }));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => query(context, "ActiveFilter").ToList());
+        Assert.Equal(
+            CoreStrings.ArgumentNotConstant("filterKeys", nameof(EntityFrameworkQueryableExtensions.IgnoreQueryFilters)),
+            exception.Message);
+    }
+
+    [Fact]
     public virtual async Task Named_query_filters_caching()
     {
         var cacheLog = new List<string>();
