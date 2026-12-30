@@ -19,6 +19,7 @@ namespace Microsoft.Data.Sqlite;
 
 internal class SqliteDataRecord(
     sqlite3_stmt stmt,
+    int fieldCount,
     bool hasRows,
     SqliteConnection connection,
     Action<int> addChanges,
@@ -48,8 +49,7 @@ internal class SqliteDataRecord(
     public virtual object this[int ordinal]
         => GetValue(ordinal);
 
-    public override int FieldCount
-        => sqlite3_column_count(Handle);
+    public override int FieldCount { get; } = fieldCount;
 
     public sqlite3_stmt Handle { get; } = stmt;
 
