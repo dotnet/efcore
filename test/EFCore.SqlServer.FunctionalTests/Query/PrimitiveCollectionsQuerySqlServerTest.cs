@@ -1850,7 +1850,7 @@ WHERE EXISTS (
         await AssertQuery(ss => ss.Set<PrimitiveCollectionsEntity>().Where(e => e.NullableInts!.Contains(item)));
 
         // JSON_CONTAINS would miss null matches, so this must fall back to OPENJSON
-        Assert.DoesNotContain(\"JSON_CONTAINS\", Fixture.TestSqlLoggerFactory.SqlStatements[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("JSON_CONTAINS", Fixture.TestSqlLoggerFactory.SqlStatements[0], StringComparison.Ordinal);
     }
 
     public override async Task Column_collection_of_strings_Contains()
