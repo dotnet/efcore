@@ -355,13 +355,10 @@ public abstract class EntryPropertyValues : PropertyValues
 
         var cloned = new ArrayPropertyValues(InternalEntry, values, nullValues);
 
+        // A null collection is set too, so that the copy doesn't keep a collection created with the object
         foreach (var complexProperty in ComplexCollectionProperties)
         {
-            var collection = (IList?)GetValueInternal(InternalEntry, complexProperty);
-            if (collection != null)
-            {
-                cloned[complexProperty] = collection;
-            }
+            cloned[complexProperty] = (IList?)GetValueInternal(InternalEntry, complexProperty);
         }
 
         return cloned;

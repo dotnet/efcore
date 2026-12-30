@@ -413,6 +413,17 @@ public static class RelationalTypeBaseExtensions
                 return containerColumnName;
             }
 
+            // Like the columns of its properties, the default container column of a complex property nested in a complex type
+            // that isn't mapped to JSON is prefixed with the names of the containing complex properties
+            if (hasDefaultName
+                && typeBase is IReadOnlyComplexType { ComplexProperty.DeclaringType: IReadOnlyComplexType declaringComplexType })
+            {
+                containerColumnName = Uniquifier.Truncate(
+                    RelationalPropertyExtensions.CreateComplexPrefix(declaringComplexType, storeObject)
+                        .Append(containerColumnName).ToString(),
+                    typeBase.Model.GetMaxIdentifierLength());
+            }
+
             if (storeObject.StoreObjectType is StoreObjectType.Function or StoreObjectType.SqlQuery)
             {
                 return containerColumnName;
@@ -500,6 +511,23 @@ public static class RelationalTypeBaseExtensions
         => typeBase is IReadOnlyComplexType complexType
             ? complexType.ComplexProperty.Name
             : ((IReadOnlyEntityType)typeBase).FindOwnership()?.PrincipalToDependent?.Name;
+
+    // In the default table mapping the default container column of a complex property nested in a complex type
+    // that isn't mapped to JSON is prefixed with the names of the containing complex properties, like the columns of its properties.
+    // A complex type in a JSON document is mapped to the column of the document.
+    internal static string? GetDefaultMappingContainerColumnName(this IReadOnlyTypeBase typeBase)
+        => typeBase.FindAnnotation(RelationalAnnotationNames.ContainerColumnName) switch
+        {
+            null when typeBase is IReadOnlyComplexType { ComplexProperty.DeclaringType: var declaringType }
+                && declaringType.IsMappedToJson()
+                => declaringType.GetDefaultMappingContainerColumnName(),
+            { Value: "" } when typeBase is IReadOnlyComplexType
+                {
+                    ComplexProperty: { DeclaringType: IReadOnlyComplexType declaringComplexType } complexProperty
+                }
+                => RelationalPropertyExtensions.GetDefaultMappingColumnName(declaringComplexType, complexProperty.Name),
+            _ => typeBase.GetContainerColumnName()
+        };
 
     /// <summary>
     ///     Sets the name of the container column to which the type is mapped.
