@@ -664,6 +664,84 @@ Assert.Equal("Hobart", address.JsonOwnedCity);
     }
 
     [Fact]
+    public virtual async Task Json_complex_properties_nested_in_table_split_complex_property()
+    {
+        var contextFactory = await InitializeNonSharedTest<NestedJsonContext>(seed: NestedJsonContext.SeedAsync);
+        var options = contextFactory.GetOptions();
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.NestedJsonContext(dbContextOptions);
+
+var orders = await context.Orders.OrderBy(o => o.Id).ToListAsync();
+Assert.Equal(2, orders.Count);
+Assert.Equal("Express", orders[0].Shipping!.Carrier);
+Assert.Equal("Sydney", orders[0].Shipping!.Address!.City);
+Assert.Equal("AU", orders[0].Shipping!.Address!.Country.Code);
+Assert.Equal(["Perth", "Hobart"], orders[0].Shipping!.Stops.Select(s => s.City));
+Assert.Null(orders[1].Shipping);
+
+var shipping = await context.Orders.Where(o => o.Shipping!.Address!.City == "Sydney").Select(o => o.Shipping).SingleAsync();
+Assert.Equal("AU", shipping!.Address!.Country.Code);
+Assert.Equal(2, shipping.Stops.Count);
+""",
+            typeof(NestedJsonContext),
+            options);
+    }
+
+    public class NestedJsonContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<NestedJsonOrder> Orders { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<NestedJsonOrder>(b =>
+            {
+                b.Property(o => o.Id).ValueGeneratedNever();
+                b.ComplexProperty(
+                    o => o.Shipping, sb =>
+                    {
+                        sb.ComplexProperty(s => s.Address, ab => ab.ToJson());
+                        sb.ComplexCollection(s => s.Stops, ab => ab.ToJson());
+                    });
+            });
+
+        public static Task SeedAsync(NestedJsonContext context)
+        {
+            context.Orders.AddRange(
+                new NestedJsonOrder
+                {
+                    Id = 1,
+                    Shipping = new NestedJsonShipping
+                    {
+                        Carrier = "Express",
+                        Address = new OwnedAddress { City = "Sydney", Country = new OwnedCountry { Code = "AU" } },
+                        Stops =
+                        [
+                            new OwnedAddress { City = "Perth", Country = new OwnedCountry { Code = "AU" } },
+                            new OwnedAddress { City = "Hobart", Country = new OwnedCountry { Code = "AU" } }
+                        ]
+                    }
+                },
+                new NestedJsonOrder { Id = 2 });
+
+            return context.SaveChangesAsync();
+        }
+    }
+
+    public class NestedJsonOrder
+    {
+        public int Id { get; set; }
+        public NestedJsonShipping? Shipping { get; set; }
+    }
+
+    public class NestedJsonShipping
+    {
+        public string Carrier { get; set; } = null!;
+        public OwnedAddress? Address { get; set; }
+        public List<OwnedAddress> Stops { get; set; } = [];
+    }
+
+    [Fact]
     public virtual async Task Materialize_sealed_entity()
     {
         var contextFactory = await InitializeNonSharedTest<SealedContext>(

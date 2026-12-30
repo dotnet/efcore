@@ -3,6 +3,7 @@
 
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using static System.Linq.Expressions.Expression;
 
 namespace Microsoft.EntityFrameworkCore.Query.Internal;
@@ -137,10 +138,22 @@ public class StructuralTypeMaterializerSource : IStructuralTypeMaterializerSourc
             Expression materializeExpression,
             MethodCallExpression getValueBufferExpression)
         {
-            // Get all scalar properties of the complex type (including nested ones).
-            var allScalarProperties = complexType.GetFlattenedProperties().ToList();
+            // Get all scalar properties of the complex type (including nested ones). The nested
+            // complex types that aren't read directly (e.g. mapped to JSON in relational) are
+            // checked as a whole, as their properties aren't read.
+            var nullCheckProperties = complexType.GetNullCheckProperties(ReadComplexTypeDirectly).ToList();
+            var requiredProperty = nullCheckProperties.FindIdentifyingProperty();
 
-            var requiredProperty = allScalarProperties.Where(p => !p.IsNullable).FirstOrDefault();
+            // Without properties to check, e.g. for a complex type with only
+            // complex collections in PropertyValues.ToObject(), the complex type
+            // is materialized and whether it's null is determined separately
+            if (nullCheckProperties.Count == 0)
+            {
+                return clrType.IsNullableType()
+                    ? Convert(materializeExpression, clrType)
+                    : materializeExpression;
+            }
+
             var nullCheck = requiredProperty is not null
                 // If there's a required property, it's enough to check just that one for null.
                 ? Equal(
@@ -148,10 +161,11 @@ public class StructuralTypeMaterializerSource : IStructuralTypeMaterializerSourc
                         typeof(object), requiredProperty.GetIndex(), requiredProperty),
                     Constant(null, typeof(object)))
                 // Create null checks for all scalar properties.
-                : allScalarProperties
+                : nullCheckProperties
                     .Select(p =>
                         Equal(
-                            getValueBufferExpression.CreateValueBufferReadValueExpression(typeof(object), p.GetIndex(), p),
+                            getValueBufferExpression.CreateValueBufferReadValueExpression(
+                                typeof(object), p.Property.GetIndex(), p.Property),
                             Constant(null, typeof(object))))
                     .Aggregate(AndAlso);
 
@@ -597,10 +611,13 @@ public class StructuralTypeMaterializerSource : IStructuralTypeMaterializerSourc
         // GetMaterializer only gets called from the model/change tracking, and not from the materializer;
         // all such usages assume non-nullable materialization (i.e. no checking of scalar properties is needed
         // for complex types)
+        var materializeExpression = ((IStructuralTypeMaterializerSource)this).CreateMaterializeExpression(
+            new StructuralTypeMaterializerSourceParameters(complexType, "instance", complexType.ClrType, IsNullable: false, null),
+            materializationContextParameter);
+
+        // A struct is boxed to be returned as an object
         return Lambda<Func<MaterializationContext, object>>(
-                ((IStructuralTypeMaterializerSource)this).CreateMaterializeExpression(
-                    new StructuralTypeMaterializerSourceParameters(complexType, "instance", complexType.ClrType, IsNullable: false, null),
-                    materializationContextParameter),
+                materializeExpression.Type.IsValueType ? Convert(materializeExpression, typeof(object)) : materializeExpression,
                 materializationContextParameter)
             .Compile();
     }

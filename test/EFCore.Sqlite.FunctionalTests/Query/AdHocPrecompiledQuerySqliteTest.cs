@@ -9,6 +9,9 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class AdHocPrecompiledQuerySqliteTest(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
     : AdHocPrecompiledQueryRelationalTestBase(fixture, testOutputHelper)
 {
+    public override async Task Json_complex_properties_nested_in_table_split_complex_property()
+        => await base.Json_complex_properties_nested_in_table_split_complex_property();
+
     public override async Task Materialize_using_compiled_model_unsafe_accessors()
     {
         await base.Materialize_using_compiled_model_unsafe_accessors();

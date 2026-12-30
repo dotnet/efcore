@@ -1432,11 +1432,8 @@ f1 = bool (int i) =>
                         Lambda<Func<int, int>>(Add(inner, lifted), inner)))),
             """
 {
-    var f = int (int _1_not_valid_0) =>
-    {
-        var _1_not_valid_ = 8;
-        return _1_not_valid_0 + _1_not_valid_;
-    };
+    var _1_not_valid_ = 8;
+    var f = int (int _1_not_valid_0) => _1_not_valid_0 + _1_not_valid_;
 }
 """);
     }
@@ -1448,7 +1445,7 @@ f1 = bool (int i) =>
         var lifted = Parameter(typeof(int), "i");
         var inner = Parameter(typeof(int), "i");
 
-        // The lifted variable is declared in the lambda body next to the parameter, so the same name would not compile (CS0136)
+        // The lifted variable is declared in the scope containing the lambda, so the same name would not compile (CS0136)
         // even though the original names match exactly
         AssertStatement(
             Block(
@@ -1461,11 +1458,8 @@ f1 = bool (int i) =>
                         Lambda<Func<int, int>>(Add(inner, lifted), inner)))),
             """
 {
-    var f = int (int i0) =>
-    {
-        var i = 8;
-        return i0 + i;
-    };
+    var i = 8;
+    var f = int (int i0) => i0 + i;
 }
 """);
     }
@@ -1582,11 +1576,8 @@ f1 = bool (int i) =>
                 Call(ReturnsIntWithParamMethod, captured)),
             """
 {
-    f = int (int x00) =>
-    {
-        var x0 = LinqToCSharpSyntaxTranslatorTest.Foo();
-        return x00;
-    };
+    var x0 = LinqToCSharpSyntaxTranslatorTest.Foo();
+    f = int (int x00) => x00;
     LinqToCSharpSyntaxTranslatorTest.ReturnsIntWithParam(x);
 }
 """);
@@ -2036,6 +2027,52 @@ int () =>
     return LinqToCSharpSyntaxTranslatorTest.ReturnsIntWithParam(LinqToCSharpSyntaxTranslatorTest.Bar());
 }
 """);
+
+    [Fact]
+    public void Statements_lifted_before_lambda_are_not_moved_into_lambda_body()
+    {
+        // The last variable is declared in the scope containing the lambda, so it can't have the name of the one in the lambda (CS0136)
+        var i = Parameter(typeof(int), "i");
+        var j = Parameter(typeof(int), "j");
+        var k = Parameter(typeof(int), "k");
+        var f = Parameter(typeof(Func<int>), "f");
+        var otherK = Parameter(typeof(int), "k");
+
+        AssertStatement(
+            Block(
+                variables: [i],
+                Assign(
+                    i, Block(
+                        variables: [j, f],
+                        Assign(j, Call(FooMethod)),
+                        Assign(
+                            f, Lambda<Func<int>>(
+                                Call(
+                                    ReturnsIntWithParamMethod,
+                                    Block(
+                                        variables: [k],
+                                        Assign(k, Call(BarMethod)),
+                                        k)))),
+                        Add(
+                            j,
+                            Block(
+                                variables: [otherK],
+                                Assign(otherK, Call(FooMethod)),
+                                Call(ReturnsIntWithParamMethod, otherK)))))),
+            """
+{
+    var j = LinqToCSharpSyntaxTranslatorTest.Foo();
+    var f = int () =>
+    {
+        var k = LinqToCSharpSyntaxTranslatorTest.Bar();
+        return LinqToCSharpSyntaxTranslatorTest.ReturnsIntWithParam(k);
+    };
+    var lifted = j;
+    var k0 = LinqToCSharpSyntaxTranslatorTest.Foo();
+    var i = lifted + LinqToCSharpSyntaxTranslatorTest.ReturnsIntWithParam(k0);
+}
+""");
+    }
 
     [Fact]
     public void Do_not_lift_block_in_lambda_body()

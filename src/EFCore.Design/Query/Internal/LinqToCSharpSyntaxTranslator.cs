@@ -1619,8 +1619,8 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
             // A parameter that already had the same name as a variable in scope keeps shadowing it, as before
             // (Variable_with_same_name_in_lambda_does_not_get_renamed). What must not happen is a collision that sanitization
-            // itself creates, or one with a lifted variable, whose declaration is emitted inside the lambda body: either would
-            // rebind references to that variable. The same goes for the caller's own declarations and for captured variables,
+            // itself creates, or one with a lifted variable, whose declaration is emitted in the scope containing the lambda: either
+            // would rebind references to that variable. The same goes for the caller's own declarations and for captured variables,
             // which the lambda body refers to by name.
             if (IsCallerDeclaredName(name)
                 || !lambdaParameterNames.Add(name)
@@ -1637,11 +1637,21 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             stackFrame.VariableNames.Add(name);
         }
 
+        // What's lifted out of the lambda's body goes into the lambda, unlike what's already lifted out of the expression containing it
+        var parentLiftedState = _liftedState;
+        _liftedState = parentLiftedState.CreateChild();
+
         var body = Translate(node.Body);
         var expressionBody = body as ExpressionSyntax;
         var blockBody = body as BlockSyntax;
 
-        if (_liftedState.Statements.Count > 0)
+        StatementSyntax[] liftedStatements = [.. _liftedState.UnassignedVariableDeclarations, .. _liftedState.Statements];
+
+        // A variable declared later in the scope containing the lambda can't have the same name as one in the lambda (CS0136)
+        parentLiftedState.VariableNames.UnionWith(_liftedState.VariableNames);
+        _liftedState = parentLiftedState;
+
+        if (liftedStatements.Length > 0)
         {
             Check.DebugAssert(node.ReturnType != typeof(void));
 
@@ -1649,17 +1659,15 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             {
                 // If the lambda body was an expression that had lifted statements (e.g. some block in expression context), we need to create
                 // a block to contain these statements
-                blockBody = Block(_liftedState.Statements.Append(ReturnStatement(expressionBody)));
+                blockBody = Block(liftedStatements.Append(ReturnStatement(expressionBody)));
                 expressionBody = null;
             }
             else
             {
                 // If the lambda body was already a block, we just prepend lifted statements to the ones already existing in the block
                 Check.DebugAssert(blockBody != null, "expressionBody != null || blockBody != null");
-                blockBody = Block(_liftedState.Statements.Concat(blockBody.Statements));
+                blockBody = Block(liftedStatements.Concat(blockBody.Statements));
             }
-
-            _liftedState.Statements.Clear();
         }
 
         // Note that we always explicitly include the parameters' types.

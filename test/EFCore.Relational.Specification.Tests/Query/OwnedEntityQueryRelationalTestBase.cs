@@ -1525,7 +1525,7 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
 
     #region Complex properties on owned types
 
-    [Fact(Skip = "Issue #35701")]
+    [Fact]
     public virtual async Task Optional_owned_reference_with_only_complex_property()
     {
         var contextFactory = await InitializeNonSharedTest<ContextOwnedComplex>(
@@ -1990,7 +1990,7 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         => AssertUpdateNullableComplexProperty(
             initialValue: "Old", o => o.Outer!.Inner.Flag = null, expectedValue: "Old", expectedFlag: null);
 
-    [Fact(Skip = "Issue #35701")]
+    [Fact]
     public virtual async Task Optional_owned_reference_with_null_scalars_and_complex_property()
     {
         var contextFactory = await InitializeNonSharedTest<ContextOwnedComplex>(

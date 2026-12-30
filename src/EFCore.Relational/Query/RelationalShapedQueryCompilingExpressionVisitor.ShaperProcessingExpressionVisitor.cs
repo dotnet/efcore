@@ -1909,7 +1909,9 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
             if (structuralProperty is { IsCollection: true })
             {
-                var collectionClrType = structuralProperty.GetMemberInfo(forMaterialization: true, forSet: true).GetMemberType();
+                // There's no member to set for a collection without a setter
+                MemberInfo? collectionMember = structuralProperty.GetMemberInfo(forMaterialization: true, forSet: true);
+                var collectionClrType = collectionMember?.GetMemberType() ?? structuralProperty.ClrType;
                 var materializeJsonEntityCollectionMethodCall =
                     Call(
                         MaterializeJsonEntityCollectionMethodInfo.MakeGenericMethod(
@@ -2575,6 +2577,30 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             }
         }
 
+        private sealed class NestedJsonComplexPropertyReplacingExpressionVisitor(Dictionary<IComplexProperty, Expression> values)
+            : ExpressionVisitor
+        {
+            // The member can be a readonly field, which can only be assigned using EF's Assign, e.g. the field of the placeholder's
+            // complex property, or of a complex property containing it whose materialization includes the placeholder
+            protected override Expression VisitBinary(BinaryExpression node)
+            {
+                if (node is { NodeType: ExpressionType.Assign, Left: MemberExpression member })
+                {
+                    var right = Visit(node.Right);
+                    return right == node.Right ? node : member.Assign(right);
+                }
+
+                return base.VisitBinary(node);
+            }
+
+            protected override Expression VisitExtension(Expression node)
+                => node is NestedJsonComplexPropertyExpression placeholder
+                    && values.TryGetValue(placeholder.ComplexProperty, out var value)
+                        ? value.Type == placeholder.Type ? value : Convert(value, placeholder.Type)
+                        // The placeholders are assigned in the materializer, outside other extension nodes
+                        : node;
+        }
+
         /// <summary>
         ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
         ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -2598,12 +2624,33 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 }
                 && GetProjectionIndex(projectionBindingExpression) is Dictionary<IPropertyBase, int> propertyMap)
             {
+                Dictionary<IComplexProperty, Expression>? nestedJsonValues = null;
                 foreach (var (property, projectionIndex) in propertyMap)
                 {
                     if (property is IComplexProperty { ComplexType: var complexType } complexProperty
                         && complexType.IsMappedToJson())
                     {
                         var jsonReaderDataVariable = GenerateJsonReader(projectionIndex, complexType);
+
+                        if (complexProperty.DeclaringType is IComplexType declaringComplexType
+                            && !declaringComplexType.IsMappedToJson())
+                        {
+                            // A JSON complex property nested in complex types mapped to columns (table splitting).
+                            // The materializer of the containing complex type assigns a placeholder for it,
+                            // which is replaced by the JSON shaper
+                            var value = Visit(
+                                CreateJsonShapers(
+                                    complexType,
+                                    complexProperty.ClrType,
+                                    nullable: shaper.IsNullable || complexProperty.IsNullable,
+                                    jsonReaderDataVariable,
+                                    keyValuesParameter: null,
+                                    containerEntityExpression: null,
+                                    structuralProperty: complexProperty));
+
+                            (nestedJsonValues ??= [])[complexProperty] = value;
+                            continue;
+                        }
 
                         var shaperResult = CreateJsonShapers(
                             complexType,
@@ -2618,26 +2665,26 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                         expressions.Add(visitedShaperResult);
                     }
                 }
+
+                if (nestedJsonValues != null)
+                {
+                    var placeholderReplacer = new NestedJsonComplexPropertyReplacingExpressionVisitor(nestedJsonValues);
+                    for (var i = 0; i < expressions.Count; i++)
+                    {
+                        expressions[i] = placeholderReplacer.Visit(expressions[i]);
+                    }
+                }
             }
         }
 
-        private ParameterExpression GenerateJsonReader(int jsonColumnIndex, ITypeBase structuralType, IColumnBase? jsonColumn = null)
+        private ParameterExpression GenerateJsonReader(int jsonColumnIndex, ITypeBase structuralType)
         {
             Check.DebugAssert(structuralType.IsMappedToJson());
 
-            if (jsonColumn is null)
-            {
-                var jsonColumnName = structuralType.GetContainerColumnName()!;
-                jsonColumn = structuralType.ContainingEntityType.GetQueryMappings()
-                        .Select(m => structuralType is IComplexType complexType
-                            ? m.Table.FindColumn(complexType.ComplexProperty)
-                            : m.Table.FindColumn(jsonColumnName))
-                        .FirstOrDefault(c => c is not null)
-                    ?? throw new UnreachableException(
-                        $"Could not find JSON container column '{jsonColumnName}' for entity type '{structuralType.DisplayName()}'.");
-            }
-
-            var jsonColumnTypeMapping = jsonColumn.StoreTypeMapping;
+            // The type mapping of the SQL expression that projects the JSON is the one of the value the reader receives, whatever is
+            // being queried (e.g. a table, the FromSql query of an entity type that isn't mapped to a table, or OPENJSON ... AS JSON)
+            var jsonColumnTypeMapping = _selectExpression.Projection[jsonColumnIndex].Expression.TypeMapping
+                ?? throw new UnreachableException($"Missing type mapping of the JSON column of '{structuralType.DisplayName()}'.");
 
             var jsonStreamVariable = Variable(typeof(Stream), "jsonStream");
             var jsonReaderDataVariable = Variable(typeof(JsonReaderData), "jsonReader");
@@ -2696,8 +2743,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             ITypeBase structuralType,
             bool isCollection)
         {
-            var jsonReaderDataVariable = GenerateJsonReader(
-                jsonProjectionInfo.JsonColumnIndex, structuralType, jsonProjectionInfo.JsonColumn);
+            var jsonReaderDataVariable = GenerateJsonReader(jsonProjectionInfo.JsonColumnIndex, structuralType);
 
             // we should have keyAccessInfo for every PK property of the entity, unless we are generating shaper for the collection
             // in that case the final key property will be synthesized in the shaper code

@@ -984,29 +984,186 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
         IEnumerable<IColumn> source,
         IEnumerable<IColumn> target,
         DiffContext diffContext)
-        => DiffCollection(
-            source,
-            target,
-            diffContext,
-            Diff,
-            (t, c) => Add(t, c),
-            Remove,
-            (s, t, _) => string.Equals(s.Name, t.Name, StringComparison.OrdinalIgnoreCase),
-            (s, t, c) => s.PropertyMappings.Any(sm =>
-                t.PropertyMappings.Any(tm =>
-                    string.Equals(sm.Property.Name, tm.Property.Name, StringComparison.OrdinalIgnoreCase)
-                    && EntityTypePathEquals(sm.Property.DeclaringType, tm.Property.DeclaringType, c))),
-            (s, t, _) => s.PropertyMappings.Any(sm =>
-                t.PropertyMappings.Any(tm =>
-                    string.Equals(sm.Property.Name, tm.Property.Name, StringComparison.OrdinalIgnoreCase))),
-            (s, t, c) => ColumnStructureEquals(s, t)
-                && s.PropertyMappings.Any(sm =>
+        => OrderColumnRenames(
+            DiffCollection(
+                source,
+                target,
+                diffContext,
+                Diff,
+                (t, c) => Add(t, c),
+                Remove,
+                // A JSON column can be renamed when another column takes its default name, so it's matched by its complex properties
+                // first, when they're the same, unlike e.g. when one of the complex properties sharing a column is mapped to another one
+                JsonComplexPropertiesEqual,
+                (s, t, _) => string.Equals(s.Name, t.Name, StringComparison.OrdinalIgnoreCase),
+                (s, t, c) => s.PropertyMappings.Any(sm =>
                     t.PropertyMappings.Any(tm =>
                         string.Equals(sm.Property.Name, tm.Property.Name, StringComparison.OrdinalIgnoreCase)
                         && EntityTypePathEquals(sm.Property.DeclaringType, tm.Property.DeclaringType, c))),
-            (s, t, _) => ColumnStructureEquals(s, t) && ColumnAnnotationsEqual(s, t, matchValues: true),
-            (s, t, _) => ColumnStructureEquals(s, t) && ColumnAnnotationsEqual(s, t, matchValues: false),
-            (s, t, _) => ColumnStructureEquals(s, t));
+                (s, t, _) => s.PropertyMappings.Any(sm =>
+                    t.PropertyMappings.Any(tm =>
+                        string.Equals(sm.Property.Name, tm.Property.Name, StringComparison.OrdinalIgnoreCase))),
+                (s, t, c) => ColumnStructureEquals(s, t)
+                    && s.PropertyMappings.Any(sm =>
+                        t.PropertyMappings.Any(tm =>
+                            string.Equals(sm.Property.Name, tm.Property.Name, StringComparison.OrdinalIgnoreCase)
+                            && EntityTypePathEquals(sm.Property.DeclaringType, tm.Property.DeclaringType, c))),
+                (s, t, _) => ColumnStructureEquals(s, t) && ColumnAnnotationsEqual(s, t, matchValues: true),
+                (s, t, _) => ColumnStructureEquals(s, t) && ColumnAnnotationsEqual(s, t, matchValues: false),
+                (s, t, _) => ColumnStructureEquals(s, t)),
+            source,
+            target);
+
+    // The columns of a table are renamed one at a time, so a column is only renamed to a name after the column with that name was
+    // renamed, e.g. when JSON columns matched by their complex properties take each other's names. Columns that trade names are
+    // renamed through a temporary name. Like when columns are matched, names that differ only in case are the same, as they are in
+    // many databases, unless the table has names that differ only in case, as it can only be in a database where they're different.
+    private static IEnumerable<MigrationOperation> OrderColumnRenames(
+        IEnumerable<MigrationOperation> operations,
+        IEnumerable<IColumn> source,
+        IEnumerable<IColumn> target)
+    {
+        var renames = new List<RenameColumnOperation>();
+        foreach (var operation in operations)
+        {
+            if (operation is RenameColumnOperation renameColumnOperation)
+            {
+                renames.Add(renameColumnOperation);
+            }
+            else
+            {
+                yield return operation;
+            }
+        }
+
+        if (renames.Count == 0)
+        {
+            yield break;
+        }
+
+        var comparer = HasNamesDifferingOnlyInCase(source) || HasNamesDifferingOnlyInCase(target)
+            ? StringComparer.Ordinal
+            : StringComparer.OrdinalIgnoreCase;
+        HashSet<string>? columnNames = null;
+        while (renames.Count > 0)
+        {
+            var rename = renames.Find(r => !renames.Exists(other => other != r && comparer.Equals(other.Name, r.NewName)));
+            if (rename == null)
+            {
+                // Each remaining rename waits for another one, so a column that another rename waits for is moved out of the way
+                rename = renames.Find(r => renames.Exists(other => other != r && comparer.Equals(other.NewName, r.Name)))!;
+                columnNames ??= new HashSet<string>(source.Select(c => c.Name).Concat(target.Select(c => c.Name)), comparer);
+                var temporaryName = Uniquifier.Uniquify(
+                    rename.Name, columnNames, target.First().Table.Model.Model.GetMaxIdentifierLength());
+                columnNames.Add(temporaryName);
+
+                var temporaryRename = new RenameColumnOperation
+                {
+                    Schema = rename.Schema,
+                    Table = rename.Table,
+                    Name = rename.Name,
+                    NewName = temporaryName
+                };
+                temporaryRename.AddAnnotations(rename.GetAnnotations());
+                rename.Name = temporaryName;
+
+                yield return temporaryRename;
+                continue;
+            }
+
+            renames.Remove(rename);
+            yield return rename;
+        }
+
+        static bool HasNamesDifferingOnlyInCase(IEnumerable<IColumn> columns)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return columns.Any(c => !names.Add(c.Name));
+        }
+    }
+
+    // A column can take the name of another column, e.g. when JSON columns matched by their complex properties take each other's names.
+    // The same SQL then refers to another column, but some databases, e.g. SQLite, change the SQL of computed columns, check constraints
+    // and filtered indexes referring to a renamed column to refer to its new name, so they're recreated with the SQL in the target model.
+    // This also lets e.g. SQL Server drop or rename the columns they refer to. Like when columns are matched, names that differ only in
+    // case are the same.
+    private static bool HasColumnWithOtherColumnsName(ITable? target, DiffContext diffContext)
+        => target != null
+            && diffContext.FindSource(target) is { } source
+            && target.Columns.Any(targetColumn =>
+            {
+                var sourceColumns = source.Columns
+                    .Where(c => string.Equals(c.Name, targetColumn.Name, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                return sourceColumns.Count > 0 && !sourceColumns.Exists(c => diffContext.FindTarget(c) == targetColumn);
+            });
+
+    // A computed column is dropped before the columns it may refer to are dropped or renamed, and added after them
+    private static bool IsRecreated(IColumn target, DiffContext diffContext)
+        => target.ComputedColumnSql != null
+            && HasColumnWithOtherColumnsName(target.Table, diffContext);
+
+    private static bool JsonComplexPropertiesEqual(IColumn source, IColumn target, DiffContext diffContext)
+    {
+        if (source is not JsonColumn
+            || target is not JsonColumn)
+        {
+            return false;
+        }
+
+        var sourceProperties = GetJsonComplexProperties(source).ToList();
+        if (sourceProperties.Count == 0)
+        {
+            return false;
+        }
+
+        var targetProperties = GetJsonComplexProperties(target).ToList();
+        return targetProperties.Count != 0
+            && sourceProperties.All(sp => targetProperties.Any(tp => ComplexPropertyPathEquals(sp, tp, diffContext)))
+            && targetProperties.All(tp => sourceProperties.Any(sp => ComplexPropertyPathEquals(sp, tp, diffContext)));
+    }
+
+    // Compares the names of the complex properties from the entity type, e.g. Alpha.Document and Beta.Document are different. The
+    // names are compared exactly, as e.g. Info and INFO can be different complex properties.
+    private static bool ComplexPropertyPathEquals(IComplexProperty source, IComplexProperty target, DiffContext diffContext)
+    {
+        while (source.Name == target.Name)
+        {
+            switch (source.DeclaringType, target.DeclaringType)
+            {
+                case (IComplexType sourceComplexType, IComplexType targetComplexType):
+                    source = sourceComplexType.ComplexProperty;
+                    target = targetComplexType.ComplexProperty;
+                    continue;
+                case (IComplexType, _) or (_, IComplexType):
+                    return false;
+                default:
+                    return EntityTypePathEquals(source.DeclaringType, target.DeclaringType, diffContext);
+            }
+        }
+
+        return false;
+    }
+
+    private static IEnumerable<IComplexProperty> GetJsonComplexProperties(IColumn column)
+    {
+        if (column is not JsonColumn)
+        {
+            yield break;
+        }
+
+        var table = StoreObjectIdentifier.Table(column.Table.Name, column.Table.Schema);
+        foreach (var mapping in column.Table.ComplexTypeMappings)
+        {
+            if (mapping.TypeBase is IComplexType complexType
+                && complexType.IsMappedToJson()
+                && !complexType.ComplexProperty.DeclaringType.IsMappedToJson()
+                && complexType.GetContainerColumnName(table) == column.Name)
+            {
+                yield return complexType.ComplexProperty;
+            }
+        }
+    }
 
     private static bool ColumnAnnotationsEqual(IColumn source, IColumn target, bool matchValues)
     {
@@ -1130,6 +1287,16 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
         DiffContext diffContext)
     {
         var table = target.Table;
+
+        if (IsRecreated(target, diffContext))
+        {
+            foreach (var operation in Remove(source, diffContext).Concat(Add(target, diffContext)))
+            {
+                yield return operation;
+            }
+
+            yield break;
+        }
 
         if (source.Name != target.Name)
         {
@@ -1392,6 +1559,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
             (s, t, c) => s.Name == t.Name
                 && s.Columns.Select(p => p.Name).SequenceEqual(
                     t.Columns.Select(p => c.FindSource(p)?.Name))
+                && !t.Columns.Any(p => IsRecreated(p, c))
                 && s.GetIsPrimaryKey() == t.GetIsPrimaryKey()
                 && !HasDifferences(s.GetAnnotations(), t.GetAnnotations()));
 
@@ -1479,6 +1647,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                 && s.PrincipalTable == context.FindSource(t.PrincipalTable)
                 && s.PrincipalColumns.Select(c => c.Name).SequenceEqual(
                     t.PrincipalColumns.Select(c => context.FindSource(c)?.Name))
+                && !t.Columns.Concat(t.PrincipalColumns).Any(c => IsRecreated(c, context))
                 && s.OnDeleteAction == t.OnDeleteAction
                 && s.OnUpdateAction == t.OnUpdateAction
                 && s.Deferrability == t.Deferrability
@@ -1586,10 +1755,17 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                     && target.IsDescending is not null
                     && source.IsDescending.SequenceEqual(target.IsDescending)))
             && MultilineEquals(source.Filter, target.Filter)
+            && (target.Filter == null || !HasColumnWithOtherColumnsName(target.Table, diffContext))
+            && !target.Table.Columns.Any(c => IsRecreated(c, diffContext) && ContainsColumn(target, c))
             && !HasDifferences(source.GetAnnotations(), target.GetAnnotations())
             && source.Columns.Select(p => p.Name).SequenceEqual(
                 target.Columns.Select(p => diffContext.FindSource(p)?.Name))
             && JsonIndexEqual(source, target);
+
+    // An index can also contain columns named in the provider's annotations, e.g. the included columns of a SQL Server index
+    private static bool ContainsColumn(ITableIndex index, IColumn column)
+        => index.Columns.Contains(column)
+            || index.GetAnnotations().Any(a => a.Value is IEnumerable<string> names && names.Contains(column.Name));
 
     private static bool JsonIndexEqual(ITableIndex source, ITableIndex target)
     {
@@ -1690,7 +1866,8 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
             Remove,
             (s, t, c) => c.FindTable(s.EntityType) == c.FindSource(c.FindTable(t.EntityType))
                 && string.Equals(s.Name, t.Name, StringComparison.OrdinalIgnoreCase)
-                && MultilineEquals(s.Sql, t.Sql));
+                && MultilineEquals(s.Sql, t.Sql)
+                && !HasColumnWithOtherColumnsName(c.FindTable(t.EntityType), c));
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
