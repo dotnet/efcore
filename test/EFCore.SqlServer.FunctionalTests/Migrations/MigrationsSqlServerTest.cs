@@ -5176,6 +5176,80 @@ ALTER TABLE [Customers] ADD [Numbers] nvarchar(max) NOT NULL DEFAULT N'some numb
 """);
     }
 
+    [Fact]
+    public virtual async Task Renaming_json_column_to_name_of_dropped_json_column_referred_to_by_computed_column()
+    {
+        // SQL Server can't drop a column referred to by a computed column, so the computed column is dropped first, and added again
+        // to refer to the renamed column, as are the indexes that contain it
+        await Test(
+            builder => builder.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.Property<string>("Summary").HasComputedColumnSql("JSON_VALUE([B], '$.Value')");
+                    e.HasIndex("Summary");
+                    e.Property<int>("Number");
+                    e.HasIndex("Number").IncludeProperties("Summary");
+                }),
+            builder => builder.Entity(
+                "Entity", e =>
+                {
+                    e.ComplexProperty<MyJsonComplex>("First", c => c.ToJson("A"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => c.ToJson("B"));
+                }),
+            builder => builder.Entity("Entity", e => e.ComplexProperty<MyJsonComplex>("First", c => c.ToJson("B"))),
+            model =>
+            {
+                var table = Assert.Single(model.Tables);
+                Assert.Equal(["Id", "Number", "B", "Summary"], table.Columns.Select(c => c.Name));
+                Assert.Equal(["IX_Entity_Number", "IX_Entity_Summary"], table.Indexes.Select(i => i.Name).Order());
+            });
+
+        AssertSql(
+            """
+DROP INDEX [IX_Entity_Number] ON [Entity];
+""",
+            //
+            """
+DROP INDEX [IX_Entity_Summary] ON [Entity];
+""",
+            //
+            """
+DECLARE @var nvarchar(max);
+SELECT @var = QUOTENAME(OBJECT_NAME([c].[default_object_id]))
+FROM [sys].[columns] [c]
+WHERE [c].[object_id] = OBJECT_ID(N'[Entity]') AND [c].[name] = N'Summary';
+IF @var IS NOT NULL EXEC(N'ALTER TABLE [Entity] DROP CONSTRAINT ' + @var + ';');
+ALTER TABLE [Entity] DROP COLUMN [Summary];
+""",
+            //
+            """
+DECLARE @var1 nvarchar(max);
+SELECT @var1 = QUOTENAME(OBJECT_NAME([c].[default_object_id]))
+FROM [sys].[columns] [c]
+WHERE [c].[object_id] = OBJECT_ID(N'[Entity]') AND [c].[name] = N'B';
+IF @var1 IS NOT NULL EXEC(N'ALTER TABLE [Entity] DROP CONSTRAINT ' + @var1 + ';');
+ALTER TABLE [Entity] DROP COLUMN [B];
+""",
+            //
+            """
+EXEC sp_rename N'[Entity].[A]', N'B', 'COLUMN';
+""",
+            //
+            """
+ALTER TABLE [Entity] ADD [Summary] AS JSON_VALUE([B], '$.Value');
+""",
+            //
+            """
+CREATE INDEX [IX_Entity_Number] ON [Entity] ([Number]) INCLUDE ([Summary]);
+""",
+            //
+            """
+CREATE INDEX [IX_Entity_Summary] ON [Entity] ([Summary]);
+""");
+    }
+
     protected override string NonDefaultCollation
         => _nonDefaultCollation ??= GetDatabaseCollation() == "German_PhoneBook_CI_AS"
             ? "French_CI_AS"

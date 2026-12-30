@@ -737,6 +737,62 @@ PRAGMA foreign_keys = 1;
 """);
     }
 
+    // SQLite changes the SQL of a computed column, check constraint or index referring to a renamed column, so after the JSON columns
+    // swap names, it would refer to the other JSON column. Each is tested alone, as recreating the table recreates all of them.
+    [Theory, InlineData("Summary"), InlineData("CK_Entity_Value"), InlineData("IX_Entity_IndexKey")]
+    public virtual async Task Swapping_json_column_names_keeps_sql_referring_to_them(string name)
+        => await Test(
+            builder => builder.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    switch (name)
+                    {
+                        case "Summary":
+                            e.Property<string>("Summary").HasComputedColumnSql("""json_extract("A", '$.Value')""");
+                            break;
+                        case "CK_Entity_Value":
+                            e.ToTable(tb => tb.HasCheckConstraint(name, """json_extract("A", '$.Value') > 0"""));
+                            break;
+                        default:
+                            e.Property<int>("IndexKey");
+                            e.HasIndex("IndexKey").IsUnique().HasFilter("""json_extract("A", '$.Value') > 0""");
+                            break;
+                    }
+                }),
+            builder => builder.Entity(
+                "Entity", e =>
+                {
+                    e.ComplexProperty<MyJsonComplex>("First", c => ConfigureJson(c, "A"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => ConfigureJson(c, "B"));
+                }),
+            builder => builder.Entity(
+                "Entity", e =>
+                {
+                    e.ComplexProperty<MyJsonComplex>("First", c => ConfigureJson(c, "B"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => ConfigureJson(c, "A"));
+                }),
+            _ =>
+            {
+                // The SQL of computed columns and check constraints isn't scaffolded, so it's read from the SQL of the table or index
+                using var context = CreateContext();
+                var sqlName = name == "IX_Entity_IndexKey" ? name : "Entity";
+                var sql = context.Database
+                    .SqlQuery<string>($"SELECT \"sql\" AS \"Value\" FROM \"sqlite_master\" WHERE \"name\" = {sqlName}")
+                    .AsEnumerable()
+                    .Single();
+                Assert.Contains("json_extract(\"A\", '$.Value')", sql);
+                Assert.DoesNotContain("json_extract(\"B\"", sql);
+            });
+
+    private static void ConfigureJson(ComplexPropertyBuilder<MyJsonComplex> builder, string columnName)
+    {
+        builder.ToJson(columnName);
+        builder.Ignore(x => x.Nested);
+        builder.Ignore(x => x.NestedCollection);
+    }
+
     public override async Task Alter_column_change_computed()
     {
         await base.Alter_column_change_computed();
