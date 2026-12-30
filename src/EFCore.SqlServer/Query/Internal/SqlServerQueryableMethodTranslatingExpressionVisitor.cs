@@ -739,8 +739,14 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
             // As a result, we only translate to JSON_CONTAINS when we know that either the item is non-nullable or the collection's elements are.
             // TODO: reverify this once JSON_CONTAINS comes out of preview, #37715
             && (
-                translatedItem is ColumnExpression { IsNullable: false } or SqlConstantExpression { Value: not null }
-                || !translatedItem.Type.IsNullableType()
+                translatedItem is ColumnExpression { IsNullable: false }
+                    or SqlParameterExpression { IsNullable: false }
+                    or SqlConstantExpression { Value: not null }
+                // ColumnExpression and SqlParameterExpression store the unwrapped CLR type, with nullability tracked
+                // separately via IsNullable, so only use Type.IsNullableType() for other expression types. Otherwise a
+                // nullable column/parameter item would be treated as non-nullable and JSON_CONTAINS would miss null matches.
+                || (translatedItem is not ColumnExpression and not SqlParameterExpression
+                    && !translatedItem.Type.IsNullableType())
                 || (json.Type.GetSequenceType() is var elementClrType && !elementClrType.IsNullableType())))
         {
             // JSON_CONTAINS returns 1 if found, 0 if not found. It's a search condition expression.
