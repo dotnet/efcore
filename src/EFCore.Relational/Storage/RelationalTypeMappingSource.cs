@@ -124,6 +124,12 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
                     }
                 }
             }
+
+            if (elementMapping == null
+                && principals[0].GetElementType() == null)
+            {
+                mappingInfo = mappingInfo with { ElementTypeMapping = FindInferredElementMapping(principals[0], mappingInfo) };
+            }
         }
 
         var resolvedMapping = FindMappingWithConversion(mappingInfo, providerClrType, customConverter);
@@ -131,6 +137,27 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
         ValidateMapping(resolvedMapping, principals?[0]);
 
         return resolvedMapping;
+    }
+
+    // Finds the element mapping for a collection that was configured as a regular property, so has no element type.
+    private RelationalTypeMapping? FindInferredElementMapping(IProperty property, RelationalTypeMappingInfo mappingInfo)
+    {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        var elementMapping = property.FindConfiguredElementMapping(this);
+#pragma warning restore EF1001
+        if (elementMapping != null)
+        {
+            return (RelationalTypeMapping)elementMapping;
+        }
+
+        // A type that is mapped as a single value, such as a geometry, can also be a sequence, so the default mapping for the elements
+        // is only used here if it's configured and the type isn't mapped as a single value.
+        var model = property.DeclaringType.Model;
+        return property.ClrType.TryGetSequenceType() is { } elementType
+            && model.FindTypeMappingConfiguration(elementType.UnwrapNullableType()) != null
+            && FindMapping(property.ClrType) is not { ElementTypeMapping: null }
+                ? (RelationalTypeMapping?)FindElementMapping(mappingInfo.CoreTypeMappingInfo, model)
+                : null;
     }
 
     private RelationalTypeMapping? FindMappingWithConversion(

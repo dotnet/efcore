@@ -480,6 +480,95 @@ public class RelationalTypeMappingSourceTest : RelationalTypeMappingSourceTestBa
 
     private readonly record struct WrappedDecimal(decimal Value);
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void JSON_reader_writer_default_applies_to_converted_elements(bool defaultConversion, bool asProperty)
+        => AssertConvertedElements(
+            """["42"]""", asProperty, c =>
+            {
+                var defaults = c.DefaultTypeMapping<WrappedInt>().HasJsonValueReaderWriter<JsonInt32AsStringReaderWriter>();
+                if (defaultConversion)
+                {
+                    defaults.HasConversion<WrappedIntConverter>();
+                }
+            });
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Defaults_for_provider_type_do_not_apply_to_converted_elements(bool asProperty)
+        => AssertConvertedElements("[42]", asProperty, c => c.DefaultTypeMapping<int>().HasConversion<string>());
+
+    private void AssertConvertedElements(string expected, bool asProperty, Action<ModelConfigurationBuilder> configureDefaults)
+    {
+        var builder = CreateModelBuilder(c =>
+        {
+            c.Properties<WrappedInt>().HaveConversion<WrappedIntConverter>();
+            configureDefaults(c);
+        });
+        builder.Entity<WrappedIntOwner>(b =>
+        {
+            if (asProperty)
+            {
+                b.Property(e => e.Values);
+            }
+        });
+
+        var property = builder.FinalizeModel().FindEntityType(typeof(WrappedIntOwner))!.FindProperty(nameof(WrappedIntOwner.Values))!;
+
+        Assert.Equal(!asProperty, property.IsPrimitiveCollection);
+        Assert.Equal(expected, property.GetTypeMapping().Converter!.ConvertToProvider(new List<WrappedInt> { new(42) }, null));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Element_conversion_is_not_used_for_collection_type_with_converter_from_selector(bool defaultConversion)
+    {
+        var builder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c =>
+            {
+                if (defaultConversion)
+                {
+                    c.DefaultTypeMapping<WrappedInt>().HasConversion<WrappedIntConverter>();
+                }
+                else
+                {
+                    c.Properties<WrappedInt>().HaveConversion<WrappedIntConverter>();
+                }
+            },
+            addServices: s => s.AddSingleton<IValueConverterSelector, WrappedIntsConverterSelector>());
+        builder.Entity("Owner").Property<int>("Id");
+        builder.Entity("Owner").Property<WrappedInts>("Values");
+
+        var mapping = builder.FinalizeModel().FindEntityType("Owner")!.FindProperty("Values")!.GetTypeMapping();
+
+        Assert.Equal("1;2", mapping.Converter!.ConvertToProvider(new WrappedInts { new(1), new(2) }, null));
+    }
+
+    private class WrappedInts : List<WrappedInt>;
+
+    private class WrappedIntsConverter() : ValueConverter<WrappedInts, string>(
+        v => string.Join(";", v.Select(i => i.Value)),
+        v => new WrappedInts());
+
+    private class WrappedIntsConverterSelector(ValueConverterSelectorDependencies dependencies) : ValueConverterSelector(dependencies)
+    {
+        public override IEnumerable<ValueConverterInfo> Select(Type modelClrType, Type? providerClrType = null)
+            => modelClrType == typeof(WrappedInts)
+                ? [new(modelClrType, typeof(string), _ => new WrappedIntsConverter())]
+                : base.Select(modelClrType, providerClrType);
+    }
+
+    private readonly record struct WrappedInt(int Value);
+
+    private class WrappedIntConverter() : ValueConverter<WrappedInt, int>(v => v.Value, v => new WrappedInt(v));
+
+    private class WrappedIntOwner
+    {
+        public int Id { get; set; }
+        public List<WrappedInt> Values { get; set; } = [];
+    }
+
     private readonly record struct WrappedString(string Value);
 
     private class WrappedDecimalConverter()

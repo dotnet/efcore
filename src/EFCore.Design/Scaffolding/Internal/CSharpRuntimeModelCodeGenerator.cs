@@ -756,15 +756,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         }
 
         var valueConverterType = (Type?)typeConfiguration[CoreAnnotationNames.ValueConverterType];
-        if (valueConverterType != null)
-        {
-            AddNamespace(valueConverterType, parameters.Namespaces);
-
-            mainBuilder.AppendLine(",")
-                .Append("valueConverter: new ")
-                .Append(_code.Reference(valueConverterType))
-                .Append("()");
-        }
+        AppendValueConverter(valueConverterType, parameters);
 
         if (typeConfiguration.GetJsonValueReaderWriterType() is { } jsonValueReaderWriterType)
         {
@@ -1262,25 +1254,10 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         }
 
         var valueConverterType = GetValueConverterType(property);
-        if (valueConverterType != null)
-        {
-            AddNamespace(valueConverterType, parameters.Namespaces);
-
-            mainBuilder.AppendLine(",")
-                .Append("valueConverter: new ")
-                .Append(_code.Reference(valueConverterType))
-                .Append("()");
-        }
+        AppendValueConverter(valueConverterType, parameters);
 
         var valueComparerType = (Type?)property[CoreAnnotationNames.ValueComparerType];
-        if (valueComparerType != null)
-        {
-            var valueComparerString = CreateValueComparerType(valueComparerType, property.ClrType, parameters);
-
-            mainBuilder.AppendLine(",")
-                .Append("valueComparer: ")
-                .Append(valueComparerString);
-        }
+        AppendValueComparer(valueComparerType, property.ClrType, parameters);
 
         var providerValueComparerType = (Type?)property[CoreAnnotationNames.ProviderValueComparerType];
         if (providerValueComparerType != null)
@@ -1334,8 +1311,10 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             && !parameters.ForNativeAot;
         var typeMappingSet = false;
 
+        // The compiled model doesn't contain the pre-convention configuration needed to find a configured element mapping at runtime.
         if (parameters.ForNativeAot
-            || (shouldSetConverter && converter!.MappingHints != null))
+            || (shouldSetConverter && converter!.MappingHints != null)
+            || property.FindConfiguredElementMapping(property.DeclaringType.Model.GetModelDependencies().TypeMappingSource) != null)
         {
             shouldSetConverter = false;
             typeMappingSet = true;
@@ -1476,6 +1455,25 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .Append(_code.Literal(providerClrType));
         }
 
+        // The expressions of a type that might not be accessible are inlined instead of creating it, as they always are for NativeAOT.
+        // A converter with mapping hints is always created, because the hints would be lost otherwise.
+        var valueConverterType = parameters.ForNativeAot ? null : (Type?)elementType[CoreAnnotationNames.ValueConverterType];
+        if (valueConverterType is { IsVisible: false }
+            && elementType.GetValueConverter()?.MappingHints == null)
+        {
+            valueConverterType = null;
+        }
+
+        AppendValueConverter(valueConverterType, parameters);
+
+        var valueComparerType = parameters.ForNativeAot ? null : (Type?)elementType[CoreAnnotationNames.ValueComparerType];
+        if (valueComparerType is { IsVisible: false })
+        {
+            valueComparerType = null;
+        }
+
+        AppendValueComparer(valueComparerType, elementType.ClrType, parameters);
+
         var jsonValueReaderWriterType = (Type?)elementType[CoreAnnotationNames.JsonValueReaderWriterType];
         if (jsonValueReaderWriterType != null)
         {
@@ -1490,6 +1488,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
         var converter = elementType.FindTypeMapping()?.Converter;
         var shouldSetConverter = providerClrType == null
+            && valueConverterType == null
             && converter != null
             && elementType[CoreAnnotationNames.ValueConverter] != null
             && !parameters.ForNativeAot;
@@ -1521,7 +1520,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
         var valueComparer = elementType.GetValueComparer();
         var typeMappingComparer = elementType.GetTypeMapping().Comparer;
-        if ((!parameters.ForNativeAot || valueComparer != typeMappingComparer)
+        if (valueComparerType == null
+            && (!parameters.ForNativeAot || valueComparer != typeMappingComparer)
             && (parameters.ForNativeAot || elementType[CoreAnnotationNames.ValueComparer] != null))
         {
             SetValueComparer(valueComparer, typeMappingComparer, nameof(CoreTypeMapping.Comparer), elementParameters);
@@ -1531,6 +1531,31 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             elementType,
             _annotationCodeGenerator.Generate,
             elementParameters);
+    }
+
+    private void AppendValueConverter(Type? valueConverterType, CSharpRuntimeAnnotationCodeGeneratorParameters parameters)
+    {
+        if (valueConverterType != null)
+        {
+            AddNamespace(valueConverterType, parameters.Namespaces);
+
+            parameters.MainBuilder.AppendLine(",")
+                .Append("valueConverter: new ")
+                .Append(_code.Reference(valueConverterType))
+                .Append("()");
+        }
+    }
+
+    private void AppendValueComparer(Type? valueComparerType, Type clrType, CSharpRuntimeAnnotationCodeGeneratorParameters parameters)
+    {
+        if (valueComparerType != null)
+        {
+            var valueComparerString = CreateValueComparerType(valueComparerType, clrType, parameters);
+
+            parameters.MainBuilder.AppendLine(",")
+                .Append("valueComparer: ")
+                .Append(valueComparerString);
+        }
     }
 
     private string CreateValueComparerType(Type valueComparerType, Type clrType, CSharpRuntimeAnnotationCodeGeneratorParameters parameters)

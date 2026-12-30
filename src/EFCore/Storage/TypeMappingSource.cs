@@ -49,10 +49,12 @@ public abstract class TypeMappingSource : TypeMappingSourceBase
         ValueConverter? customConverter = null;
         if (principals != null)
         {
+            var property = principals[0];
             mappingInfo = mappingInfo with
             {
                 ElementTypeMapping = mappingInfo.ElementTypeMapping
-                    ?? FindElementMapping(mappingInfo, principals[0].DeclaringType.Model)
+                    ?? property.FindConfiguredElementMapping(this)
+                    ?? FindElementMapping(mappingInfo, property.DeclaringType.Model)
             };
 
             for (var i = 0; i < principals.Count; i++)

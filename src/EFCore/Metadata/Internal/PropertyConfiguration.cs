@@ -246,6 +246,21 @@ public class PropertyConfiguration : AnnotatableBase, ITypeMappingConfiguration
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    /// <remarks>
+    ///     Gets the type of the custom value converter configured for properties of this type
+    ///     (<c>HaveConversion&lt;CustomConverter&gt;()</c>), or <see langword="null" /> if there is none.
+    ///     A conversion configured with only a provider type (<c>HaveConversion&lt;string&gt;()</c>) is
+    ///     returned by <see cref="GetProviderClrType" /> instead.
+    /// </remarks>
+    public virtual Type? GetValueConverterType()
+        => (Type?)this[CoreAnnotationNames.ValueConverterType];
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public virtual ValueConverter? GetValueConverter()
     {
         if (_valueConverter != null)
@@ -253,7 +268,7 @@ public class PropertyConfiguration : AnnotatableBase, ITypeMappingConfiguration
             return _valueConverter;
         }
 
-        var converterType = (Type?)this[CoreAnnotationNames.ValueConverterType];
+        var converterType = GetValueConverterType();
         return converterType == null
             ? null
             : _valueConverter = (ValueConverter?)Activator.CreateInstance(converterType);
@@ -278,6 +293,19 @@ public class PropertyConfiguration : AnnotatableBase, ITypeMappingConfiguration
 
         this[CoreAnnotationNames.ValueConverterType] = converterType;
     }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Gets the type of the custom value comparer configured for properties of this type
+    ///     (<c>HaveConversion&lt;CustomConverter, CustomComparer&gt;()</c>), or <see langword="null" /> if there is none.
+    /// </remarks>
+    public virtual Type? GetValueComparerType()
+        => (Type?)this[CoreAnnotationNames.ValueComparerType];
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

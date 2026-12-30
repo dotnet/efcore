@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Dynamic;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
@@ -1190,6 +1192,218 @@ public abstract partial class ModelBuilderTest
             Assert.Equal(20, wrappedProperty.GetMaxLength());
             Assert.IsType<WrappedStringToStringConverter>(wrappedProperty.GetValueConverter());
             Assert.IsType<ValueComparer<WrappedString>>(wrappedProperty.GetValueComparer());
+        }
+
+        [Theory, InlineData(false, false), InlineData(true, false), InlineData(false, true)]
+        public virtual void Collections_of_type_with_configured_conversion_are_discovered(
+            bool configureDefault,
+            bool configureReaderWriter)
+        {
+            var modelBuilder = CreateModelBuilder(c =>
+            {
+                c.Properties<OrderId>().HaveConversion<OrderIdConverter, CustomOrderIdComparer>();
+                if (configureDefault)
+                {
+                    c.DefaultTypeMapping<OrderId>().HasConversion<OrderIdConverter>();
+                }
+
+                if (configureReaderWriter)
+                {
+                    c.DefaultTypeMapping<OrderId>().HasJsonValueReaderWriter<JsonInt32ReaderWriter>();
+                }
+            });
+
+            modelBuilder.Entity<OrderIdEntity>();
+
+            var entityType = modelBuilder.FinalizeModel().FindEntityType(typeof(OrderIdEntity))!;
+
+            AssertElementConversion(nameof(OrderIdEntity.List), typeof(OrderId));
+            AssertElementConversion(nameof(OrderIdEntity.Array), typeof(OrderId));
+            AssertElementConversion(nameof(OrderIdEntity.Enumerable), typeof(OrderId));
+            AssertElementConversion(nameof(OrderIdEntity.NullableList), typeof(OrderId?));
+
+            void AssertElementConversion(string propertyName, Type clrType)
+            {
+                var elementType = entityType.FindProperty(propertyName)!.GetElementType()!;
+                Assert.Equal(clrType, elementType.ClrType);
+                Assert.Equal(clrType.IsNullableValueType(), elementType.IsNullable);
+                Assert.IsType<OrderIdConverter>(elementType.GetTypeMapping().Converter);
+                if (!configureDefault)
+                {
+                    Assert.IsType(
+                        clrType.IsNullableValueType() ? typeof(NullableValueComparer<OrderId>) : typeof(CustomOrderIdComparer),
+                        elementType.GetValueComparer());
+                }
+
+                Assert.Equal("1", elementType.GetTypeMapping().JsonValueReaderWriter!.ToJsonString(new OrderId(1), null));
+            }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public virtual void Collections_of_type_with_configured_conversion_can_be_configured_as_properties(bool configureReaderWriter)
+        {
+            var modelBuilder = CreateModelBuilder(c =>
+            {
+                c.Properties<OrderId>().HaveConversion<OrderIdConverter>();
+                c.Properties<OrderId[]>().HaveMaxLength(100);
+                if (configureReaderWriter)
+                {
+                    c.DefaultTypeMapping<OrderId>().HasJsonValueReaderWriter<JsonInt32ReaderWriter>();
+                }
+            });
+
+            modelBuilder.Entity<OrderIdEntity>(b =>
+            {
+                b.Property(e => e.List).IsRequired();
+                b.Property(e => e.Enumerable).IsRequired();
+                b.Property(e => e.NullableList).HasMaxLength(100);
+                b.Property<List<OrderId>>("Shadow");
+            });
+
+            var entityType = modelBuilder.FinalizeModel().FindEntityType(typeof(OrderIdEntity))!;
+
+            foreach (var name in new[] { "List", "Array", "Enumerable", "NullableList", "Shadow" })
+            {
+                Assert.IsType<OrderIdConverter>(entityType.FindProperty(name)!.GetTypeMapping().ElementTypeMapping?.Converter);
+            }
+        }
+
+        [Fact]
+        public virtual void Collections_of_type_with_only_default_conversion_are_not_discovered()
+        {
+            var modelBuilder = CreateModelBuilder(c =>
+                c.DefaultTypeMapping<OrderId>().HasConversion<OrderIdConverter>());
+
+            var entityType = modelBuilder.Entity<OrderIdEntity>().Metadata;
+
+            Assert.Null(entityType.FindProperty(nameof(OrderIdEntity.List)));
+            Assert.Null(entityType.FindProperty(nameof(OrderIdEntity.Array)));
+            Assert.Null(entityType.FindProperty(nameof(OrderIdEntity.NullableList)));
+        }
+
+        [Fact]
+        public virtual void Element_conversion_can_override_conversion_configured_for_properties()
+        {
+            var modelBuilder = CreateModelBuilder(c => c.Properties<OrderId>().HaveConversion<OrderIdConverter>());
+
+            modelBuilder.Entity<OrderIdEntity>(b =>
+            {
+                b.PrimitiveCollection(e => e.List).ElementType().HasConversion<NegatedOrderIdConverter>();
+                b.Property(e => e.Array).HasConversion(v => v.Length, v => new OrderId[v]);
+            });
+
+            var entityType = modelBuilder.Model.FindEntityType(typeof(OrderIdEntity))!;
+
+            Assert.IsType<NegatedOrderIdConverter>(
+                entityType.FindProperty(nameof(OrderIdEntity.List))!.GetElementType()!.GetValueConverter());
+            Assert.Null(entityType.FindProperty(nameof(OrderIdEntity.Array))!.GetElementType());
+            Assert.IsType<OrderIdConverter>(
+                entityType.FindProperty(nameof(OrderIdEntity.NullableList))!.GetElementType()!.GetValueConverter());
+        }
+
+        [Fact]
+        public virtual void Conversion_configured_for_properties_is_not_used_for_elements_of_mappable_type()
+        {
+            var modelBuilder = CreateModelBuilder(c =>
+            {
+                c.Properties<DayOfWeek>().HaveConversion<string>();
+                c.Properties<int>().HaveConversion<NumberToStringConverter<int>>();
+            });
+
+            modelBuilder.Entity<MappableCollectionsEntity>();
+
+            var entityType = modelBuilder.FinalizeModel().FindEntityType(typeof(MappableCollectionsEntity))!;
+
+            foreach (var name in new[] { nameof(MappableCollectionsEntity.Enums), nameof(MappableCollectionsEntity.Ints) })
+            {
+                var elementType = entityType.FindProperty(name)!.GetElementType()!;
+                Assert.Null(elementType.GetValueConverter());
+                Assert.Null(elementType.GetProviderClrType());
+                Assert.NotEqual(typeof(string), elementType.GetTypeMapping().Converter?.ProviderClrType);
+            }
+        }
+
+        [Fact]
+        public virtual void Default_conversion_is_used_for_elements_of_mappable_type()
+        {
+            var modelBuilder = CreateModelBuilder(c => c.DefaultTypeMapping<DayOfWeek>().HasConversion<string>());
+
+            modelBuilder.Entity<MappableCollectionsEntity>();
+
+            var entityType = modelBuilder.FinalizeModel().FindEntityType(typeof(MappableCollectionsEntity))!;
+
+            var elementType = entityType.FindProperty(nameof(MappableCollectionsEntity.Enums))!.GetElementType()!;
+            Assert.Equal(typeof(string), elementType.GetTypeMapping().Converter?.ProviderClrType);
+        }
+
+        [Fact]
+        public virtual void Complex_types_that_enumerate_type_with_configured_conversion_are_not_primitive_collections()
+        {
+            var modelBuilder = CreateModelBuilder(c => c.Properties<OrderId>().HaveConversion<OrderIdConverter>());
+
+            modelBuilder.Entity<OrderBatchEntity>();
+
+            var entityType = modelBuilder.FinalizeModel().FindEntityType(typeof(OrderBatchEntity))!;
+
+            var batch = entityType.FindComplexProperty(nameof(OrderBatchEntity.Batch))!;
+            Assert.NotNull(batch.ComplexType.FindProperty(nameof(OrderBatch.Name)));
+            Assert.NotNull(batch.ComplexType.FindComplexProperty(nameof(OrderBatch.Range)));
+            var orders = batch.ComplexType.FindComplexProperty(nameof(OrderBatch.Orders))!;
+            Assert.NotNull(orders.ComplexType.FindProperty(nameof(NamedOrderIds.Name)));
+        }
+
+        protected class OrderBatchEntity
+        {
+            public int Id { get; set; }
+            public OrderBatch Batch { get; set; } = [];
+        }
+
+        [ComplexType]
+        protected class OrderBatch : List<OrderId>
+        {
+            public string Name { get; set; } = null!;
+            public OrderIdRange Range { get; set; } = new(1, 2);
+            public NamedOrderIds Orders { get; set; } = [];
+        }
+
+        // Discovered as a complex type without an attribute, because it's contained in one
+        protected class NamedOrderIds : List<OrderId>
+        {
+            public string Name { get; set; } = null!;
+        }
+
+        protected record OrderIdRange(int First, int Last) : IEnumerable<OrderId>
+        {
+            public IEnumerator<OrderId> GetEnumerator()
+                => Enumerable.Range(First, Last - First + 1).Select(v => new OrderId(v)).GetEnumerator();
+
+            IEnumerator IEnumerable.GetEnumerator()
+                => GetEnumerator();
+        }
+
+        protected readonly record struct OrderId(int Value);
+
+        protected class OrderIdConverter() : ValueConverter<OrderId, int>(v => v.Value, v => new OrderId(v));
+
+        protected class CustomOrderIdComparer() : ValueComparer<OrderId>(favorStructuralComparisons: false);
+
+        protected class NegatedOrderIdConverter()
+            : ValueConverter<OrderId, int>(v => -v.Value, v => new OrderId(-v));
+
+        protected class MappableCollectionsEntity
+        {
+            public string Id { get; set; } = null!;
+            public List<DayOfWeek> Enums { get; set; } = [];
+            public int[] Ints { get; set; } = [];
+        }
+
+        protected class OrderIdEntity
+        {
+            public int Id { get; set; }
+            public List<OrderId> List { get; set; } = [];
+            public OrderId[] Array { get; set; } = [];
+            public IEnumerable<OrderId> Enumerable { get; set; } = [];
+            public List<OrderId?> NullableList { get; set; } = [];
         }
 
         [Fact]
