@@ -207,6 +207,62 @@ public class OperationExecutor : MarshalByRefObject
     }
 
     /// <summary>
+    ///     Represents an operation to add a new migration for all <see cref="DbContext" /> types.
+    /// </summary>
+    public class AddMigrations : OperationBase
+    {
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="AddMigrations" /> class.
+        /// </summary>
+        /// <remarks>
+        ///     <para>The arguments supported by <paramref name="args" /> are:</para>
+        ///     <para><c>name</c>--The name of the migration.</para>
+        ///     <para>
+        ///         <c>outputDir</c>--The root directory to put files in. Paths are relative to the project directory.
+        ///     </para>
+        ///     <para><c>namespace</c>--The root namespace to use for the generated classes.</para>
+        ///     <para><c>dryRun</c>--Whether to skip writing files to disk.</para>
+        /// </remarks>
+        /// <param name="executor">The operation executor.</param>
+        /// <param name="resultHandler">The <see cref="IOperationResultHandler" />.</param>
+        /// <param name="args">The operation arguments.</param>
+        public AddMigrations(
+            OperationExecutor executor,
+            IOperationResultHandler resultHandler,
+            IDictionary args)
+            : base(resultHandler)
+        {
+            Check.NotNull(executor);
+            Check.NotNull(args);
+
+            var name = (string)args["name"]!;
+            var outputDir = (string?)args["outputDir"];
+            var @namespace = (string?)args["namespace"];
+            var dryRun = (bool?)args["dryRun"]!;
+
+            Execute(() => executor.AddMigrationsImpl(name, outputDir, @namespace, dryRun == true));
+        }
+    }
+
+    private IEnumerable<IDictionary> AddMigrationsImpl(
+        string name,
+        string? outputDir,
+        string? @namespace,
+        bool dryRun)
+    {
+        Check.NotEmpty(name);
+
+        return MigrationsOperations.AddMigrations(name, outputDir, @namespace, dryRun)
+            .Select(r => new Hashtable
+            {
+                ["Context"] = r.Context,
+                ["MigrationFile"] = r.Files.MigrationFile,
+                ["MetadataFile"] = r.Files.MetadataFile,
+                ["SnapshotFile"] = r.Files.SnapshotFile
+            });
+    }
+
+    /// <summary>
     ///     Represents an operation to get information about a <see cref="DbContext" /> type.
     /// </summary>
     public class GetContextInfo : OperationBase
@@ -253,6 +309,50 @@ public class OperationExecutor : MarshalByRefObject
             ["Options"] = info.Options
         };
     }
+
+    /// <summary>
+    ///     Represents an operation to get information about all <see cref="DbContext" /> types.
+    /// </summary>
+    public class GetContextInfos : OperationBase
+    {
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="GetContextInfos" /> class.
+        /// </summary>
+        /// <remarks>
+        ///     <para>The arguments supported by <paramref name="args" /> are:</para>
+        ///     <para>
+        ///         <c>connectionString</c>--The connection string to the database. Defaults to the one specified in
+        ///         <see cref="O:Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions.AddDbContext" /> or
+        ///         <see cref="DbContext.OnConfiguring" />.
+        ///     </para>
+        /// </remarks>
+        /// <param name="executor">The operation executor.</param>
+        /// <param name="resultHandler">The <see cref="IOperationResultHandler" />.</param>
+        /// <param name="args">The operation arguments.</param>
+        public GetContextInfos(
+            OperationExecutor executor,
+            IOperationResultHandler resultHandler,
+            IDictionary args)
+            : base(resultHandler)
+        {
+            Check.NotNull(executor);
+            Check.NotNull(args);
+
+            var connectionString = (string?)args["connectionString"];
+            Execute(() => executor.GetContextInfosImpl(connectionString));
+        }
+    }
+
+    private IEnumerable<IDictionary> GetContextInfosImpl(string? connectionString)
+        => ContextOperations.GetContextInfos(connectionString)
+            .Select(info => new Hashtable
+            {
+                ["Type"] = info.Type,
+                ["ProviderName"] = info.ProviderName,
+                ["DatabaseName"] = info.DatabaseName,
+                ["DataSource"] = info.DataSource,
+                ["Options"] = info.Options
+            });
 
     /// <summary>
     ///     Represents an operation to update the database to a specified migration.
@@ -485,6 +585,63 @@ public class OperationExecutor : MarshalByRefObject
             ["SnapshotFile"] = files.SnapshotFile
         };
     }
+
+    /// <summary>
+    ///     Represents an operation to remove the last migration for all <see cref="DbContext" /> types.
+    /// </summary>
+    public class RemoveMigrations : OperationBase
+    {
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="RemoveMigrations" /> class.
+        /// </summary>
+        /// <remarks>
+        ///     <para>The arguments supported by <paramref name="args" /> are:</para>
+        ///     <para><c>force</c>--Don't check to see if the migration has been applied to the database.</para>
+        ///     <para><c>offline</c>--Remove the migration without connecting to the database.</para>
+        ///     <para><c>dryRun</c>--Whether to skip modifying files on disk.</para>
+        ///     <para>
+        ///         <c>connectionString</c>--The connection string to the database. Defaults to the one specified in
+        ///         <see cref="O:Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions.AddDbContext" /> or
+        ///         <see cref="DbContext.OnConfiguring" />.
+        ///     </para>
+        ///     <para><c>outputDir</c>--The directory to remove files from. Paths are relative to the project directory.</para>
+        /// </remarks>
+        /// <param name="executor">The operation executor.</param>
+        /// <param name="resultHandler">The <see cref="IOperationResultHandler" />.</param>
+        /// <param name="args">The operation arguments.</param>
+        public RemoveMigrations(
+            OperationExecutor executor,
+            IOperationResultHandler resultHandler,
+            IDictionary args)
+            : base(resultHandler)
+        {
+            Check.NotNull(executor);
+            Check.NotNull(args);
+
+            var force = (bool)args["force"]!;
+            var offline = (bool?)args["offline"];
+            var dryRun = (bool?)args["dryRun"];
+            var connectionString = (string?)args["connectionString"];
+            var outputDir = args.Contains("outputDir") ? (string?)args["outputDir"] : null;
+
+            Execute(() => executor.RemoveMigrationsImpl(force, offline == true, dryRun == true, connectionString, outputDir));
+        }
+    }
+
+    private IEnumerable<IDictionary> RemoveMigrationsImpl(
+        bool force,
+        bool offline,
+        bool dryRun,
+        string? connectionString,
+        string? outputDir)
+        => MigrationsOperations.RemoveMigrations(force, offline, dryRun, connectionString, outputDir)
+            .Select(r => new Hashtable
+            {
+                ["Context"] = r.Context,
+                ["MigrationFile"] = r.Files.MigrationFile,
+                ["MetadataFile"] = r.Files.MetadataFile,
+                ["SnapshotFile"] = r.Files.SnapshotFile
+            });
 
     /// <summary>
     ///     Represents an operation to list available <see cref="DbContext" /> types.

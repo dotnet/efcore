@@ -88,6 +88,67 @@ public class MigrationsOperations
     }
 
     /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public virtual IReadOnlyList<(string Context, MigrationFiles Files)> AddMigrations(
+        string name,
+        string? outputDir,
+        string? @namespace,
+        bool dryRun)
+    {
+        var contexts = _contextOperations.CreateAllContexts().ToList();
+        if (contexts.Count == 0)
+        {
+            throw new OperationException(DesignStrings.NoContext(_assembly.GetName().Name));
+        }
+
+        var suffixes = GetContextSuffixes(contexts);
+        var results = new List<(string Context, MigrationFiles Files)>(contexts.Count);
+
+        for (var i = 0; i < contexts.Count; i++)
+        {
+            using var context = contexts[i];
+            var suffix = suffixes[i];
+            var services = PrepareForMigration(name, context);
+
+            using var scope = services.CreateScope();
+            var contextOutputDir = outputDir != null
+                ? Path.Combine(outputDir, suffix)
+                : scope.ServiceProvider.GetRequiredService<IMigrationsAssembly>().Migrations.Count == 0
+                    ? Path.Combine("Migrations", suffix)
+                    : null;
+            var contextNamespace = string.IsNullOrEmpty(@namespace) ? null : $"{@namespace}.{suffix}";
+
+            var (_, files) = CreateScaffoldedMigration(
+                name, contextOutputDir, contextNamespace, dryRun, scope.ServiceProvider);
+            results.Add((context.GetType().FullName!, files));
+        }
+
+        return results;
+    }
+
+    private static string[] GetContextSuffixes(IReadOnlyList<DbContext> contexts)
+    {
+        var nameCounts = contexts
+            .GroupBy(c => c.GetType().Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        var suffixes = new string[contexts.Count];
+        for (var i = 0; i < contexts.Count; i++)
+        {
+            var type = contexts[i].GetType();
+            suffixes[i] = nameCounts[type.Name] == 1
+                ? type.Name
+                : (type.FullName ?? type.Name).Replace('.', '_').Replace('+', '_');
+        }
+
+        return suffixes;
+    }
+
+    /// <summary>
     ///     Creates and saves a scaffolded migration using the provided services.
     /// </summary>
     public virtual (ScaffoldedMigration Migration, MigrationFiles Files)
@@ -170,6 +231,8 @@ public class MigrationsOperations
             {
                 throw new OperationException(DesignStrings.NoContext(_assembly.GetName().Name));
             }
+
+            return contextsList;
         }
 
         using var context = _contextOperations.CreateContext(contextType);
@@ -339,7 +402,47 @@ public class MigrationsOperations
         }
 
         using var context = _contextOperations.CreateContext(contextType);
+        return RemoveMigrationContext(context, force, offline, dryRun, connectionString, outputDir);
+    }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public virtual IReadOnlyList<(string Context, MigrationFiles Files)> RemoveMigrations(
+        bool force,
+        bool offline,
+        bool dryRun,
+        string? connectionString,
+        string? outputDir = null)
+    {
+        var results = new List<(string Context, MigrationFiles Files)>();
+        foreach (var context in _contextOperations.CreateAllContexts())
+        {
+            using (context)
+            {
+                results.Add((context.GetType().FullName!, RemoveMigrationContext(context, force, offline, dryRun, connectionString, outputDir)));
+            }
+        }
+
+        if (results.Count == 0)
+        {
+            throw new OperationException(DesignStrings.NoContext(_assembly.GetName().Name));
+        }
+
+        return results;
+    }
+
+    private MigrationFiles RemoveMigrationContext(
+        DbContext context,
+        bool force,
+        bool offline,
+        bool dryRun,
+        string? connectionString,
+        string? outputDir)
+    {
         if (connectionString != null)
         {
             context.Database.SetConnectionString(connectionString);
