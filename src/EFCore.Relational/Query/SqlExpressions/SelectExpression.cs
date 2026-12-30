@@ -2549,6 +2549,16 @@ public sealed partial class SelectExpression : TableExpressionBase
                 continue;
             }
 
+            if (expression1 is JsonQueryExpression jsonQuery1
+                && expression2 is JsonQueryExpression jsonQuery2)
+            {
+                _projectionMapping[projectionMember] = ProcessJsonQuery(
+                    jsonQuery1,
+                    jsonQuery2,
+                    GetProjectionAlias(projectionMember) ?? jsonQuery1.JsonColumn.Name);
+                continue;
+            }
+
             var innerColumn1 = (SqlExpression)expression1;
             var innerColumn2 = (SqlExpression)expression2;
 
@@ -2658,6 +2668,49 @@ public sealed partial class SelectExpression : TableExpressionBase
                     _identifier.AddRange(otherExpressions.Select(e => ((ColumnExpression)e.Expression, e.Comparer)));
                 }
             }
+        }
+
+        JsonQueryExpression ProcessJsonQuery(JsonQueryExpression jsonQuery1, JsonQueryExpression jsonQuery2, string aliasPrefix)
+        {
+            Check.DebugAssert(jsonQuery1.StructuralType == jsonQuery2.StructuralType);
+            Check.DebugAssert(jsonQuery1.Type == jsonQuery2.Type);
+
+            // Convert the JsonQueryExpression to a JsonScalarExpression, which is our current representation for a complex
+            // JSON in the SQL tree (as opposed to in the shaper) - see #36392.
+            var jsonScalar1 = new JsonScalarExpression(
+                jsonQuery1.JsonColumn,
+                jsonQuery1.Path,
+                jsonQuery1.Type,
+                jsonQuery1.JsonColumn.TypeMapping,
+                jsonQuery1.IsNullable);
+            var jsonScalar2 = new JsonScalarExpression(
+                jsonQuery2.JsonColumn,
+                jsonQuery2.Path,
+                jsonQuery2.Type,
+                jsonQuery2.JsonColumn.TypeMapping,
+                jsonQuery2.IsNullable);
+
+            var alias = GenerateUniqueColumnAlias(aliasPrefix);
+            var innerProjection = new ProjectionExpression(jsonScalar1, alias);
+            select1._projection.Add(innerProjection);
+            select2._projection.Add(new ProjectionExpression(jsonScalar2, alias));
+
+            // The JsonColumn always represents the containing JSON column, so flow its model column through the set
+            // operation even though the projection itself is a JsonScalarExpression (which has no model column of its own).
+            var outerColumn = CreateColumnExpression(innerProjection, setOperationAlias, jsonQuery1.JsonColumn.Column);
+            if (jsonScalar1.IsNullable || jsonScalar2.IsNullable)
+            {
+                outerColumn = outerColumn.MakeNullable();
+            }
+
+            return new JsonQueryExpression(
+                jsonQuery1.StructuralType,
+                outerColumn,
+                keyPropertyMap: null, // For owned entities only, here we're processing a complex type
+                jsonQuery1.Path,
+                jsonQuery1.Type,
+                collection: jsonQuery1.IsCollection,
+                jsonQuery1.IsNullable || jsonQuery2.IsNullable);
         }
 
         void HandleStructuralTypeProjection(
@@ -2772,7 +2825,7 @@ public sealed partial class SelectExpression : TableExpressionBase
                             StructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression jsonQuery1 } shaper1,
                             StructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression jsonQuery2 } shaper2
                             ):
-                            var outerJsonQuery = ProcessJson(jsonQuery1, jsonQuery2);
+                            var outerJsonQuery = ProcessJsonQuery(jsonQuery1, jsonQuery2, complexProperty.Name);
                             complexPropertyCache[complexProperty] = new RelationalStructuralTypeShaperExpression(
                                 complexProperty.ComplexType, outerJsonQuery, shaper1.IsNullable || shaper2.IsNullable);
                             continue;
@@ -2784,55 +2837,14 @@ public sealed partial class SelectExpression : TableExpressionBase
                             CollectionResultExpression { QueryExpression: JsonQueryExpression jsonQuery2 } collection2
                             ):
                             complexPropertyCache[complexProperty] = new CollectionResultExpression(
-                                ProcessJson(jsonQuery1, jsonQuery2), complexProperty, complexProperty.ComplexType.ClrType);
+                                ProcessJsonQuery(jsonQuery1, jsonQuery2, complexProperty.Name),
+                                complexProperty,
+                                complexProperty.ComplexType.ClrType);
                             continue;
 
                         default:
                             throw new UnreachableException(
                                 "Unexpected complex property binding in set operation over structural types.");
-                    }
-
-                    JsonQueryExpression ProcessJson(JsonQueryExpression jsonQuery1, JsonQueryExpression jsonQuery2)
-                    {
-                        Check.DebugAssert(jsonQuery1.StructuralType == jsonQuery2.StructuralType);
-                        Check.DebugAssert(jsonQuery1.Type == jsonQuery2.Type);
-
-                        // Convert the JsonQueryExpression to a JsonScalarExpression, which is our current representation for a complex
-                        // JSON in the SQL tree (as opposed to in the shaper) - see #36392.
-                        var jsonScalar1 = new JsonScalarExpression(
-                            jsonQuery1.JsonColumn,
-                            jsonQuery1.Path,
-                            jsonQuery1.Type,
-                            jsonQuery1.JsonColumn.TypeMapping,
-                            jsonQuery1.IsNullable);
-                        var jsonScalar2 = new JsonScalarExpression(
-                            jsonQuery2.JsonColumn,
-                            jsonQuery2.Path,
-                            jsonQuery2.Type,
-                            jsonQuery2.JsonColumn.TypeMapping,
-                            jsonQuery2.IsNullable);
-
-                        var alias = GenerateUniqueColumnAlias(complexProperty.Name);
-                        var innerProjection = new ProjectionExpression(jsonScalar1, alias);
-                        select1._projection.Add(innerProjection);
-                        select2._projection.Add(new ProjectionExpression(jsonScalar2, alias));
-
-                        // The JsonColumn always represents the containing JSON column, so flow its model column through the set
-                        // operation even though the projection itself is a JsonScalarExpression (which has no model column of its own).
-                        var outerColumn = CreateColumnExpression(innerProjection, setOperationAlias, jsonQuery1.JsonColumn.Column);
-                        if (jsonScalar1.IsNullable || jsonScalar2.IsNullable)
-                        {
-                            outerColumn = outerColumn.MakeNullable();
-                        }
-
-                        return new JsonQueryExpression(
-                            jsonQuery1.StructuralType,
-                            outerColumn,
-                            keyPropertyMap: null, // For owned entities only, here we're processing a complex type
-                            jsonQuery1.Path,
-                            jsonQuery1.Type,
-                            collection: jsonQuery1.IsCollection,
-                            jsonQuery1.IsNullable || jsonQuery2.IsNullable);
                     }
                 }
 
