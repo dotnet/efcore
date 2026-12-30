@@ -43,8 +43,8 @@ public sealed class ToolingTestProject : IAsyncDisposable
         _fixture = fixture;
         Layout = layout;
         Kind = kind;
-        // Native SQLite loading is subject to Windows path limits even when managed file APIs are not.
-        DirectoryPath = Path.Combine(fixture.ResultsDirectory, name[..Math.Min(name.Length, 24)] + "-" + Guid.NewGuid().ToString("N"));
+        // Native tools have Windows path limits, including for inputs restored under the sandbox's package cache.
+        DirectoryPath = Path.Combine(fixture.TestResultsDirectory, "work", name[..Math.Min(name.Length, 8)] + "-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(DirectoryPath);
         File.WriteAllText(Path.Combine(DirectoryPath, "test-name.txt"), name);
         File.Copy(Path.Combine(fixture.RepositoryRoot, "NuGet.config"), Path.Combine(DirectoryPath, "NuGet.config"));
@@ -297,16 +297,18 @@ public sealed class ToolingTestProject : IAsyncDisposable
     public Task<ToolingProcessResult> RunDotNetAsync(
         IReadOnlyList<string> arguments,
         TimeSpan? timeout = null,
-        CancellationToken cancellationToken = default)
-        => RunExecutableAsync(_fixture.DotNetPath, arguments, timeout, cancellationToken);
+        CancellationToken cancellationToken = default,
+        string? workingDirectory = null)
+        => RunExecutableAsync(_fixture.DotNetPath, arguments, timeout, cancellationToken, workingDirectory);
 
     public async Task<ToolingProcessResult> RunExecutableAsync(
         string executable,
         IReadOnlyList<string> arguments,
         TimeSpan? timeout = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? workingDirectory = null)
     {
-        var startInfo = new ProcessStartInfo(executable) { WorkingDirectory = DirectoryPath };
+        var startInfo = new ProcessStartInfo(executable) { WorkingDirectory = workingDirectory ?? DirectoryPath };
         foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
@@ -356,9 +358,21 @@ public sealed class ToolingTestProject : IAsyncDisposable
 
     public ValueTask DisposeAsync()
     {
-        if (_successful && Directory.Exists(DirectoryPath))
+        if (_successful)
         {
-            Directory.Delete(DirectoryPath, recursive: true);
+            try
+            {
+                Directory.Delete(DirectoryPath, recursive: true);
+            }
+            catch (DirectoryNotFoundException) when (!Directory.Exists(DirectoryPath))
+            {
+                // The sandbox is already gone.
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                TestContext.Current.SendDiagnosticMessage(
+                    "Could not fully clean up tooling test project '{0}': {1}", DirectoryPath, exception.Message);
+            }
         }
         else
         {

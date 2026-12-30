@@ -10,8 +10,6 @@ Use the configured `DOTNET_ROOT`, which may be outside the checkout. The assembl
 
 Each test owns a sandbox, CLI home, database, and build/publish outputs. Staging records the resolved source-project reference closure. Samples explicitly reference that prebuilt closure using `ProjectReference` metadata `Targets="GetTargetPath"` and disable implicit transitive project references, which would otherwise rebuild products without that metadata. Query precompilation's MSBuildWorkspace design-time build instead references the prebuilt assemblies directly, so it never re-evaluates product projects with a different configuration. Ordinary references between sample projects still build normally. Restore each owned project with `--no-dependencies`. Cleaning explicitly disables reference cleaning and visits owned projects only.
 
-Native SQLite loading has stricter Windows path limits than managed file APIs, so sandbox labels are shortened; `test-name.txt` retains the full name.
-
 ## Layouts
 
 | Layout | References |

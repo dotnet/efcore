@@ -37,6 +37,7 @@ jobs:
         ApiBaseline
         Design.TestUtilities
         EFCore.Tasks.FunctionalTests
+        dotnet-ef.FunctionalTests
     strategy:
       fail-fast: false
       matrix:
@@ -96,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04]
+        os: [windows-2025, ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -117,13 +118,19 @@ jobs:
         shell: cmd
         run: restore.cmd
 
-      - name: Test EFCore.Tasks
+      - name: Test tooling
         env:
           CollectCoverage: true
         run: |
           . ./activate.sh
           mkdir -p artifacts/coverage
-          dotnet test --project test/EFCore.Tasks.FunctionalTests/EFCore.Tasks.FunctionalTests.csproj --configuration Release --report-trx --results-directory artifacts/TestResults/Release/tooling
+          projects=(dotnet-ef.FunctionalTests EFCore.Tasks.FunctionalTests)
+          failed=0
+          for project in "${projects[@]}"; do
+            dotnet test --project "test/$project/$project.csproj" --configuration Release --report-trx \
+              --results-directory "artifacts/TestResults/Release/tooling/$project" || failed=1
+          done
+          exit "$failed"
 
       - name: Upload coverage artifacts
         if: always()

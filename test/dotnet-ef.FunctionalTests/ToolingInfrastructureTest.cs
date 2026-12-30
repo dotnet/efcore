@@ -102,13 +102,14 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
     public async Task Timeout_bounds_output_held_open_by_orphaned_descendant()
     {
         await using var project = await CreateProbeAsync(nameof(Timeout_bounds_output_held_open_by_orphaned_descendant));
-        // Windows can keep the assembly mapped after the orphan exits. Keep it outside the sandbox being deleted.
+        // Keep both the mapped assembly and the inherited working directory outside the sandbox being deleted.
         foreach (var fileName in new[] { "Probe.dll", "Probe.deps.json", "Probe.runtimeconfig.json" })
         {
             File.Copy(project.OutputPath(fileName), Path.Combine(project.LogDirectory, fileName));
         }
 
-        var run = project.RunDotNetAsync([Path.Combine(project.LogDirectory, "Probe.dll"), "orphan"], TimeSpan.FromSeconds(5));
+        var run = project.RunDotNetAsync(
+            ["Probe.dll", "orphan"], TimeSpan.FromSeconds(5), workingDirectory: project.LogDirectory);
         try
         {
             var exception = await Assert.ThrowsAsync<TimeoutException>(() => run.WaitAsync(TimeSpan.FromMinutes(1)));
