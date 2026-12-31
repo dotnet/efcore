@@ -99,7 +99,9 @@ public abstract class QueryableMethodTranslatingExpressionVisitor(
         switch (node)
         {
             case InlineQueryRootExpression inlineQueryRootExpression:
-                return TranslateInlineQueryRoot(inlineQueryRootExpression) ?? base.VisitExtension(node);
+                // Don't visit the elements if the translation failed: this visitor returns NotTranslatedExpression for elements it can't
+                // translate, and rebuilding e.g. a binary node over that throws, hiding the actual translation failure.
+                return TranslateInlineQueryRoot(inlineQueryRootExpression) ?? QueryCompilationContext.NotTranslatedExpression;
 
             case ParameterQueryRootExpression parameterQueryRootExpression:
                 return TranslateParameterQueryRoot(parameterQueryRootExpression) ?? base.VisitExtension(node);

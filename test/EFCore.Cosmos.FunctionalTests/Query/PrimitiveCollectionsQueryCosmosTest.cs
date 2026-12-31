@@ -582,6 +582,27 @@ JOIN (
 """);
     }
 
+    public override async Task Inline_collection_with_untranslatable_element()
+    {
+        await base.Inline_collection_with_untranslatable_element();
+
+        AssertSql();
+    }
+
+    public override async Task Inline_collection_with_untranslatable_element_in_binary()
+    {
+        await base.Inline_collection_with_untranslatable_element_in_binary();
+
+        AssertSql();
+    }
+
+    public override async Task Inline_collection_with_untranslatable_element_in_unary()
+    {
+        await base.Inline_collection_with_untranslatable_element_in_unary();
+
+        AssertSql();
+    }
+
     // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/330 (Aggregates over subqueries return null result set)
     public override async Task Parameter_collection_Count()
     {

@@ -488,6 +488,27 @@ CROSS APPLY (VALUES (CAST(N'a' AS nvarchar(max))), (N'b')) AS [v]([Value])
 """);
     }
 
+    public override async Task Inline_collection_with_untranslatable_element()
+    {
+        await base.Inline_collection_with_untranslatable_element();
+
+        AssertSql();
+    }
+
+    public override async Task Inline_collection_with_untranslatable_element_in_binary()
+    {
+        await base.Inline_collection_with_untranslatable_element_in_binary();
+
+        AssertSql();
+    }
+
+    public override async Task Inline_collection_with_untranslatable_element_in_unary()
+    {
+        await base.Inline_collection_with_untranslatable_element_in_unary();
+
+        AssertSql();
+    }
+
     public override async Task Parameter_collection_Count()
     {
         await base.Parameter_collection_Count();
