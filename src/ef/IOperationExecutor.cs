@@ -27,7 +27,8 @@ internal interface IOperationExecutor : IDisposable
         bool precompileQueries,
         bool nativeAot,
         string? langVersion,
-        bool fullyQualifyTypes);
+        bool fullyQualifyTypes,
+        bool allowPartial);
 
     IDictionary ScaffoldContext(
         string provider,

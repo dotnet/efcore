@@ -608,6 +608,7 @@ public class OperationExecutor : MarshalByRefObject
         ///     <para><c>nativeAot</c>--Whether to generate code for NativeAOT.</para>
         ///     <para><c>langVersion</c>--The C# language version to use when generating code.</para>
         ///     <para><c>fullyQualifyTypes</c>--Whether to write every type name in the compiled model fully qualified.</para>
+        ///     <para><c>allowPartial</c>--Whether to write generated files for queries that precompiled successfully even if some queries fail to precompile.</para>
         /// </remarks>
         /// <param name="executor">The operation executor.</param>
         /// <param name="resultHandler">The <see cref="IOperationResultHandler" />.</param>
@@ -632,6 +633,7 @@ public class OperationExecutor : MarshalByRefObject
                 ? (string?)args["langVersion"]
                 : null;
             var fullyQualifyTypes = (bool)(args["fullyQualifyTypes"] ?? false);
+            var allowPartial = (bool)(args["allowPartial"] ?? false);
 
             Execute(() => executor.OptimizeContextImpl(
                 outputDir,
@@ -642,7 +644,8 @@ public class OperationExecutor : MarshalByRefObject
                 precompileQueries,
                 nativeAot,
                 langVersion,
-                fullyQualifyTypes));
+                fullyQualifyTypes,
+                allowPartial));
         }
     }
 
@@ -655,9 +658,11 @@ public class OperationExecutor : MarshalByRefObject
         bool precompileQueries,
         bool nativeAot,
         string? langVersion,
-        bool fullyQualifyTypes)
+        bool fullyQualifyTypes,
+        bool allowPartial)
         => ContextOperations.Optimize(
-            outputDir, modelNamespace, contextType, suffix, scaffoldModel, precompileQueries, nativeAot, langVersion, fullyQualifyTypes);
+            outputDir, modelNamespace, contextType, suffix, scaffoldModel, precompileQueries, nativeAot, langVersion, fullyQualifyTypes,
+            allowPartial);
 
     /// <summary>
     ///     Represents an operation to scaffold a <see cref="DbContext" /> and entity types for a database.

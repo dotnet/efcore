@@ -129,6 +129,7 @@ For Publish:
                        ProjectDir="$(MSBuildProjectDirectory)"
                        NoScaffold="$(_EFNoScaffold)"
                        PrecompileQueries="$(_EFPrecompileQueries)"
+                       AllowPartial="$(EFPrecompileQueriesAllowPartial)"
                        Condition="'$(_EFNoScaffold)'=='false' Or '$(_EFPrecompileQueries)'=='true'">
       <Output TaskParameter="GeneratedFiles" PropertyName="_EFGeneratedFiles" />
     </OptimizeDbContext>

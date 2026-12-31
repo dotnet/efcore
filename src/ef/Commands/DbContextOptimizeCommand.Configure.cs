@@ -16,6 +16,7 @@ internal partial class DbContextOptimizeCommand : ContextCommandBase
     private CommandOption? _nativeAot;
     private CommandOption? _langVersion;
     private CommandOption? _fullyQualifyTypes;
+    private CommandOption? _allowPartial;
 
     public override void Configure(CommandLineApplication command)
     {
@@ -29,6 +30,7 @@ internal partial class DbContextOptimizeCommand : ContextCommandBase
         _nativeAot = command.Option("--nativeaot", Resources.NativeAotDescription);
         _langVersion = command.Option("--lang-version|--langversion <VERSION>", Resources.LanguageVersionDescription);
         _fullyQualifyTypes = command.Option("-q|--fully-qualify-types", Resources.FullyQualifyTypesDescription);
+        _allowPartial = command.Option("--allow-partial", Resources.AllowPartialDescription);
 
         base.Configure(command);
     }

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -119,6 +119,9 @@
   </resheader>
   <data name="AdditionalProbingPathDescription" xml:space="preserve">
     <value>An additional assembly probing path. (Used internally.)</value>
+  </data>
+  <data name="AllowPartialDescription" xml:space="preserve">
+    <value>Write generated files for queries that precompiled successfully even if some queries fail to precompile.</value>
   </data>
   <data name="AppSettingsTip" xml:space="preserve">
     <value>Don't forget to copy appsettings.json alongside your bundle if you need it to apply migrations.</value>

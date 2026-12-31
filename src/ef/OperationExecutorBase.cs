@@ -184,7 +184,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
         bool precompileQueries,
         bool nativeAot,
         string? langVersion,
-        bool fullyQualifyTypes)
+        bool fullyQualifyTypes,
+        bool allowPartial)
         => InvokeOperation<IEnumerable<string>>(
             "OptimizeContext",
             new Dictionary<string, object?>
@@ -197,7 +198,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
                 ["precompileQueries"] = precompileQueries,
                 ["nativeAot"] = nativeAot,
                 ["langVersion"] = langVersion,
-                ["fullyQualifyTypes"] = fullyQualifyTypes
+                ["fullyQualifyTypes"] = fullyQualifyTypes,
+                ["allowPartial"] = allowPartial
             });
 
     public IDictionary ScaffoldContext(

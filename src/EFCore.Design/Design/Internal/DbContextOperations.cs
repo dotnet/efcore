@@ -174,7 +174,8 @@ public class DbContextOperations
         bool precompileQueries,
         bool nativeAot,
         string? langVersion = null,
-        bool fullyQualifyTypes = false)
+        bool fullyQualifyTypes = false,
+        bool allowPartial = false)
     {
         var optimizeAllInAssembly = contextTypeName == "*";
         var contexts = optimizeAllInAssembly ? CreateAllContexts() : [CreateContext(contextTypeName)];
@@ -197,6 +198,7 @@ public class DbContextOperations
                     nativeAot,
                     langVersion,
                     fullyQualifyTypes,
+                    allowPartial,
                     generatedFiles,
                     generatedFileNames);
                 contextOptimized = true;
@@ -230,6 +232,7 @@ public class DbContextOperations
         bool nativeAot,
         string? langVersion,
         bool fullyQualifyTypes,
+        bool allowPartial,
         List<string> generatedFiles,
         HashSet<string> generatedFileNames)
     {
@@ -263,6 +266,7 @@ public class DbContextOperations
                     suffix,
                     services,
                     memberAccessReplacements ?? ((IRuntimeModel)context.Model).GetUnsafeAccessors(),
+                    allowPartial,
                     generatedFileNames));
         }
     }
@@ -344,6 +348,7 @@ public class DbContextOperations
         string? suffix,
         IServiceProvider services,
         IReadOnlyDictionary<MemberInfo, QualifiedName> memberAccessReplacements,
+        bool allowPartial,
         ISet<string> generatedFileNames)
     {
         outputDir = Path.GetFullPath(Path.Combine(_projectDir, outputDir ?? "Generated"));
@@ -415,6 +420,16 @@ public class DbContextOperations
             assembly: _assembly,
             suffix);
 
+        HandlePrecompilationErrors(precompilationErrors, allowPartial);
+
+        var writtenFiles = new List<string>();
+        return CompiledModelScaffolder.WriteFiles(generatedFiles, outputDir);
+    }
+
+    internal void HandlePrecompilationErrors(
+        IReadOnlyList<PrecompiledQueryCodeGenerator.QueryPrecompilationError> precompilationErrors,
+        bool allowPartial)
+    {
         if (precompilationErrors.Count > 0)
         {
             var errorBuilder = new StringBuilder();
@@ -424,11 +439,13 @@ public class DbContextOperations
                 errorBuilder.AppendLine(error.ToString());
             }
 
-            throw new InvalidOperationException(errorBuilder.ToString());
-        }
+            if (!allowPartial)
+            {
+                throw new InvalidOperationException(errorBuilder.ToString());
+            }
 
-        var writtenFiles = new List<string>();
-        return CompiledModelScaffolder.WriteFiles(generatedFiles, outputDir);
+            _reporter.WriteWarning(errorBuilder.ToString());
+        }
     }
 
     internal static Dictionary<string, string> CreateMSBuildWorkspaceProperties(string? targetFramework)

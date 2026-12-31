@@ -382,6 +382,46 @@ public class DbContextOperationsTest
         Assert.Null(CSharpCodeGenerationOptions.Current);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HandlePrecompilationErrors_respects_allowPartial(bool allowPartial)
+    {
+        var assembly = MockAssembly.Create(typeof(DerivedContext));
+        var reporter = new TestOperationReporter();
+        var operations = new TestDbContextOperations(
+            reporter,
+            assembly,
+            assembly,
+            project: "",
+            projectDir: "",
+            rootNamespace: null,
+            language: "C#",
+            nullable: false,
+            args: [],
+            new TestAppServiceProviderFactory(assembly, reporter, throwOnCreate: true));
+        var errors = new[]
+        {
+            new Microsoft.EntityFrameworkCore.Query.Internal.PrecompiledQueryCodeGenerator.QueryPrecompilationError(
+                Microsoft.CodeAnalysis.CSharp.SyntaxFactory.ParseExpression("db.Blogs.ToList()"),
+                new InvalidOperationException("Unsupported query"))
+        };
+
+        if (!allowPartial)
+        {
+            var ex = Assert.Throws<InvalidOperationException>(() => operations.HandlePrecompilationErrors(errors, allowPartial: false));
+            Assert.Contains("Unsupported query", ex.Message);
+            Assert.Empty(reporter.Messages);
+        }
+        else
+        {
+            operations.HandlePrecompilationErrors(errors, allowPartial: true);
+            Assert.Contains(
+                reporter.Messages,
+                m => m.Level == LogLevel.Warning && m.Message.Contains("Unsupported query"));
+        }
+    }
+
     [Fact]
     public void GetContextInfo_returns_correct_info()
     {
