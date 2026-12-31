@@ -5,6 +5,8 @@ namespace Microsoft.DotNet.Cli.CommandLine;
 
 internal class CommandOption
 {
+    private readonly List<string>? _longNameAliases;
+
     public CommandOption(string template, CommandOptionType optionType)
     {
         Template = template;
@@ -15,6 +17,11 @@ internal class CommandOption
         {
             if (part.StartsWith("--", StringComparison.Ordinal))
             {
+                if (LongName != null)
+                {
+                    (_longNameAliases ??= []).Add(LongName);
+                }
+
                 LongName = part.Substring(2);
             }
             else if (part.StartsWith("-", StringComparison.Ordinal))
@@ -66,6 +73,10 @@ internal class CommandOption
     public List<string?> Values { get; }
     public bool? BoolValue { get; private set; }
     public CommandOptionType OptionType { get; }
+
+    public bool MatchesLongName(string name)
+        => string.Equals(LongName, name, StringComparison.Ordinal)
+            || _longNameAliases?.Contains(name, StringComparer.Ordinal) == true;
 
     public bool TryParse(string? value)
     {

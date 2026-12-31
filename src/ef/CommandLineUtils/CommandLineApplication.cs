@@ -176,7 +176,7 @@ internal class CommandLineApplication(bool throwOnUnexpectedArg = true)
 
         if (isLongOption)
         {
-            option = command.Options.SingleOrDefault(opt => string.Equals(opt.LongName, optionName, StringComparison.Ordinal));
+            option = command.Options.SingleOrDefault(opt => opt.MatchesLongName(optionName));
         }
         else
         {
