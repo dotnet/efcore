@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Text;
+using Microsoft.EntityFrameworkCore.Cosmos.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Metadata.Internal;
 
@@ -163,13 +164,18 @@ public class JsonIdDefinition : IJsonIdDefinition
     /// </summary>
     protected virtual StringBuilder AppendEscape(StringBuilder builder, string stringValue, bool singleValue)
     {
-        var startingIndex = builder.Length;
-        builder = builder.Append(stringValue);
-
         if (singleValue)
         {
-            return builder;
+            return builder.Append(stringValue);
         }
+
+        if (stringValue.Contains('^'))
+        {
+            throw new InvalidOperationException(CosmosStrings.InvalidCompositeIdCharacter);
+        }
+
+        var startingIndex = builder.Length;
+        builder.Append(stringValue);
 
         // We need this to avoid collisions with the value separator, but only when the key has multiple values.
         builder.Replace("|", "^|", startingIndex, builder.Length - startingIndex);
@@ -178,8 +184,7 @@ public class JsonIdDefinition : IJsonIdDefinition
         {
             // These are invalid characters in Cosmos 'id' values, see
             // https://docs.microsoft.com/dotnet/api/microsoft.azure.documents.resource.id
-            // Escaping them is opt-in via the 'Microsoft.EntityFrameworkCore.EscapeIllegalIdCharacters' AppContext switch
-            // because the escapes can produce ambiguous 'id' values that collide across distinct keys if they contained the '^' character.
+            // Preserve legacy IDs when the EscapeIllegalCosmosIdCharacters AppContext switch is enabled.
             builder
                 .Replace("/", "^2F", startingIndex, builder.Length - startingIndex)
                 .Replace("\\", "^5C", startingIndex, builder.Length - startingIndex)

@@ -272,6 +272,12 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Internal
                 derivedType, entityType);
 
         /// <summary>
+        ///     A value used to compose a Cosmos document 'id' contains '^', which is reserved for escaping. Use a value converter to encode the value with a URL-safe alphabet, such as Base64url, before it is used in the 'id'.
+        /// </summary>
+        public static string InvalidCompositeIdCharacter
+            => GetString("InvalidCompositeIdCharacter");
+
+        /// <summary>
         ///     A FromSqlExpression has an invalid arguments expression type '{expressionType}' or value type '{valueType}'.
         /// </summary>
         public static string InvalidFromSqlArguments(object? expressionType, object? valueType)
@@ -284,6 +290,12 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Internal
         /// </summary>
         public static string InvalidResourceId
             => GetString("InvalidResourceId");
+
+        /// <summary>
+        ///     A Cosmos document 'id' cannot contain '/', '\', '?', or '#'. Use a value converter to encode the value with a URL-safe alphabet, such as Base64url, before it is used in the 'id'.
+        /// </summary>
+        public static string InvalidResourceIdCharacter
+            => GetString("InvalidResourceIdCharacter");
 
         /// <summary>
         ///     The IsDiscriminatorMappingComplete setting was configured to '{isDiscriminatorMappingComplete1}' on '{entityType1}', but on '{entityType2}' it was configured to '{isDiscriminatorMappingComplete2}'. All entity types mapped to the same container '{container}' must be configured with the same 'IsDiscriminatorMappingComplete' value.
