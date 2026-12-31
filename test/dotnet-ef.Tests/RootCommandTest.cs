@@ -77,6 +77,19 @@ public class RootCommandTest
         => Assert.True(
             RootCommand.ValidateCommand("dotnet ef", "Entity Framework Core .NET Command-line Tools", args, help: false));
 
+    [Fact]
+    public void ValidateCommand_rejects_repeating_a_single_value_option_using_its_alias()
+    {
+        var exception = Assert.Throws<CommandParsingException>(
+            () => RootCommand.ValidateCommand(
+                "dotnet ef",
+                "Entity Framework Core .NET Command-line Tools",
+                ["dbcontext", "optimize", "--lang-version=preview", "--langversion=latest"],
+                help: false));
+
+        Assert.Contains("Unexpected value 'latest'", exception.Message);
+    }
+
     [Theory]
     [InlineData("-p", "nonexistent.csproj", "update")]
     [InlineData("-v", "foo")]

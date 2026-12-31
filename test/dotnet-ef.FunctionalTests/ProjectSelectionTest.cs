@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using System.Text.Json;
 
 namespace Microsoft.EntityFrameworkCore.Tools;
 
@@ -42,23 +43,63 @@ public class ProjectSelectionTest(ToolingTestAssemblyFixture fixture)
         project.MarkSuccessful();
     }
 
-    [Fact]
-    public async Task Honors_configuration_and_runtime_selection()
+    [Theory]
+    [InlineData("--project", "--startup-project", "--context", "--verbose")]
+    [InlineData("-p", "-s", "-c", "-v")]
+    [InlineData(null, null, null, null)]
+    public async Task Honors_project_and_reporting_options(
+        string? projectOption,
+        string? startupProjectOption,
+        string? contextOption,
+        string? verboseOption)
     {
         await using var project = fixture.CreateProject(
-            nameof(Honors_configuration_and_runtime_selection), ToolingProjectLayout.SeparateData);
+            nameof(Honors_project_and_reporting_options), ToolingProjectLayout.SeparateData);
+        const string configuration = "ToolingTest";
         var runtime = RuntimeInformation.RuntimeIdentifier;
         foreach (var ownedProject in project.Projects)
         {
             project.SetProperty(ownedProject, "RuntimeIdentifier", runtime);
         }
 
+        project.WriteSource(
+            project.ContextProject, "SecondContext.cs", "public sealed class SecondContext : Microsoft.EntityFrameworkCore.DbContext;");
         await project.RestoreAsync();
-        using var data = CommandData.ReadJson(
-            await project.EfAsync(["dbcontext", "info", "--json", "--runtime", runtime], configuration: "ToolingTest"));
+        var useConfig = projectOption == null;
+        File.WriteAllText(
+            Path.Combine(project.DirectoryPath, ".config", "dotnet-ef.json"),
+            JsonSerializer.Serialize(new
+            {
+                project = useConfig ? Path.GetRelativePath(project.DirectoryPath, project.ContextProject) : "missing.csproj",
+                startupProject = useConfig ? Path.GetRelativePath(project.DirectoryPath, project.StartupProject) : "missing-startup.csproj",
+                context = useConfig ? "BlogContext" : "MissingContext",
+                framework = useConfig ? fixture.TargetFramework : "net1.0",
+                configuration = useConfig ? configuration : "IgnoredConfiguration",
+                runtime = useConfig ? runtime : "ignored-runtime",
+                verbose = useConfig,
+                noColor = useConfig,
+                prefixOutput = useConfig
+            }));
+
+        var result = await project.RunDotNetAsync(
+            useConfig
+                ? ["ef", "dbcontext", "info", "--json"]
+                : [
+                    "ef", "dbcontext", "info", "--json",
+                    projectOption!, project.ContextProject, startupProjectOption!, project.StartupProject,
+                    contextOption!, "BlogContext", "--framework", fixture.TargetFramework,
+                    "--configuration", configuration, "--runtime", runtime, verboseOption!, "--no-color", "--prefix-output",
+                    "--msbuildprojectextensionspath", "obj"
+                ]);
+
+        using var data = CommandData.ReadJson(result);
         Assert.Equal("TestApp.BlogContext", data.RootElement.GetProperty("type").GetString());
+        Assert.Contains("verbose: Using project", result.StandardOutput);
+        Assert.Contains("verbose: Using startup project", result.StandardOutput);
+        Assert.Contains($"/property:TargetFramework={fixture.TargetFramework}", result.StandardOutput);
+        Assert.DoesNotContain('\u001b', result.StandardOutput);
         Assert.True(File.Exists(project.ProjectPath(
-            project.StartupProject, "bin", "ToolingTest", fixture.TargetFramework, runtime, "Startup.dll")));
+            project.StartupProject, "bin", configuration, fixture.TargetFramework, runtime, "Startup.dll")));
         project.MarkSuccessful();
     }
 }
