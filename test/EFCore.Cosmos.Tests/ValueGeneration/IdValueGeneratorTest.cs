@@ -1,6 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Net.Http;
+using Microsoft.EntityFrameworkCore.Cosmos.Extensions.Internal;
+using Microsoft.EntityFrameworkCore.Cosmos.Internal;
+
 namespace Microsoft.EntityFrameworkCore.Cosmos.ValueGeneration;
 
 public class IdValueGeneratorTest
@@ -44,44 +48,126 @@ public class IdValueGeneratorTest
                 [model.FindEntityType(typeof(TEntity))!.FindProperty(CosmosJsonIdConvention.DefaultIdPropertyName)!]!;
     }
 
-    [Fact]
-    public void Illegal_id_characters_are_not_escaped_by_default()
+    [Theory]
+    [InlineData("/", "^2F")]
+    [InlineData("\\", "^5C")]
+    [InlineData("?", "^3F")]
+    [InlineData("#", "^23")]
+    public void Composite_id_preserves_legacy_escaping_when_enabled(string character, string escape)
     {
         var modelBuilder = CosmosTestHelpers.Instance.CreateConventionBuilder();
         modelBuilder.Entity<Post>().HasKey(p => new { p.OtherId, p.Id });
         var model = modelBuilder.FinalizeModel();
 
-        foreach (var c in new[] { "/", "\\", "?", "#" })
-        {
-            var id = (string)CosmosTestHelpers.Instance.CreateInternalEntry(
-                    model, EntityState.Added, new Post { Id = c, OtherId = "1" })
-                [model.FindEntityType(typeof(Post))!.FindProperty(CosmosJsonIdConvention.DefaultIdPropertyName)!]!;
+        var idProperty = model.FindEntityType(typeof(Post))!.FindProperty(CosmosJsonIdConvention.DefaultIdPropertyName)!;
+        var id = (string)CosmosTestHelpers.Instance.CreateInternalEntry(
+            model, EntityState.Added, new Post { Id = character, OtherId = "1" })[idProperty]!;
 
-            Assert.Contains(c, id);
-            Assert.DoesNotContain("^", id);
+        var escapeEnabled = AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.EscapeIllegalCosmosIdCharacters", out var enabled)
+            && enabled;
+        if (escapeEnabled)
+        {
+            Assert.Equal($"1|{escape}", idProperty.SerializeJsonId(id));
+        }
+        else
+        {
+            Assert.Equal($"1|{character}", id);
+            Assert.Equal(
+                CosmosStrings.InvalidResourceIdCharacter,
+                Assert.Throws<InvalidOperationException>(() => idProperty.SerializeJsonId(id)).Message);
         }
     }
 
     [Fact]
-    public void Ids_with_former_escape_sequences_do_not_collide()
+    public void Caret_is_allowed_in_single_value_id()
+    {
+        var modelBuilder = CosmosTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<Post>().HasShadowId();
+        var model = modelBuilder.FinalizeModel();
+
+        var post = new Post { Id = "example^key", OtherId = "1" };
+        var entry = CosmosTestHelpers.Instance.CreateInternalEntry(model, EntityState.Added, post);
+        Assert.Equal(post.Id, entry[model.FindEntityType(typeof(Post))!.FindProperty(CosmosJsonIdConvention.DefaultIdPropertyName)!]);
+    }
+
+    [Theory]
+    [InlineData("^", true)]
+    [InlineData("?", false)]
+    [InlineData("#", false)]
+    [InlineData("/", false)]
+    [InlineData("\\", false)]
+    public async Task Invalid_id_character_is_rejected_before_io(string character, bool composite)
+    {
+        var modelBuilder = CosmosTestHelpers.Instance.CreateConventionBuilder();
+        if (composite)
+        {
+            modelBuilder.Entity<Post>().HasKey(p => new { p.Id, p.OtherId });
+        }
+        else
+        {
+            modelBuilder.Entity<Post>().Property(p => p.Id).ToJsonProperty("id");
+        }
+
+        using var context = CreateContext(modelBuilder.FinalizeModel());
+        var id = $"example{character}key";
+        var expected = composite ? CosmosStrings.InvalidCompositeIdCharacter : CosmosStrings.InvalidResourceIdCharacter;
+        var posts = context.Set<Post>();
+
+        Assert.Equal(
+            expected,
+            (await Assert.ThrowsAsync<InvalidOperationException>(async ()
+                => await posts.FindAsync(composite ? [id, "1"] : [id]))).Message);
+        var query = composite ? posts.Where(p => p.Id == id && p.OtherId == "1") : posts.Where(p => p.Id == id);
+        Assert.Equal(expected, (await Assert.ThrowsAsync<InvalidOperationException>(() => query.ToListAsync())).Message);
+
+        var post = new Post { Id = id, OtherId = "1" };
+        if (composite)
+        {
+            Assert.Equal(expected, Assert.Throws<InvalidOperationException>(() => posts.Add(post)).Message);
+        }
+        else
+        {
+            posts.Add(post);
+            Assert.Equal(expected, (await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync())).Message);
+        }
+    }
+
+    [Fact]
+    public void Percent_encoded_key_has_same_serialized_id_for_writes_and_point_reads()
     {
         var modelBuilder = CosmosTestHelpers.Instance.CreateConventionBuilder();
         modelBuilder.Entity<Post>().HasKey(p => new { p.OtherId, p.Id });
+        modelBuilder.Entity<Post>().Property(p => p.Id)
+            .HasConversion(v => Uri.EscapeDataString(v), v => Uri.UnescapeDataString(v));
         var model = modelBuilder.FinalizeModel();
 
-        var pairs = new[] { ("/", "^2F"), ("\\", "^5C"), ("?", "^3F"), ("#", "^23") };
-        foreach (var (raw, escaped) in pairs)
-        {
-            var id1 = Create(raw);
-            var id2 = Create(escaped);
+        const string key = "example^?#/\\%";
+        const string expected = "scope|example%5E%3F%23%2F%5C%25";
+        using var context = CreateContext(model);
+        var posts = context.Set<Post>();
+        var entry = posts.Add(new Post { OtherId = "scope", Id = key });
+        var id = entry.Property<string>(CosmosJsonIdConvention.DefaultIdPropertyName);
+        Assert.Equal(expected, id.Metadata.SerializeJsonId(id.CurrentValue, context));
+        Assert.Equal(
+            CosmosStrings.NoReadItemQueryString(expected, "None"),
+            posts.Where(p => p.OtherId == "scope" && p.Id == key).ToQueryString());
+    }
 
-            Assert.NotEqual(id1, id2);
-        }
+    private static DbContext CreateContext(IModel model)
+        => new(
+            new DbContextOptionsBuilder()
+                .UseCosmos(
+                    CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, "test",
+                    o => o.HttpClientFactory(() => new HttpClient(new RejectRequestsHandler())))
+                .ConfigureWarnings(w => w.Ignore(CosmosEventId.NoPartitionKeyDefined))
+                .EnableServiceProviderCaching(false)
+                .UseModel(model)
+                .Options);
 
-        string Create(string value)
-            => (string)CosmosTestHelpers.Instance.CreateInternalEntry(
-                    model, EntityState.Added, new Post { Id = value, OtherId = "1" })
-                [model.FindEntityType(typeof(Post))!.FindProperty(CosmosJsonIdConvention.DefaultIdPropertyName)!]!;
+    private sealed class RejectRequestsHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => throw new NotSupportedException("No Cosmos request should be sent.");
     }
 
     [Fact]

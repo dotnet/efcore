@@ -43,9 +43,17 @@ public static class CosmosPropertyExtensions
 #pragma warning restore EF1001
 
         using var document = JsonDocument.Parse(readerWriter.ToJsonString(providerValue, context));
-        return document.RootElement.ValueKind == JsonValueKind.String
-            && document.RootElement.GetString() is { Length: > 0 } id
-                ? id
-                : throw new InvalidOperationException(CosmosStrings.InvalidResourceId);
+        if (document.RootElement.ValueKind != JsonValueKind.String
+            || document.RootElement.GetString() is not { Length: > 0 } id)
+        {
+            throw new InvalidOperationException(CosmosStrings.InvalidResourceId);
+        }
+
+        if (id.AsSpan().IndexOfAny("/\\?#") >= 0)
+        {
+            throw new InvalidOperationException(CosmosStrings.InvalidResourceIdCharacter);
+        }
+
+        return id;
     }
 }
