@@ -29,7 +29,7 @@ public sealed class ToolingTestAssemblyFixture : IAsyncLifetime
         DotNetRoot = Path.GetFullPath(string.IsNullOrEmpty(dotnetRoot) ? Property("DotNetRoot") : dotnetRoot);
         DotNetPath = Path.Combine(DotNetRoot, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
         ResultsDirectory = Path.Combine(
-            Property("ArtifactsDir"), "TestResults", Configuration, Assembly.GetEntryAssembly()!.GetName().Name!);
+            TestResultsDirectory, Assembly.GetEntryAssembly()!.GetName().Name!);
         Directory.CreateDirectory(ResultsDirectory);
         _nativeAotSupport = new Lazy<Task<string?>>(FindNativeAotSupportAsync);
     }
@@ -37,6 +37,7 @@ public sealed class ToolingTestAssemblyFixture : IAsyncLifetime
     public string AssetsDirectory { get; }
     public string DotNetRoot { get; }
     public string DotNetPath { get; }
+    public string TestResultsDirectory => Path.Combine(Property("ArtifactsDir"), "TestResults", Configuration);
     public string ResultsDirectory { get; }
     public string Configuration => Property("Configuration");
     public string TargetFramework => Property("TargetFramework");
