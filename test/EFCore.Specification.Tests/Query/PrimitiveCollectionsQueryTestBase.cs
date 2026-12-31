@@ -276,6 +276,31 @@ public abstract class PrimitiveCollectionsQueryTestBase<TFixture>(TFixture fixtu
     public virtual Task Inline_collection_SelectMany_with_unreferenced_collection_value()
         => AssertQuery(ss => ss.Set<PrimitiveCollectionsEntity>().SelectMany(e => new[] { "a", "b" }.Select(k => e)));
 
+    [Fact] // #40240
+    public virtual Task Inline_collection_with_untranslatable_element()
+        => AssertUntranslatableElement(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Where(c => new[] { UntranslatableMethod(c.Int), 1 }.Max() > 0));
+
+    [Fact] // #40240
+    public virtual Task Inline_collection_with_untranslatable_element_in_binary()
+        => AssertUntranslatableElement(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Where(c => new[] { UntranslatableMethod(c.Int) + 1, 1 }.Max() > 0));
+
+    [Fact] // #40240
+    public virtual Task Inline_collection_with_untranslatable_element_in_unary()
+        => AssertUntranslatableElement(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Where(c => new[] { -UntranslatableMethod(c.Int), 1 }.Max() > 0));
+
+    private Task AssertUntranslatableElement(Func<ISetSource, IQueryable<PrimitiveCollectionsEntity>> query)
+        => AssertTranslationFailedWithDetails(
+            () => AssertQuery(query),
+            CoreStrings.QueryUnableToTranslateMethod(
+                typeof(PrimitiveCollectionsQueryTestBase<TFixture>).DisplayName(),
+                nameof(UntranslatableMethod)));
+
+    private static int UntranslatableMethod(int i)
+        => i;
+
     [Fact]
     public virtual Task Parameter_collection_Count()
     {
