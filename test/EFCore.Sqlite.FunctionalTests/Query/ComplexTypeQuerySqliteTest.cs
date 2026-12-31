@@ -1625,6 +1625,48 @@ LIMIT 2
     }
 
     [Fact]
+    public async Task Union_projected_json_complex_type()
+    {
+        var options = new DbContextOptionsBuilder<JsonUnionContext>()
+            .UseSqlite("Data Source=:memory:")
+            .Options;
+
+        await using var context = new JsonUnionContext(options);
+        await context.Database.OpenConnectionAsync();
+        await context.Database.EnsureCreatedAsync();
+
+        context.Add(new JsonUnionOrder { Details = new JsonUnionDetails { Name = "a" } });
+        await context.SaveChangesAsync();
+
+        var details = await context.Orders
+            .Select(o => o.Details)
+            .Union(context.Orders.Select(o => o.Details))
+            .ToListAsync();
+
+        var item = Assert.Single(details);
+        Assert.Equal("a", item.Name);
+    }
+
+    private sealed class JsonUnionContext(DbContextOptions<JsonUnionContext> options) : DbContext(options)
+    {
+        public DbSet<JsonUnionOrder> Orders => Set<JsonUnionOrder>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<JsonUnionOrder>().ComplexProperty(o => o.Details, b => b.ToJson());
+    }
+
+    private sealed class JsonUnionOrder
+    {
+        public int Id { get; set; }
+        public JsonUnionDetails Details { get; set; } = null!;
+    }
+
+    private sealed class JsonUnionDetails
+    {
+        public string? Name { get; set; }
+    }
+
+    [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
 
