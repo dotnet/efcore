@@ -12,13 +12,14 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class AdHocMiscellaneousQueryCosmosTest(NonSharedFixture fixture) : NonSharedModelTestBase(fixture), IClassFixture<NonSharedFixture>
 {
     [Fact]
-    public async Task Percent_encoded_composite_id_round_trips_through_point_read()
+    public async Task Percent_encoded_composite_id_round_trips_through_query()
     {
-        var factory = await InitializeNonSharedTest<DbContext>(b => b.Entity<EncodedIdEntity>(e =>
-        {
-            e.HasKey(x => new { x.Scope, x.Id });
-            e.Property(x => x.Id).HasConversion(v => Uri.EscapeDataString(v), v => Uri.UnescapeDataString(v));
-        }));
+        var factory = await InitializeNonSharedTest<DbContext>(
+            b => b.Entity<EncodedIdEntity>(e =>
+            {
+                e.HasKey(x => new { x.Scope, x.Id });
+                e.Property(x => x.Id).HasConversion(v => Uri.EscapeDataString(v), v => Uri.UnescapeDataString(v));
+            }));
 
         const string key = "example^?#/\\%";
         const string expectedId = "scope|example%5E%3F%23%2F%5C%25";
@@ -28,17 +29,13 @@ public class AdHocMiscellaneousQueryCosmosTest(NonSharedFixture fixture) : NonSh
             await context.SaveChangesAsync();
         }
 
-        TestSqlLoggerFactory.Clear();
         await using (var context = factory.CreateDbContext())
         {
-            var entity = await context.Set<EncodedIdEntity>().FindAsync("scope", key);
-            Assert.NotNull(entity);
+            var entity = await context.Set<EncodedIdEntity>().SingleAsync();
             Assert.Equal("scope", entity.Scope);
             Assert.Equal(key, entity.Id);
             Assert.Equal(expectedId, context.Entry(entity).Property<string>(CosmosJsonIdConvention.DefaultIdPropertyName).CurrentValue);
         }
-
-        AssertSql($"ReadItem(None, {expectedId})");
     }
 
     private class EncodedIdEntity

@@ -218,7 +218,7 @@
     <value>The specified entity type '{derivedType}' is not derived from '{entityType}'.</value>
   </data>
   <data name="InvalidCompositeIdCharacter" xml:space="preserve">
-    <value>A value used to compose a Cosmos document 'id' contains '^', which is reserved for escaping. Use a value converter to percent-encode the value before it is used in the 'id'.</value>
+    <value>A value used to compose a Cosmos document 'id' contains '^', which is reserved for escaping. Use a value converter to encode the value with a URL-safe alphabet, such as Base64url, before it is used in the 'id'.</value>
   </data>
   <data name="InvalidFromSqlArguments" xml:space="preserve">
     <value>A FromSqlExpression has an invalid arguments expression type '{expressionType}' or value type '{valueType}'.</value>
@@ -227,7 +227,7 @@
     <value>Unable to generate a valid 'id' value to execute a 'ReadItem' query. This usually happens when the value provided for one of the properties is 'null' or an empty string. Provide a value that's not 'null' or an empty string.</value>
   </data>
   <data name="InvalidResourceIdCharacter" xml:space="preserve">
-    <value>A Cosmos document 'id' cannot contain '/', '\', '?', or '#'. Use a value converter to percent-encode the value before it is used in the 'id'.</value>
+    <value>A Cosmos document 'id' cannot contain '/', '\', '?', or '#'. Use a value converter to encode the value with a URL-safe alphabet, such as Base64url, before it is used in the 'id'.</value>
   </data>
   <data name="IsDiscriminatorMappingCompleteMismatch" xml:space="preserve">
     <value>The IsDiscriminatorMappingComplete setting was configured to '{isDiscriminatorMappingComplete1}' on '{entityType1}', but on '{entityType2}' it was configured to '{isDiscriminatorMappingComplete2}'. All entity types mapped to the same container '{container}' must be configured with the same 'IsDiscriminatorMappingComplete' value.</value>

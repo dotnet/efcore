@@ -272,7 +272,7 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Internal
                 derivedType, entityType);
 
         /// <summary>
-        ///     A value used to compose a Cosmos document 'id' contains '^', which is reserved for escaping. Use a value converter to percent-encode the value before it is used in the 'id'.
+        ///     A value used to compose a Cosmos document 'id' contains '^', which is reserved for escaping. Use a value converter to encode the value with a URL-safe alphabet, such as Base64url, before it is used in the 'id'.
         /// </summary>
         public static string InvalidCompositeIdCharacter
             => GetString("InvalidCompositeIdCharacter");
@@ -292,7 +292,7 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Internal
             => GetString("InvalidResourceId");
 
         /// <summary>
-        ///     A Cosmos document 'id' cannot contain '/', '\', '?', or '#'. Use a value converter to percent-encode the value before it is used in the 'id'.
+        ///     A Cosmos document 'id' cannot contain '/', '\', '?', or '#'. Use a value converter to encode the value with a URL-safe alphabet, such as Base64url, before it is used in the 'id'.
         /// </summary>
         public static string InvalidResourceIdCharacter
             => GetString("InvalidResourceIdCharacter");
