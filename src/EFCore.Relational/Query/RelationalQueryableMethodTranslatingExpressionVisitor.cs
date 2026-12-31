@@ -1305,9 +1305,15 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     }
 
     /// <inheritdoc />
-    protected override ShapedQueryExpression TranslateDistinct(ShapedQueryExpression source)
+    protected override ShapedQueryExpression? TranslateDistinct(ShapedQueryExpression source)
     {
         var selectExpression = (SelectExpression)source.QueryExpression;
+
+        if (selectExpression.HasClientProjections
+            && ClientEvaluationVisitor.ContainsClientEvaluation(source.ShaperExpression))
+        {
+            return null;
+        }
 
         if (selectExpression is { Orderings.Count: > 0, Limit: null, Offset: null }
             && !IsNaturallyOrdered(selectExpression))
@@ -1317,6 +1323,45 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         selectExpression.ApplyDistinct();
         return source;
+    }
+
+    private sealed class ClientEvaluationVisitor : ExpressionVisitor
+    {
+        private bool _hasClientEvaluation;
+
+        public static bool ContainsClientEvaluation(Expression expression)
+        {
+            var visitor = new ClientEvaluationVisitor();
+            visitor.Visit(expression);
+            return visitor._hasClientEvaluation;
+        }
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+        {
+            if (_hasClientEvaluation || node is null)
+            {
+                return node;
+            }
+
+            switch (node)
+            {
+                case ProjectionBindingExpression:
+                case StructuralTypeShaperExpression:
+                case CollectionResultExpression:
+                case ShapedQueryExpression:
+                    return node;
+
+                case MethodCallExpression:
+                case InvocationExpression:
+                case LambdaExpression:
+                    _hasClientEvaluation = true;
+                    return node;
+
+                default:
+                    return base.Visit(node);
+            }
+        }
     }
 
     /// <inheritdoc />
