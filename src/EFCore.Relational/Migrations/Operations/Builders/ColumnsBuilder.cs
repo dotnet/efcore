@@ -36,7 +36,10 @@ public class ColumnsBuilder
     /// <param name="rowVersion">Indicates whether or not the column will act as a rowversion/timestamp concurrency token.</param>
     /// <param name="name">The column name.</param>
     /// <param name="nullable">Indicates whether or not the column can store <see langword="null" /> values.</param>
-    /// <param name="defaultValue">The default value for the column.</param>
+    /// <param name="defaultValue">
+    ///     The default value for the column, or <see langword="null" /> if not specified. When specified, a default value constraint is
+    ///     created in the database, so the value applies to future inserts as well as existing rows when adding a column.
+    /// </param>
     /// <param name="defaultValueSql">The SQL expression to use for the column's default constraint.</param>
     /// <param name="computedColumnSql">The SQL expression to use to compute the column value.</param>
     /// <param name="fixedLength">Indicates whether or not the column is constrained to fixed-length data.</param>
