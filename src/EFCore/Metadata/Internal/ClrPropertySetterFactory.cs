@@ -273,18 +273,22 @@ public class ClrPropertySetterFactory : ClrAccessorFactory<IClrPropertySetter>
                 {
                     var complexMemberInfo = currentProperty.GetMemberInfo(forMaterialization: false, forSet: false);
                     var complexPropertyType = complexMemberInfo.GetMemberType();
+                    var memberAccess = PropertyAccessorsFactory.CreateMemberAccess(
+                        currentProperty,
+                        previousLevel,
+                        indicesParameter,
+                        complexMemberInfo,
+                        fromDeclaringType: true,
+                        fromEntity: false);
+                    if (complexPropertyType.IsNullableValueType())
+                    {
+                        memberAccess = Property(memberAccess, nameof(Nullable<int>.Value));
+                        complexPropertyType = complexPropertyType.UnwrapNullableType();
+                    }
+
                     var currentLevel = Variable(complexPropertyType, $"level{chainCount + 1 - i}");
                     variables.Add(currentLevel);
-                    statements.Add(
-                        Assign(
-                            currentLevel,
-                            PropertyAccessorsFactory.CreateMemberAccess(
-                                currentProperty,
-                                previousLevel,
-                                indicesParameter,
-                                complexMemberInfo,
-                                fromDeclaringType: true,
-                                fromEntity: false)));
+                    statements.Add(Assign(currentLevel, memberAccess));
                     previousLevel = currentLevel;
                 }
             }
@@ -316,7 +320,8 @@ public class ClrPropertySetterFactory : ClrAccessorFactory<IClrPropertySetter>
                 else
                 {
                     var complexMemberInfo = currentProperty.GetMemberInfo(forMaterialization: false, forSet: true);
-                    if (complexMemberInfo.GetMemberType().IsValueType)
+                    var complexMemberType = complexMemberInfo.GetMemberType();
+                    if (complexMemberType.IsValueType)
                     {
                         var memberExpression = (MemberExpression)PropertyAccessorsFactory.CreateMemberAccess(
                             currentProperty,
@@ -327,7 +332,13 @@ public class ClrPropertySetterFactory : ClrAccessorFactory<IClrPropertySetter>
                             fromEntity: false,
                             addNullCheck: false);
 
-                        statements.Add(memberExpression.Assign(variables[chainCount - 1 - i]));
+                        Expression valueToAssign = variables[chainCount - 1 - i];
+                        if (complexMemberType.IsNullableValueType())
+                        {
+                            valueToAssign = Convert(valueToAssign, complexMemberType);
+                        }
+
+                        statements.Add(memberExpression.Assign(valueToAssign));
                     }
                 }
             }

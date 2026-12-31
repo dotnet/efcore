@@ -127,6 +127,48 @@ public class PropertyValuesTest
         Assert.Null(result.Error.InnerError);
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(false, SetValues.Object)]
+    [InlineData(true, SetValues.Object)]
+    [InlineData(false, SetValues.PropertyValues)]
+    [InlineData(true, SetValues.PropertyValues)]
+    public void ToObject_with_nullable_struct_nested_complex_property(bool? useOriginalValues, SetValues? useSetValues)
+    {
+        var job = new StructJob
+        {
+            Id = 1,
+            Name = "Job with null nested struct",
+            Error = new OuterStructError { Code = "400", InnerError = null }
+        };
+
+        var result = GetToObjectResult(job, useOriginalValues, useSetValues);
+
+        Assert.Equal("Job with null nested struct", result.Name);
+        Assert.NotNull(result.Error);
+        Assert.Equal("400", result.Error!.Value.Code);
+        Assert.Null(result.Error.Value.InnerError);
+
+        var jobWithInner = new StructJob
+        {
+            Id = 2,
+            Name = "Job with nested struct",
+            Error = new OuterStructError
+            {
+                Code = "500",
+                InnerError = new InnerStructError { Code = "501" }
+            }
+        };
+
+        var resultWithInner = GetToObjectResult(jobWithInner, useOriginalValues, useSetValues);
+
+        Assert.Equal("Job with nested struct", resultWithInner.Name);
+        Assert.NotNull(resultWithInner.Error);
+        Assert.Equal("500", resultWithInner.Error!.Value.Code);
+        Assert.NotNull(resultWithInner.Error.Value.InnerError);
+        Assert.Equal("501", resultWithInner.Error.Value.InnerError!.Value.Code);
+    }
+
     [Theory, ClassData(typeof(DataGenerator<bool?, SetValues?>))]
     public void ToObject_with_complex_collection_containing_nested_nullable_complex_properties(
         bool? useOriginalValues,
@@ -550,6 +592,55 @@ public class PropertyValuesTest
         return (Job)values.ToObject();
     }
 
+    private static StructJob GetToObjectResult(
+        StructJob job,
+        bool? useOriginalValues,
+        SetValues? useSetValues)
+    {
+        var stateManager = CreateStateManager(
+            b => b.Entity<StructJob>(
+                e => e.ComplexProperty(
+                    j => j.Error,
+                    c => c.ComplexProperty(er => er.InnerError))));
+
+        var internalEntry = stateManager.GetOrCreateEntry(job);
+        internalEntry.SetEntityState(EntityState.Unchanged);
+        var entry = new EntityEntry<StructJob>(internalEntry);
+
+        var values = entry.CurrentValues;
+
+        if (useSetValues != null)
+        {
+            var freshJob = new StructJob { Id = job.Id };
+            var freshStateManager = CreateStateManager(internalEntry.EntityType.Model);
+            var freshEntry = freshStateManager.GetOrCreateEntry(freshJob);
+            freshEntry.SetEntityState(EntityState.Unchanged);
+            var freshEntityEntry = new EntityEntry<StructJob>(freshEntry);
+            var targetValues = useOriginalValues == null
+                ? freshEntityEntry.CurrentValues.Clone()
+                : useOriginalValues.Value
+                    ? freshEntityEntry.OriginalValues
+                    : freshEntityEntry.CurrentValues;
+
+            switch (useSetValues.Value)
+            {
+                case SetValues.Object:
+                    targetValues.SetValues(job);
+                    break;
+                case SetValues.Dictionary:
+                    targetValues.SetValues(ToDictionary(job, internalEntry.EntityType));
+                    break;
+                case SetValues.PropertyValues:
+                    targetValues.SetValues(values);
+                    break;
+            }
+
+            values = targetValues;
+        }
+
+        return (StructJob)values.ToObject();
+    }
+
     private static Dictionary<string, object?> ToDictionary(object obj, ITypeBase structuralType)
     {
         var dict = new Dictionary<string, object?>();
@@ -629,6 +720,24 @@ public class PropertyValuesTest
     {
         public string? Code { get; set; }
         public string? Message { get; set; }
+    }
+
+    private class StructJob
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public OuterStructError? Error { get; set; }
+    }
+
+    private struct OuterStructError
+    {
+        public string? Code { get; set; }
+        public InnerStructError? InnerError { get; set; }
+    }
+
+    private struct InnerStructError
+    {
+        public string? Code { get; set; }
     }
 
     private class Order
