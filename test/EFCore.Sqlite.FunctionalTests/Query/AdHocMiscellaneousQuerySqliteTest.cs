@@ -1323,5 +1323,32 @@ LEFT JOIN (
 """);
     }
 
+    [Fact]
+    public async Task Distinct_over_client_method_projection_throws()
+    {
+        var contextFactory = await InitializeNonSharedTest<ClientDistinctContext>(
+            seed: c =>
+            {
+                c.AddRange(new ClientDistinctOrder(), new ClientDistinctOrder());
+                return c.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => context.Orders.Select(o => ClientZero(o.Id)).Distinct().ToListAsync());
+    }
+
+    private static int ClientZero(int _) => 0;
+
+    private sealed class ClientDistinctContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<ClientDistinctOrder> Orders => Set<ClientDistinctOrder>();
+    }
+
+    private sealed class ClientDistinctOrder
+    {
+        public int Id { get; set; }
+    }
+
     #endregion
 }
