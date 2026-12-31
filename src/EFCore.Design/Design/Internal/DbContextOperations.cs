@@ -485,7 +485,36 @@ public class DbContextOperations
         }
 
         using var context = CreateContext(contextType);
+        return GetContextInfo(context, connectionString);
+    }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public virtual IReadOnlyList<ContextInfo> GetContextInfos(string? connectionString = null)
+    {
+        var infos = new List<ContextInfo>();
+        foreach (var context in CreateAllContexts())
+        {
+            using (context)
+            {
+                infos.Add(GetContextInfo(context, connectionString));
+            }
+        }
+
+        if (infos.Count == 0)
+        {
+            throw new OperationException(DesignStrings.NoContext(_assembly.GetName().Name));
+        }
+
+        return infos;
+    }
+
+    private static ContextInfo GetContextInfo(DbContext context, string? connectionString)
+    {
         if (connectionString != null)
         {
             context.Database.SetConnectionString(connectionString);

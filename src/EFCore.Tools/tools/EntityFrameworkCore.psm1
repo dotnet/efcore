@@ -81,19 +81,25 @@ function Add-Migration
     $params += GetParams $Context
 
     # NB: -join is here to support ConvertFrom-Json on PowerShell 3.0
-    $result = (EF $dteProject $dteStartupProject $params $Args -skipBuild:$NoBuild) -join "`n" | ConvertFrom-Json
+    $results = @((EF $dteProject $dteStartupProject $params $Args -skipBuild:$NoBuild) -join "`n" | ConvertFrom-Json)
     Write-Host 'To undo this action, use Remove-Migration.'
 
     if (!(IsCpsProject $dteProject) -or (GetCpsProperty $dteProject 'EnableDefaultItems') -ne 'true' -or (GetCpsProperty $dteProject 'EnableDefaultCompileItems') -ne 'true')
     {
-       $dteProject.ProjectItems.AddFromFile($result.migrationFile) | Out-Null
+        foreach ($item in $results)
+        {
+            $dteProject.ProjectItems.AddFromFile($item.migrationFile) | Out-Null
 
-       $dteProject.ProjectItems.AddFromFile($result.metadataFile) | Out-Null
+            $dteProject.ProjectItems.AddFromFile($item.metadataFile) | Out-Null
 
-       $dteProject.ProjectItems.AddFromFile($result.snapshotFile) | Out-Null
+            $dteProject.ProjectItems.AddFromFile($item.snapshotFile) | Out-Null
+        }
     }
 
-    $DTE.ItemOperations.OpenFile($result.migrationFile) | Out-Null
+    foreach ($item in $results)
+    {
+        $DTE.ItemOperations.OpenFile($item.migrationFile) | Out-Null
+    }
     ShowConsole
 }
 
@@ -494,11 +500,11 @@ function Remove-Migration
     $params += GetParams $Context
 
     # NB: -join is here to support ConvertFrom-Json on PowerShell 3.0
-    $result = (EF $dteProject $dteStartupProject $params $Args) -join "`n" | ConvertFrom-Json
+    $results = @((EF $dteProject $dteStartupProject $params $Args) -join "`n" | ConvertFrom-Json)
 
     if (!(IsCpsProject $dteProject) -or (GetCpsProperty $dteProject 'EnableDefaultItems') -ne 'true' -or (GetCpsProperty $dteProject 'EnableDefaultCompileItems') -ne 'true')
     {
-        $files = $result.migrationFile, $result.metadataFile, $result.snapshotFile
+        $files = $results | %{ $_.migrationFile, $_.metadataFile, $_.snapshotFile }
         $files | ?{ $_ -ne $null } | %{
             $projectItem = GetProjectItem $dteProject $_
             if ($projectItem)

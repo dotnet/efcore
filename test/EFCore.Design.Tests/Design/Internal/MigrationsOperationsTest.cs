@@ -143,6 +143,32 @@ public class MigrationsOperationsTest
                 => operations.ScriptMigration(null, null, MigrationsSqlGenerationOptions.Default, contextType: null)).Message);
     }
 
+    [Fact]
+    public void AddMigrations_scaffolds_distinct_paths_for_all_contexts()
+    {
+        var operations = CreateOperationsWithThrowingHost(
+            typeof(FactoryContext), typeof(SecondFactoryContext), typeof(FactoryContextFactory), typeof(SecondFactoryContextFactory));
+
+        var results = operations.AddMigrations("Test", outputDir: "MyMigrations", @namespace: "MyRoot", dryRun: true);
+
+        Assert.Equal(2, results.Count);
+        Assert.Contains(results, r => r.Context == typeof(FactoryContext).FullName
+            && r.Files.MigrationFile!.Contains(Path.Combine("MyMigrations", nameof(FactoryContext))));
+        Assert.Contains(results, r => r.Context == typeof(SecondFactoryContext).FullName
+            && r.Files.MigrationFile!.Contains(Path.Combine("MyMigrations", nameof(SecondFactoryContext))));
+    }
+
+    [Fact]
+    public void GetMigrations_wildcard_does_not_fall_through()
+    {
+        var operations = CreateOperationsWithThrowingHost(
+            typeof(FactoryContext), typeof(SecondFactoryContext), typeof(FactoryContextFactory), typeof(SecondFactoryContextFactory));
+
+        var migrations = operations.GetMigrations("*", connectionString: null, noConnect: true);
+
+        Assert.Empty(migrations);
+    }
+
     private static TestMigrationsOperations CreateOperationsWithThrowingHost(params Type[] types)
     {
         var assembly = MockAssembly.Create([typeof(ThrowingProgram), .. types]);

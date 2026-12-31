@@ -113,12 +113,33 @@ internal abstract class OperationExecutorBase : IOperationExecutor
                 ["namespace"] = @namespace
             });
 
+    public IEnumerable<IDictionary> AddMigrations(string name, string? outputDir, string? @namespace)
+        => InvokeOperation<IEnumerable<IDictionary>>(
+            "AddMigrations",
+            new Dictionary<string, object?>
+            {
+                ["name"] = name,
+                ["outputDir"] = outputDir,
+                ["namespace"] = @namespace
+            });
+
     public IDictionary RemoveMigration(string? contextType, bool force, bool offline, string? connectionString, string? outputDir)
         => InvokeOperation<IDictionary>(
             "RemoveMigration",
             new Dictionary<string, object?>
             {
                 ["contextType"] = contextType,
+                ["force"] = force,
+                ["offline"] = offline,
+                ["connectionString"] = connectionString,
+                ["outputDir"] = outputDir
+            });
+
+    public IEnumerable<IDictionary> RemoveMigrations(bool force, bool offline, string? connectionString, string? outputDir)
+        => InvokeOperation<IEnumerable<IDictionary>>(
+            "RemoveMigrations",
+            new Dictionary<string, object?>
+            {
                 ["force"] = force,
                 ["offline"] = offline,
                 ["connectionString"] = connectionString,
@@ -144,6 +165,11 @@ internal abstract class OperationExecutorBase : IOperationExecutor
         => InvokeOperation<IDictionary>(
             "GetContextInfo",
             new Dictionary<string, object?> { ["contextType"] = name, ["connectionString"] = connectionString });
+
+    public IEnumerable<IDictionary> GetContextInfos(string? connectionString = null)
+        => InvokeOperation<IEnumerable<IDictionary>>(
+            "GetContextInfos",
+            new Dictionary<string, object?> { ["connectionString"] = connectionString });
 
     public void UpdateDatabase(string? migration, string? connectionString, string? contextType)
         => InvokeOperation(

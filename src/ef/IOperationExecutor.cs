@@ -10,10 +10,13 @@ internal interface IOperationExecutor : IDisposable
     string? EFCoreVersion { get; }
 
     IDictionary AddMigration(string name, string? outputDir, string? contextType, string? @namespace);
+    IEnumerable<IDictionary> AddMigrations(string name, string? outputDir, string? @namespace);
     IDictionary RemoveMigration(string? contextType, bool force, bool offline, string? connectionString, string? outputDir);
+    IEnumerable<IDictionary> RemoveMigrations(bool force, bool offline, string? connectionString, string? outputDir);
     IEnumerable<IDictionary> GetMigrations(string? contextType, string? connectionString, bool noConnect);
     void DropDatabase(string? contextType, string? connectionString);
     IDictionary GetContextInfo(string? name, string? connectionString = null);
+    IEnumerable<IDictionary> GetContextInfos(string? connectionString = null);
     void UpdateDatabase(string? migration, string? connectionString, string? contextType);
     IDictionary AddAndApplyMigration(string name, string? outputDir, string? contextType, string? @namespace, string? connectionString);
     IEnumerable<IDictionary> GetContextTypes();
