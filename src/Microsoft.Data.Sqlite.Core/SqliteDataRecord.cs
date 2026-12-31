@@ -41,6 +41,7 @@ internal class SqliteDataRecord(
     private bool _alreadyThrown;
     private bool _alreadyAddedChanges;
     private bool? _databaseEncodingIsUtf8;
+    private bool _hasMoreRows = hasRows;
 
     public virtual object this[string name]
         => GetValue(GetOrdinal(name));
@@ -56,17 +57,17 @@ internal class SqliteDataRecord(
     public bool HasRows { get; } = hasRows;
 
     public override bool IsDBNull(int ordinal)
-        => !_stepped || sqlite3_data_count(Handle) == 0
+        => !_stepped || !_hasMoreRows
             ? throw new InvalidOperationException(Resources.NoData)
             : base.IsDBNull(ordinal);
 
     public override object GetValue(int ordinal)
-        => !_stepped || sqlite3_data_count(Handle) == 0
+        => !_stepped || !_hasMoreRows
             ? throw new InvalidOperationException(Resources.NoData)
             : base.GetValue(ordinal)!;
 
     public override int GetValues(object?[] values)
-        => !_stepped || sqlite3_data_count(Handle) == 0
+        => !_stepped || !_hasMoreRows
             ? throw new InvalidOperationException(Resources.NoData)
             : base.GetValues(values);
 
@@ -426,7 +427,7 @@ internal class SqliteDataRecord(
             return HasRows;
         }
 
-        if (sqlite3_data_count(Handle) == 0)
+        if (!_hasMoreRows)
         {
             return false;
         }
@@ -456,6 +457,7 @@ internal class SqliteDataRecord(
 
         AddChanges();
         _alreadyAddedChanges = true;
+        _hasMoreRows = false;
 
         return false;
     }
