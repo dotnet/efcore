@@ -30,6 +30,31 @@ public class DefaultValuesTest : SharedStoreFixtureBase<DbContext>
         }
     }
 
+    [Fact]
+    public void Can_use_infinity_as_default_value_and_constant()
+    {
+        using (var context = CreateChipsContext())
+        {
+            var chips = context.Add(new KettleChips { Name = "Sea Salt" }).Entity;
+
+            context.SaveChanges();
+
+            Assert.Equal(double.PositiveInfinity, chips.MaxWeight);
+            Assert.Equal(float.PositiveInfinity, chips.MaxPrice);
+        }
+
+        using (var context = CreateChipsContext())
+        {
+            var chips = context.Chips.Single(
+                c => c.Name == "Sea Salt"
+                    && c.MaxWeight == double.PositiveInfinity
+                    && c.MaxPrice > float.NegativeInfinity);
+
+            Assert.Equal(double.PositiveInfinity, chips.MaxWeight);
+            Assert.Equal(float.PositiveInfinity, chips.MaxPrice);
+        }
+    }
+
     protected override string StoreName
         => "DefaultKettleChips";
 
@@ -47,9 +72,13 @@ public class DefaultValuesTest : SharedStoreFixtureBase<DbContext>
         public DbSet<KettleChips> Chips { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<KettleChips>()
-                .Property(e => e.BestBuyDate)
-                .HasDefaultValue(new DateTime(2035, 9, 25));
+            => modelBuilder.Entity<KettleChips>(
+                b =>
+                {
+                    b.Property(e => e.BestBuyDate).HasDefaultValue(new DateTime(2035, 9, 25));
+                    b.Property(e => e.MaxWeight).HasDefaultValue(double.PositiveInfinity);
+                    b.Property(e => e.MaxPrice).HasDefaultValue(float.PositiveInfinity);
+                });
     }
 
     private class KettleChips
@@ -59,5 +88,7 @@ public class DefaultValuesTest : SharedStoreFixtureBase<DbContext>
 
         public string Name { get; set; } = null!;
         public DateTime BestBuyDate { get; set; }
+        public double MaxWeight { get; set; }
+        public float MaxPrice { get; set; }
     }
 }

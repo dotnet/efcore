@@ -88,7 +88,7 @@ public class SqliteTypeMappingSource : RelationalTypeMappingSource
     public const string TextTypeName = "TEXT";
 
     private static readonly LongTypeMapping Integer = new(IntegerTypeName);
-    private static readonly DoubleTypeMapping Real = new(RealTypeName);
+    private static readonly SqliteDoubleTypeMapping Real = SqliteDoubleTypeMapping.Default;
     private static readonly SqliteByteArrayTypeMapping Blob = new(BlobTypeName);
     private static readonly SqliteStringTypeMapping Text = SqliteStringTypeMapping.Default;
 
@@ -113,7 +113,7 @@ public class SqliteTypeMappingSource : RelationalTypeMappingSource
         { typeof(TimeOnly), SqliteTimeOnlyTypeMapping.Default },
         { typeof(decimal), SqliteDecimalTypeMapping.Default },
         { typeof(double), Real },
-        { typeof(float), new FloatTypeMapping(RealTypeName) },
+        { typeof(float), SqliteFloatTypeMapping.Default },
         { typeof(Half), SqliteHalfTypeMapping.Default },
         { typeof(Guid), SqliteGuidTypeMapping.Default },
 #pragma warning disable CS0618 // Compatibility with existing provider and compiled-model code.

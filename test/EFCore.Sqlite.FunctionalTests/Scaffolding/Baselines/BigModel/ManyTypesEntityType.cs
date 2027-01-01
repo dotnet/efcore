@@ -1295,9 +1295,7 @@ public partial class ManyTypesEntityType
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        @double.TypeMapping = DoubleTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "REAL"));
+        @double.TypeMapping = SqliteDoubleTypeMapping.Default;
         @double.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Double", "TestNamespace") });
 
         var doubleArray = runtimeEntityType.AddProperty(
@@ -1338,9 +1336,8 @@ public partial class ManyTypesEntityType
                 JsonDoubleReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<double[], double>(
                 JsonDoubleReaderWriter.Instance),
-            elementMapping: DoubleTypeMapping.Default.Clone(
+            elementMapping: SqliteDoubleTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "REAL",
                     json: true)));
         var doubleArrayElementType = doubleArray.SetElementType(typeof(double));
         doubleArrayElementType.TypeMapping = doubleArray.TypeMapping.ElementTypeMapping;
@@ -4066,9 +4063,7 @@ public partial class ManyTypesEntityType
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        @float.TypeMapping = FloatTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "REAL"));
+        @float.TypeMapping = SqliteFloatTypeMapping.Default;
         @float.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Float", "TestNamespace") });
 
         var floatArray = runtimeEntityType.AddProperty(
@@ -4109,9 +4104,8 @@ public partial class ManyTypesEntityType
                 JsonFloatReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<float[], float>(
                 JsonFloatReaderWriter.Instance),
-            elementMapping: FloatTypeMapping.Default.Clone(
+            elementMapping: SqliteFloatTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "REAL",
                     json: true)));
         var floatArrayElementType = floatArray.SetElementType(typeof(float));
         floatArrayElementType.TypeMapping = floatArray.TypeMapping.ElementTypeMapping;
@@ -5569,9 +5563,7 @@ public partial class ManyTypesEntityType
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        nullableDouble.TypeMapping = DoubleTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "REAL"));
+        nullableDouble.TypeMapping = SqliteDoubleTypeMapping.Default;
         nullableDouble.SetComparer(new NullableValueComparer<double>(nullableDouble.TypeMapping.Comparer));
         nullableDouble.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDouble", "TestNamespace") });
 
@@ -5613,9 +5605,8 @@ public partial class ManyTypesEntityType
                 JsonDoubleReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<double?[], double>(
                 JsonDoubleReaderWriter.Instance),
-            elementMapping: DoubleTypeMapping.Default.Clone(
+            elementMapping: SqliteDoubleTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "REAL",
                     json: true)));
         var nullableDoubleArrayElementType = nullableDoubleArray.SetElementType(typeof(double?),
             nullable: true);
@@ -8207,9 +8198,7 @@ public partial class ManyTypesEntityType
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        nullableFloat.TypeMapping = FloatTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "REAL"));
+        nullableFloat.TypeMapping = SqliteFloatTypeMapping.Default;
         nullableFloat.SetComparer(new NullableValueComparer<float>(nullableFloat.TypeMapping.Comparer));
         nullableFloat.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableFloat", "TestNamespace") });
 
@@ -8251,9 +8240,8 @@ public partial class ManyTypesEntityType
                 JsonFloatReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<float?[], float>(
                 JsonFloatReaderWriter.Instance),
-            elementMapping: FloatTypeMapping.Default.Clone(
+            elementMapping: SqliteFloatTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "REAL",
                     json: true)));
         var nullableFloatArrayElementType = nullableFloatArray.SetElementType(typeof(float?),
             nullable: true);
@@ -10217,11 +10205,10 @@ public partial class ManyTypesEntityType
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        stringToDoubleNumberConverterProperty.TypeMapping = DoubleTypeMapping.Default.Clone(
+        stringToDoubleNumberConverterProperty.TypeMapping = SqliteDoubleTypeMapping.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: DefaultDoubleValueComparer.Default,
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "REAL",
                 size: 64),
             converter: new ValueConverter<string, double>(double (string v, DbContext context) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (double v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, double>(
