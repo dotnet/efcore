@@ -153,6 +153,14 @@ public partial class InternalEntryBase
                     // Ordinal is -1 (entry is deleted/added), so the collection doesn't exist.
                     return null;
                 }
+
+                if (!original
+                    && complexEntry.ContainingEntry._complexCollectionEntries[complexEntry.ComplexProperty.GetIndex()]
+                        .GetCollection(original: false) == null)
+                {
+                    // The collection that contained the element has been set to null, so the element can't be reached anymore.
+                    return null;
+                }
             }
 
             return original
@@ -207,8 +215,11 @@ public partial class InternalEntryBase
 
             if (_entries != null)
             {
-                foreach (var entry in _entries)
+                // Detaching an entry sets its slot in the list to null, so the list can't be enumerated here
+                // ReSharper disable once ForCanBeConvertedToForeach
+                for (var i = 0; i < _entries.Count; i++)
                 {
+                    var entry = _entries[i];
                     if (entry == null
                         || entry.EntityState != EntityState.Added)
                     {
