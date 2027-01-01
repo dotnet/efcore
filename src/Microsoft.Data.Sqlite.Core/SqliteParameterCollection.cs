@@ -5,7 +5,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Data.Common;
-using System.Linq;
 using Microsoft.Data.Sqlite.Properties;
 using SQLitePCL;
 
@@ -139,7 +138,12 @@ public class SqliteParameterCollection : DbParameterCollection
     /// </param>
     /// <seealso href="https://docs.microsoft.com/dotnet/standard/data/sqlite/parameters">Parameters</seealso>
     public override void AddRange(Array values)
-        => AddRange(values.Cast<SqliteParameter>());
+    {
+        foreach (var value in values)
+        {
+            Add((SqliteParameter)value);
+        }
+    }
 
     /// <summary>
     ///     Adds multiple parameters to the collection.

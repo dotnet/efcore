@@ -278,14 +278,8 @@ public class SqliteParameter : DbParameter
             return false;
         }
 
-        var namePrefix = name.Length > 0 ? name[0] : '\0';
-        if (name.Length > 1
-            && namePrefix is '@' or '$' or ':'
-            && string.Equals(ParameterName, name[1..], StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        return false;
+        return name.Length > 1
+            && name[0] is '@' or '$' or ':'
+            && name.AsSpan(1).Equals(ParameterName, StringComparison.Ordinal);
     }
 }

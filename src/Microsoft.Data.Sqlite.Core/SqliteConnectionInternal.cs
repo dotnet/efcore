@@ -83,10 +83,10 @@ internal class SqliteConnectionInternal
             && (flags & SQLITE_OPEN_URI) == 0
             && !filename.Equals(":memory:", StringComparison.OrdinalIgnoreCase))
         {
-            if (filename.StartsWith(DataDirectoryMacro, StringComparison.InvariantCultureIgnoreCase))
+            if (filename.StartsWith(DataDirectoryMacro, StringComparison.OrdinalIgnoreCase))
             {
                 // Unlike Path.Combine, Path.Join keeps the data directory when the rest of the path starts with a separator
-                filename = Path.Join(dataDirectory, filename[DataDirectoryMacro.Length..]);
+                filename = Path.Join(dataDirectory, filename.AsSpan(DataDirectoryMacro.Length));
             }
             else if (!Path.IsPathRooted(filename))
             {

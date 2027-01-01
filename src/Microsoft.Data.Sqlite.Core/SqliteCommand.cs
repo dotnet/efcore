@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -357,7 +356,7 @@ public class SqliteCommand : DbCommand
             throw new InvalidOperationException(Resources.TransactionCompleted);
         }
 
-        var closeConnection = behavior.HasFlag(CommandBehavior.CloseConnection);
+        var closeConnection = (behavior & CommandBehavior.CloseConnection) == CommandBehavior.CloseConnection;
 
         var dataReader = new SqliteDataReader(this, GetStatements(), closeConnection);
         dataReader.NextResult();
@@ -380,8 +379,20 @@ public class SqliteCommand : DbCommand
                 {
                     var name = sqlite3_bind_parameter_name(stmt, i).utf8_to_string();
 
-                    if (_parameters == null
-                        || !_parameters.Cast<SqliteParameter>().Any(p => p.Matches(name)))
+                    var parameterMatched = false;
+                    if (_parameters != null)
+                    {
+                        for (var j = 0; j < _parameters.Count; j++)
+                        {
+                            if (_parameters[j].Matches(name))
+                            {
+                                parameterMatched = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!parameterMatched)
                     {
                         unboundParams.Add(name ?? "?");
                     }

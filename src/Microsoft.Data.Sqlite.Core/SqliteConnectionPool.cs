@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 
 namespace Microsoft.Data.Sqlite;
@@ -137,22 +136,31 @@ internal class SqliteConnectionPool
 
     private bool ReclaimLeakedConnections()
     {
-        var leakedConnectionsFound = false;
+        List<SqliteConnectionInternal>? leakedConnections = null;
 
-        List<SqliteConnectionInternal> leakedConnections;
         lock (_connections)
         {
-            leakedConnections = _connections.Where(c => c.Leaked).ToList();
+            foreach (var connection in _connections)
+            {
+                if (connection.Leaked)
+                {
+                    leakedConnections ??= [];
+                    leakedConnections.Add(connection);
+                }
+            }
+        }
+
+        if (leakedConnections is null)
+        {
+            return false;
         }
 
         foreach (var connection in leakedConnections)
         {
-            leakedConnectionsFound = true;
-
             Return(connection);
         }
 
-        return leakedConnectionsFound;
+        return true;
     }
 
     private enum State
