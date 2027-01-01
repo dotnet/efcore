@@ -8,7 +8,6 @@ using System.Data.Common;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Data.Sqlite.Properties;
@@ -422,28 +421,28 @@ public partial class SqliteConnection : DbConnection
 
         if (_collations != null)
         {
-            foreach (var item in _collations.Keys)
+            foreach (var kvp in _collations)
             {
-                rc = sqlite3_create_collation(Handle, item, null, null);
+                rc = sqlite3_create_collation(Handle, kvp.Key, null, null);
                 SqliteException.ThrowExceptionForRC(rc, Handle);
             }
         }
 
         if (_functions != null)
         {
-            foreach (var (name, arity) in _functions.Keys)
+            foreach (var kvp in _functions)
             {
-                rc = sqlite3_create_function(Handle, name, arity, null, null);
+                rc = sqlite3_create_function(Handle, kvp.Key.Name, kvp.Key.Arity, null, null);
                 SqliteException.ThrowExceptionForRC(rc, Handle);
             }
         }
 
         if (_aggregates != null)
         {
-            foreach (var (name, arity) in _aggregates.Keys)
+            foreach (var kvp in _aggregates)
             {
                 rc = sqlite3_create_function(
-                    Handle, name, arity, null, null, null);
+                    Handle, kvp.Key.Name, kvp.Key.Arity, null, null, null);
                 SqliteException.ThrowExceptionForRC(rc, Handle);
             }
         }
@@ -734,7 +733,7 @@ public partial class SqliteConnection : DbConnection
         var searchDirs = AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES") as string;
         return string.IsNullOrEmpty(searchDirs)
             ? []
-            : searchDirs!.Split([Path.PathSeparator], StringSplitOptions.RemoveEmptyEntries);
+            : searchDirs.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
     }
 
     /// <summary>
@@ -1071,8 +1070,15 @@ public partial class SqliteConnection : DbConnection
                     }
                 }
 
-                foreach (var (_, tableName, tableType) in schemaObjects.Where(o => o.DatabaseName == databaseName && (o.TableType is "view" or "virtual")))
+                foreach (var schemaObject in schemaObjects)
                 {
+                    if (schemaObject.DatabaseName != databaseName
+                        || (schemaObject.TableType is not "view" and not "virtual"))
+                    {
+                        continue;
+                    }
+
+                    var tableName = schemaObject.TableName;
                     using var viewCommand = CreateCommand();
                     viewCommand.CommandText = $"SELECT name, type, [notnull], dflt_value, cid FROM pragma_table_{(useTableXInfo ? "xinfo" : "info")}($table, $schema)" + (useTableXInfo ? " WHERE hidden IN (0, 2, 3)" : null);
                     viewCommand.Parameters.AddWithValue("$table", tableName);

@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Threading;
 using Microsoft.Data.Sqlite.Properties;
@@ -554,25 +553,33 @@ internal class SqliteDataRecord(
             return SQLITE_BLOB;
         }
 
-        var typeRules = new Func<string, int?>[]
+        if (Contains(dataTypeName, "INT"))
         {
-            name => Contains(name, "INT") ? SQLITE_INTEGER : null,
-            name => Contains(name, "CHAR")
-                || Contains(name, "CLOB")
-                || Contains(name, "TEXT")
-                    ? SQLITE_TEXT
-                    : null,
-            name => Contains(name, "BLOB") ? SQLITE_BLOB : null,
-            name => Contains(name, "REAL")
-                || Contains(name, "FLOA")
-                || Contains(name, "DOUB")
-                    ? SQLITE_FLOAT
-                    : null
-        };
+            return SQLITE_INTEGER;
+        }
 
-        return typeRules.Select(r => r(dataTypeName)).FirstOrDefault(r => r != null) ?? SQLITE_TEXT; // code NUMERICAL affinity as TEXT
+        if (Contains(dataTypeName, "CHAR")
+            || Contains(dataTypeName, "CLOB")
+            || Contains(dataTypeName, "TEXT"))
+        {
+            return SQLITE_TEXT;
+        }
+
+        if (Contains(dataTypeName, "BLOB"))
+        {
+            return SQLITE_BLOB;
+        }
+
+        if (Contains(dataTypeName, "REAL")
+            || Contains(dataTypeName, "FLOA")
+            || Contains(dataTypeName, "DOUB"))
+        {
+            return SQLITE_FLOAT;
+        }
+
+        return SQLITE_TEXT; // code NUMERICAL affinity as TEXT
     }
 
     private static bool Contains(string haystack, string needle)
-        => haystack.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
+        => haystack.Contains(needle, StringComparison.OrdinalIgnoreCase);
 }
