@@ -836,6 +836,59 @@ public class InternalComplexEntryTest
         Assert.Equal(EntityState.Deleted, entityEntry.GetComplexCollectionOriginalEntry(complexProperty, 1).EntityState);
     }
 
+    [Theory] // #40243
+    [InlineData(nameof(OptionalDetails.Tags), 1)]
+    [InlineData(nameof(OptionalDetails.Tags), 3)]
+    [InlineData(nameof(OptionalDetails.Items), 1)]
+    [InlineData(nameof(OptionalDetails.Items), 3)]
+    public void Can_reject_changes_after_null_complex_property_with_collection_is_set(string collectionName, int count)
+    {
+        var model = CreateModelWithOptionalComplexProperty();
+        var entityType = model.FindEntityType(typeof(BlogWithOptional))!;
+        var complexProperty = entityType.FindComplexProperty(nameof(BlogWithOptional.Optional))!
+            .ComplexType.FindComplexProperty(collectionName)!;
+        var serviceProvider = InMemoryTestHelpers.Instance.CreateContextServices(model);
+        var stateManager = serviceProvider.GetRequiredService<IStateManager>();
+        var changeDetector = serviceProvider.GetRequiredService<IChangeDetector>();
+
+        var blog = new BlogWithOptional();
+        var entityEntry = stateManager.GetOrCreateEntry(blog);
+        entityEntry.SetEntityState(EntityState.Unchanged);
+
+        // The second iteration checks that nothing is left over from the rejected entries
+        for (var i = 0; i < 2; i++)
+        {
+            var names = Enumerable.Range(0, count).Select(n => $"Item{n}");
+            blog.Optional = collectionName == nameof(OptionalDetails.Tags)
+                ? new OptionalDetails { Tags = names.Select(n => new NestedItem { Name = n }).ToList() }
+                : new OptionalDetails
+                {
+                    Items = names
+                        .Select(n => new NestedCollectionItem { Name = n, NestedItems = [new NestedItem { Name = "Nested" }] })
+                        .ToList()
+                };
+            changeDetector.DetectChanges(stateManager);
+
+            Assert.Equal(EntityState.Modified, entityEntry.EntityState);
+            Assert.True(entityEntry.IsModified(complexProperty));
+            var complexEntries = entityEntry.GetComplexCollectionEntries(complexProperty).ToList();
+            Assert.Equal(count, complexEntries.Count);
+            Assert.All(complexEntries, e => Assert.Equal(EntityState.Added, e!.EntityState));
+
+            entityEntry.SetEntityState(EntityState.Unchanged);
+
+            Assert.Null(blog.Optional);
+            Assert.Equal(EntityState.Unchanged, entityEntry.EntityState);
+            Assert.False(entityEntry.IsModified(complexProperty));
+            Assert.All(complexEntries, e => Assert.Equal(EntityState.Detached, e!.EntityState));
+            Assert.Empty(entityEntry.GetComplexCollectionEntries(complexProperty));
+
+            changeDetector.DetectChanges(stateManager);
+
+            Assert.Equal(EntityState.Unchanged, entityEntry.EntityState);
+        }
+    }
+
     private static IModel CreateModel()
     {
         var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
@@ -858,6 +911,22 @@ public class InternalComplexEntryTest
             b => b.ComplexCollection(
                 e => e.Items,
                 b => b.ComplexCollection(e => e.NestedItems)));
+
+        return modelBuilder.FinalizeModel();
+    }
+
+    private static IModel CreateModelWithOptionalComplexProperty()
+    {
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+
+        modelBuilder.Entity<BlogWithOptional>(
+            b => b.ComplexProperty(
+                e => e.Optional,
+                b =>
+                {
+                    b.ComplexCollection(e => e.Tags);
+                    b.ComplexCollection(e => e.Items, b => b.ComplexCollection(e => e.NestedItems));
+                }));
 
         return modelBuilder.FinalizeModel();
     }
@@ -916,6 +985,18 @@ public class InternalComplexEntryTest
     private class BlogWithNestedCollection
     {
         public int Id { get; set; }
+        public List<NestedCollectionItem> Items { get; set; } = [];
+    }
+
+    private class BlogWithOptional
+    {
+        public int Id { get; set; }
+        public OptionalDetails? Optional { get; set; }
+    }
+
+    private class OptionalDetails
+    {
+        public List<NestedItem> Tags { get; set; } = [];
         public List<NestedCollectionItem> Items { get; set; } = [];
     }
 
