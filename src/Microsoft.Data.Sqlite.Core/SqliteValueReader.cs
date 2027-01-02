@@ -414,11 +414,11 @@ internal abstract class SqliteValueReader
     public virtual object? GetValue(int ordinal)
         => GetSqliteType(ordinal) switch
         {
-            SQLITE_INTEGER => GetInt64(ordinal),
-            SQLITE_FLOAT => GetDouble(ordinal),
-            SQLITE_TEXT => GetString(ordinal),
+            SQLITE_INTEGER => GetInt64Core(ordinal),
+            SQLITE_FLOAT => GetDoubleCore(ordinal),
+            SQLITE_TEXT => GetStringCore(ordinal),
             SQLITE_NULL => GetNull<object>(ordinal),
-            SQLITE_BLOB => GetBlob(ordinal),
+            SQLITE_BLOB => GetBlobCore(ordinal),
 
             _ => throw new ArgumentOutOfRangeException("Unexpected column type: " + GetSqliteType(ordinal))
         };
