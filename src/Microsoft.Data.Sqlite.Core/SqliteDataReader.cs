@@ -209,9 +209,10 @@ public class SqliteDataReader : DbDataReader
                 SqliteException.ThrowExceptionForRC(rc, connectionHandle);
 
                 // It's a SELECT statement
-                if (sqlite3_column_count(stmt) != 0)
+                var fieldCount = sqlite3_column_count(stmt);
+                if (fieldCount != 0)
                 {
-                    _record = new SqliteDataRecord(stmt, rc != SQLITE_DONE, _command.Connection, AddChanges, totalChangesBefore);
+                    _record = new SqliteDataRecord(stmt, fieldCount, rc != SQLITE_DONE, _command.Connection, AddChanges, totalChangesBefore);
 
                     return true;
                 }
@@ -713,7 +714,9 @@ public class SqliteDataReader : DbDataReader
         columns.Add(isAutoIncrementColumn);
         columns.Add(isLongColumn);
 
-        for (var i = 0; i < FieldCount; i++)
+        var fieldCount = FieldCount;
+
+        for (var i = 0; i < fieldCount; i++)
         {
             var schemaRow = schemaTable.NewRow();
             schemaRow[columnNameColumn] = GetName(i);
