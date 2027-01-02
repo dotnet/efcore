@@ -7,7 +7,7 @@ using static SQLitePCL.raw;
 
 namespace Microsoft.Data.Sqlite;
 
-internal class SqliteParameterReader(string function, sqlite3_value[] values) : SqliteValueReader
+internal sealed class SqliteParameterReader(string function, sqlite3_value[] values) : SqliteValueReader
 {
     public override int FieldCount
         => values.Length;

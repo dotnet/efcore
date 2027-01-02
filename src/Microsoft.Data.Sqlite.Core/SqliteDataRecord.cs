@@ -17,7 +17,7 @@ using static SQLitePCL.raw;
 
 namespace Microsoft.Data.Sqlite;
 
-internal class SqliteDataRecord(
+internal sealed class SqliteDataRecord(
     sqlite3_stmt stmt,
     bool hasRows,
     SqliteConnection connection,
@@ -42,10 +42,10 @@ internal class SqliteDataRecord(
     private bool _alreadyAddedChanges;
     private bool? _databaseEncodingIsUtf8;
 
-    public virtual object this[string name]
+    public object this[string name]
         => GetValue(GetOrdinal(name));
 
-    public virtual object this[int ordinal]
+    public object this[int ordinal]
         => GetValue(ordinal);
 
     public override int FieldCount
@@ -86,9 +86,6 @@ internal class SqliteDataRecord(
                 ? (T)(object)GetTextReader(ordinal)
                 : base.GetFieldValue<T>(ordinal)!;
 
-    protected override byte[] GetBlob(int ordinal)
-        => base.GetBlob(ordinal)!;
-
     protected override byte[] GetBlobCore(int ordinal)
         => sqlite3_column_blob(Handle, ordinal).ToArray();
 
@@ -110,7 +107,7 @@ internal class SqliteDataRecord(
             ? (T)(object)DBNull.Value
             : throw new InvalidOperationException(GetOnNullErrorMsg(ordinal));
 
-    public virtual string GetName(int ordinal)
+    public string GetName(int ordinal)
     {
         var name = _columnNameCache?[ordinal] ?? sqlite3_column_name(Handle, ordinal).utf8_to_string();
         if (name == null
@@ -126,7 +123,7 @@ internal class SqliteDataRecord(
         return name!;
     }
 
-    public virtual int GetOrdinal(string name)
+    public int GetOrdinal(string name)
     {
         if (_columnNameOrdinalCache == null)
         {
@@ -169,7 +166,7 @@ internal class SqliteDataRecord(
         throw new IndexOutOfRangeException(name);
     }
 
-    public virtual string GetDataTypeName(int ordinal)
+    public string GetDataTypeName(int ordinal)
     {
         var typeName = sqlite3_column_decltype(Handle, ordinal).utf8_to_string();
         if (typeName != null)
@@ -200,7 +197,7 @@ internal class SqliteDataRecord(
     }
 
     [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields)]
-    public virtual Type GetFieldType(int ordinal)
+    public Type GetFieldType(int ordinal)
     {
         var sqliteType = GetSqliteType(ordinal);
         if (sqliteType == SQLITE_NULL)
@@ -256,7 +253,7 @@ internal class SqliteDataRecord(
         }
     }
 
-    public virtual long GetBytes(int ordinal, long dataOffset, byte[]? buffer, int bufferOffset, int length)
+    public long GetBytes(int ordinal, long dataOffset, byte[]? buffer, int bufferOffset, int length)
     {
         using var stream = GetStream(ordinal);
 
@@ -270,7 +267,7 @@ internal class SqliteDataRecord(
         return stream.Read(buffer, bufferOffset, length);
     }
 
-    public virtual long GetChars(int ordinal, long dataOffset, char[]? buffer, int bufferOffset, int length)
+    public long GetChars(int ordinal, long dataOffset, char[]? buffer, int bufferOffset, int length)
     {
         using var reader = CreateTextReader(ordinal);
 
@@ -298,7 +295,7 @@ internal class SqliteDataRecord(
         return reader.Read(buffer, bufferOffset, length);
     }
 
-    public virtual Stream GetStream(int ordinal)
+    public Stream GetStream(int ordinal)
     {
         if (ordinal < 0
             || ordinal >= FieldCount)
@@ -403,7 +400,7 @@ internal class SqliteDataRecord(
         return new SqliteBlob(connection, blobDatabaseName, blobTableName, blobColumnName, rowid, readOnly: true);
     }
 
-    public virtual TextReader GetTextReader(int ordinal)
+    public TextReader GetTextReader(int ordinal)
         => IsDBNull(ordinal)
             ? new StringReader(string.Empty)
             : CreateTextReader(ordinal);
@@ -538,7 +535,7 @@ internal class SqliteDataRecord(
         var blob = _blobCache?[ordinal];
         if (blob == null)
         {
-            blob = GetBlob(ordinal);
+            blob = GetBlob(ordinal)!;
             _blobCache ??= new byte[FieldCount][];
             _blobCache[ordinal] = blob;
         }
